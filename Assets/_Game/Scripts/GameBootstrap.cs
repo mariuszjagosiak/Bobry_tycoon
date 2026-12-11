@@ -1,10 +1,12 @@
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 
 namespace BeaverTown
 {
     /// <summary>
     /// Builds the first playable scene when the game starts: meadow and river (colored shapes),
-    /// one pixel art tree, one pixel art beaver, progress bar and the wood counter.
+    /// one pixel art tree, one pixel art beaver, the chop timer and the wood counter.
+    /// Also sets up the Pixel Perfect Camera.
     /// </summary>
     public class GameBootstrap : MonoBehaviour
     {
@@ -14,9 +16,22 @@ namespace BeaverTown
         [SerializeField] Sprite treeSprite = null;
         [SerializeField] Sprite beaverSprite = null;
 
-        // Both sprites are 48x48 pixels with 48 pixels per unit (1 unit), so one scale fits both.
-        // 4 means each sprite is drawn 4 world units tall (9 screen pixels per art pixel at 1080p).
-        const float SpriteScale = 4f;
+        [Header("Prepared for later, not used yet")]
+        [SerializeField] Sprite treeSpriteB = null;
+
+        /// <summary>The spare tree sprite (not drawn in the scene yet).</summary>
+        public Sprite SpareTreeSprite => treeSpriteB;
+
+        // Pixel art grid: 48 art pixels = 1 world unit, the screen is 480x270 art pixels.
+        // All sprites are drawn at scale 1, so one art pixel is one grid pixel.
+        const int PixelsPerUnit = 48;
+        const int ReferenceWidth = 480;
+        const int ReferenceHeight = 270;
+
+        // Layout in world units. The view is 10 x 5.625 units: x from -5 to 5, y from -2.8125 to 2.8125.
+        static readonly Vector2 TreeSpritePosition = new Vector2(-0.8f, -1.0f);  // tree feet
+        static readonly Vector2 TreeShapesPosition = new Vector2(-0.8f, -1.0f);  // fallback shapes
+        static readonly Vector2 BeaverOffsetFromTree = new Vector2(0.45f, -0.15f); // right of trunk, a bit lower = in front
 
         // Colors of the placeholder art.
         static readonly Color MeadowGreen = new Color(0.36f, 0.68f, 0.31f);
@@ -41,16 +56,17 @@ namespace BeaverTown
             var world = new GameObject("World").transform;
             BuildBackground(world);
             Renderer[] treeParts = BuildTree(world, treeSprite, out Vector2 treeBase);
-            BeaverAnimator beaver = BuildBeaver(world, beaverSprite);
+            BeaverAnimator beaver = BuildBeaver(world, beaverSprite, treeBase + BeaverOffsetFromTree);
             beaver.Init(balance);
-            ProgressBar bar = ProgressBar.Create(world, new Vector2(treeBase.x, treeBase.y - 0.5f),
-                                                 new Vector2(2.6f, 0.35f), 20);
 
             var chopper = gameObject.AddComponent<TreeChopper>();
-            chopper.Init(balance, wallet, beaver, bar, treeParts);
+            chopper.Init(balance, wallet, beaver, treeParts);
 
             var tapInput = gameObject.AddComponent<TreeTapInput>();
             tapInput.Init(gameCamera, chopper);
+
+            var timer = gameObject.AddComponent<ChopTimerText>();
+            timer.Init(chopper, gameCamera);
 
             var counter = gameObject.AddComponent<WoodCounterUI>();
             counter.Init(wallet);
@@ -66,26 +82,36 @@ namespace BeaverTown
                 camObject.transform.position = new Vector3(0f, 0f, -10f);
             }
             cam.orthographic = true;
-            cam.orthographicSize = 5f;
+            // Half of the reference height in world units (the Pixel Perfect Camera sets this too).
+            cam.orthographicSize = ReferenceHeight / (2f * PixelsPerUnit);
+
+            // Pixel Perfect Camera (URP 2D), added from code so the scene file stays simple.
+            var pixelPerfect = cam.GetComponent<PixelPerfectCamera>();
+            if (pixelPerfect == null) pixelPerfect = cam.gameObject.AddComponent<PixelPerfectCamera>();
+            pixelPerfect.assetsPPU = PixelsPerUnit;
+            pixelPerfect.refResolutionX = ReferenceWidth;
+            pixelPerfect.refResolutionY = ReferenceHeight;
+            pixelPerfect.gridSnapping = PixelPerfectCamera.GridSnapping.UpscaleRenderTexture; // "Upscale Render Texture" on
+            pixelPerfect.cropFrame = PixelPerfectCamera.CropFrame.None;
             return cam;
         }
 
         static void BuildBackground(Transform parent)
         {
-            // Meadow fills the whole screen, then the sand bank and the river lie over its lower part.
+            // Meadow fills the whole screen. Below it: a thin sand bank and the river to the bottom edge.
             ShapeFactory.Create("Meadow", parent, ShapeFactory.Square, MeadowGreen,
                 Vector2.zero, new Vector2(60f, 30f), 0);
             ShapeFactory.Create("RiverBank", parent, ShapeFactory.Square, BankSand,
-                new Vector2(0f, -3.0f), new Vector2(60f, 0.5f), 1);
+                new Vector2(0f, -1.7f), new Vector2(60f, 0.2f), 1);   // y from -1.8 to -1.6
             ShapeFactory.Create("River", parent, ShapeFactory.Square, RiverBlue,
-                new Vector2(0f, -4.2f), new Vector2(60f, 2.0f), 2);
+                new Vector2(0f, -2.9f), new Vector2(60f, 2.2f), 2);   // y from -4.0 to -1.8
         }
 
         // Returns the parts that can be tapped. Uses the pixel art sprite if there is one,
         // otherwise falls back to the simple colored shapes.
         static Renderer[] BuildTree(Transform parent, Sprite sprite, out Vector2 treeBase)
         {
-            treeBase = sprite != null ? new Vector2(-2.2f, -1.4f) : new Vector2(-1.8f, -1.6f);
+            treeBase = sprite != null ? TreeSpritePosition : TreeShapesPosition;
             var tree = new GameObject("Tree").transform;
             tree.SetParent(parent, false);
             tree.localPosition = treeBase;
@@ -94,42 +120,40 @@ namespace BeaverTown
             {
                 // The sprite pivot is at the bottom center, so the tree stands on the base point.
                 SpriteRenderer art = ShapeFactory.Create("TreeSprite", tree, sprite, Color.white,
-                    Vector2.zero, new Vector2(SpriteScale, SpriteScale), 3);
+                    Vector2.zero, Vector2.one, 3);
                 return new Renderer[] { art };
             }
 
             SpriteRenderer trunk = ShapeFactory.Create("Trunk", tree, ShapeFactory.Square, TrunkBrown,
-                new Vector2(0f, 1.2f), new Vector2(0.9f, 2.4f), 3);
+                new Vector2(0f, 0.45f), new Vector2(0.35f, 0.9f), 3);
             SpriteRenderer crown = ShapeFactory.Create("Crown", tree, ShapeFactory.Circle, LeafGreen,
-                new Vector2(0f, 3.3f), new Vector2(3.4f, 3.4f), 4);
+                new Vector2(0f, 1.3f), new Vector2(1.4f, 1.4f), 4);
             return new Renderer[] { trunk, crown };
         }
 
-        static BeaverAnimator BuildBeaver(Transform parent, Sprite sprite)
+        static BeaverAnimator BuildBeaver(Transform parent, Sprite sprite, Vector2 position)
         {
             // The beaver's origin is at its feet, so it rocks around the ground point.
             var beaver = new GameObject("Beaver");
             beaver.transform.SetParent(parent, false);
+            beaver.transform.localPosition = position;
             Transform t = beaver.transform;
 
             if (sprite != null)
             {
                 // Drawn in front of the tree (higher sorting order than the tree's 3).
-                t.localPosition = new Vector3(0.4f, -1.9f, 0f);
-                ShapeFactory.Create("BeaverSprite", t, sprite, Color.white,
-                    Vector2.zero, new Vector2(SpriteScale, SpriteScale), 7);
+                ShapeFactory.Create("BeaverSprite", t, sprite, Color.white, Vector2.zero, Vector2.one, 7);
                 return beaver.AddComponent<BeaverAnimator>();
             }
 
-            t.localPosition = new Vector3(-0.3f, -1.95f, 0f);
             ShapeFactory.Create("Tail", t, ShapeFactory.Circle, BeaverDark,
-                new Vector2(0.95f, 0.25f), new Vector2(0.9f, 0.35f), 6);
+                new Vector2(0.4f, 0.1f), new Vector2(0.4f, 0.15f), 6);
             ShapeFactory.Create("Body", t, ShapeFactory.Circle, BeaverBrown,
-                new Vector2(0f, 0.5f), new Vector2(1.5f, 1.0f), 7);
+                new Vector2(0f, 0.22f), new Vector2(0.7f, 0.45f), 7);
             ShapeFactory.Create("Head", t, ShapeFactory.Circle, BeaverBrown,
-                new Vector2(-0.55f, 0.85f), new Vector2(0.7f, 0.65f), 8);
+                new Vector2(-0.25f, 0.38f), new Vector2(0.32f, 0.3f), 8);
             ShapeFactory.Create("Eye", t, ShapeFactory.Circle, Color.black,
-                new Vector2(-0.7f, 0.95f), new Vector2(0.13f, 0.13f), 9);
+                new Vector2(-0.32f, 0.42f), new Vector2(0.06f, 0.06f), 9);
 
             return beaver.AddComponent<BeaverAnimator>();
         }

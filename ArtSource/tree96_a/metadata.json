@@ -1,0 +1,22 @@
+{
+  "group_id": "42ebc7c9-3b55-4361-9969-d3ac6298eb00",
+  "objects": [
+    {
+      "id": "2fbf8883-dbce-4924-9347-5517617b8c80",
+      "name": "base",
+      "prompt": "cute cartoon pixel art oak tree, thick dark outline, bright saturated green leaves, chunky simple shapes, big round leafy crown, short thick brown trunk, cheerful cozy game style",
+      "size": {
+        "width": 96,
+        "height": 96
+      },
+      "directions": 1,
+      "view": "low top-down",
+      "rotations": {
+        "unknown": "rotations/cute_cartoon_pixel_art_oak_tre.png"
+      },
+      "animations": {}
+    }
+  ],
+  "export_version": "1.1",
+  "export_date": "2026-12-11T19:41:53.508524"
+}
