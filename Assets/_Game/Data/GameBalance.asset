@@ -25,8 +25,10 @@ MonoBehaviour:
   tripDurationSeconds: 300
   boostRemainingFactor: 0.5
   twigDamWoodCost: 50
-  twigDamBuildSeconds: 120
+  twigDamBuildSeconds: 240
   crossingIntervalSeconds: 20
   mouseTollAcorns: 1
   squirrelTollNuts: 1
   damOfflineCapHours: 8
+  basicBeaverBuildPower: 1
+  constructionStages: 6

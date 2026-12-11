@@ -61,6 +61,21 @@ namespace BeaverTown.EditorTools
             {
                 if (dam.phase != DamPhase.Building) return "the dam is not being built (start building it first, then stop Play)";
                 dam.buildEndUtc = now - 10; // in the past: it is done when the game starts
+                dam.builderIds = new List<int>(); // the builders are free again
+                return null;
+            });
+        }
+
+        [MenuItem("Tools/Debug/Set dam construction to 50%")]
+        public static void HalfDam()
+        {
+            ChangeDam("construction set to 50%", (dam, now) =>
+            {
+                if (dam.phase != DamPhase.Building) return "the dam is not being built (start building it first, then stop Play)";
+                if (dam.buildTotalSeconds <= 0) return "this construction has no total time (start a new one)";
+                long remaining = (dam.buildTotalSeconds + 1) / 2;
+                dam.buildEndUtc = now + remaining;
+                dam.buildStartUtc = dam.buildEndUtc - dam.buildTotalSeconds;
                 return null;
             });
         }
@@ -72,6 +87,7 @@ namespace BeaverTown.EditorTools
             {
                 if (dam.phase == DamPhase.NotBuilt) return "the dam is not built yet";
                 dam.buildEndUtc -= 3600;
+                dam.buildStartUtc -= 3600;
                 dam.builtAtUtc -= 3600;
                 dam.lastCrossingUtc -= 3600;
                 return null;

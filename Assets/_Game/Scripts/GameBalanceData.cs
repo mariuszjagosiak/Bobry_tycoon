@@ -35,8 +35,14 @@ namespace BeaverTown
         [Tooltip("How much wood the Twig Dam costs.")]
         [Min(0f)] public double twigDamWoodCost = 50;
 
-        [Tooltip("How long the construction takes (real seconds). A boost uses Boost Remaining Factor above.")]
-        [Min(1f)] public float twigDamBuildSeconds = 120f;
+        [Tooltip("Build time for ONE beaver of build power 1.0 (real seconds). With more beavers: this / total build power (at least 1 s). A boost uses Boost Remaining Factor above.")]
+        [Min(1f)] public float twigDamBuildSeconds = 240f;
+
+        [Tooltip("Build power of a basic beaver. Better beavers can have more later.")]
+        [Min(0f)] public double basicBeaverBuildPower = 1.0;
+
+        [Tooltip("Into how many stages a construction is divided for its look (one new part appears per stage).")]
+        [Min(1)] public int constructionStages = 6;
 
         [Tooltip("Every this many seconds one animal crosses the dam (mouse, squirrel, mouse...).")]
         [Min(1f)] public float crossingIntervalSeconds = 20f;

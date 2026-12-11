@@ -10,9 +10,15 @@ namespace BeaverTown
         public int id;
         /// <summary>How much wood this beaver carries on one trip.</summary>
         public double capacity;
+        /// <summary>How strongly this beaver builds (a basic beaver 1.0). Better beavers can have more later.</summary>
+        public double buildPower = 1.0;
         /// <summary>True while the beaver is away on a trip (not saved: it is worked out from the trips).</summary>
         public bool onTrip;
-    }
+        /// <summary>True while the beaver builds something (not saved: it is worked out from the dam).</summary>
+        public bool onBuild;
+
+        /// <summary>A beaver is free only if it is neither on a trip nor building. One beaver, one task.</summary>
+        public bool IsFree => !onTrip && !onBuild;    }
 
     /// <summary>One trip to the forest. The return time is an absolute UTC time, so it also runs while the game is off.</summary>
     [Serializable]

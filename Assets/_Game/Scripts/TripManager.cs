@@ -31,6 +31,8 @@ namespace BeaverTown
             return DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0;
         }
 
+        /// <summary>The beavers and trips. The Twig Dam builders share the same beavers.</summary>
+        public TripLogic Logic => logic;
         public IReadOnlyList<Trip> Trips => logic.Trips;
         public int FreeCount => logic.FreeCount;
         public float TripSeconds => Mathf.Max(1f, balance.tripDurationSeconds);
@@ -51,7 +53,7 @@ namespace BeaverTown
         public void Begin(SaveData data)
         {
             int startCount = Mathf.Min(balance.startBeavers, balance.GetPopulationCap());
-            logic = TripLogic.FromSave(data, startCount, balance.basicBeaverCapacity);
+            logic = TripLogic.FromSave(data, startCount, balance.basicBeaverCapacity, balance.basicBeaverBuildPower);
             logic.NormalizeClock(NowSeconds(), TripSeconds);
             FinishDue(false);
             saveSystem.SaveNow(); // also writes old (version 1) saves as version 2

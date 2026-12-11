@@ -20,6 +20,8 @@ namespace BeaverTown
         static readonly Color RoofRed = new Color(0.75f, 0.18f, 0.15f);
         static readonly Color DoorDark = new Color(0.25f, 0.14f, 0.07f);
 
+        public static TripVisuals Instance { get; private set; }
+
         TripManager trips;
         Transform world;
         Sprite beaverSprite;
@@ -30,8 +32,15 @@ namespace BeaverTown
         Vector3 doorPosition;
         Vector3 treePosition;
 
+        /// <summary>The door of the house (world position): beavers leave and arrive here.</summary>
+        public Vector3 DoorPosition => doorPosition;
+
+        /// <summary>The picture of the beaver (null if the scene has none).</summary>
+        public Sprite BeaverSprite => beaverSprite;
+
         public void Init(TripManager tripManager, Transform worldRoot)
         {
+            Instance = this;
             trips = tripManager;
             world = worldRoot;
 
@@ -62,6 +71,7 @@ namespace BeaverTown
 
         void OnDestroy()
         {
+            if (Instance == this) Instance = null;
             if (trips == null) return;
             trips.TripStarted -= OnTripStarted;
             trips.TripReturned -= OnTripReturned;

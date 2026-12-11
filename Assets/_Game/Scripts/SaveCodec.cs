@@ -7,7 +7,7 @@ namespace BeaverTown
 {
     /// <summary>
     /// Turns SaveData into JSON text and back (no Unity code, testable outside Unity).
-    /// Reads version 1 (wood and time only), 2 (also beavers and trips) and 3 (also acorns, nuts and the dam). Writes version 3.
+    /// Reads version 1 (wood and time only), 2 (also beavers and trips) 3 (also acorns, nuts and the dam) and 4 (also the builders). Writes version 4.
     /// TryParse never throws: a bad text just returns false.
     /// </summary>
     public static class SaveCodec
@@ -34,7 +34,9 @@ namespace BeaverTown
             sb.Append("  \"acorns\": ").Append(Num(data.acorns)).Append(",\n");
             sb.Append("  \"nuts\": ").Append(Num(data.nuts)).Append(",\n");
             DamData d = data.dam ?? new DamData();
-            sb.Append("  \"dam\": { \"state\": \"").Append(d.phase.ToString()).Append("\", \"buildEndUtc\": ").Append(Int(d.buildEndUtc));
+            sb.Append("  \"dam\": { \"state\": \"").Append(d.phase.ToString()).Append("\", \"builderIds\": [").Append(string.Join(", ", (d.builderIds ?? new List<int>()).ConvertAll(x => Int(x))));
+            sb.Append("], \"buildStartUtc\": ").Append(Int(d.buildStartUtc)).Append(", \"buildTotalSeconds\": ").Append(Int(d.buildTotalSeconds));
+            sb.Append(", \"buildEndUtc\": ").Append(Int(d.buildEndUtc));
             sb.Append(", \"boosted\": ").Append(d.boosted ? "true" : "false");
             sb.Append(", \"builtAtUtc\": ").Append(Int(d.builtAtUtc)).Append(", \"lastCrossingUtc\": ").Append(Int(d.lastCrossingUtc));
             sb.Append(", \"crossings\": ").Append(Int(d.crossings)).Append(" },\n");
@@ -46,7 +48,7 @@ namespace BeaverTown
             {
                 sb.Append(first ? "\n" : ",\n");
                 first = false;
-                sb.Append("    { \"id\": ").Append(Int(b.id)).Append(", \"capacity\": ").Append(Num(b.capacity)).Append(" }");
+                sb.Append("    { \"id\": ").Append(Int(b.id)).Append(", \"capacity\": ").Append(Num(b.capacity)).Append(", \"buildPower\": ").Append(Num(b.buildPower)).Append(" }");
             }
             sb.Append(first ? "],\n" : "\n  ],\n");
 
@@ -86,14 +88,14 @@ namespace BeaverTown
                 if (root == null) { error = "not a JSON object"; return false; }
 
                 if (!GetLong(root, "version", out long version)) { error = "missing or bad version"; return false; }
-                if (version < 1 || version > 3) { error = "unsupported save version " + version; return false; }
+                if (version < 1 || version > 4) { error = "unsupported save version " + version; return false; }
                 if (!GetNumber(root, "wood", out double wood) || wood < 0.0) { error = "missing or bad wood value"; return false; }
                 if (!GetLong(root, "lastSavedUtc", out long saved) || saved < 0) { error = "missing or bad lastSavedUtc value"; return false; }
 
                 var result = new SaveData { version = (int)version, wood = wood, lastSavedUtc = saved };
 
-                if (version >= 2 && !ReadVersion2(root, result, out error)) return false;
-                if (version >= 3 && !ReadVersion3(root, result, out error)) return false;
+                if (version >= 2 && !ReadVersion2(root, result, (int)version, out error)) return false;
+                if (version >= 3 && !ReadVersion3(root, result, (int)version, out error)) return false;
 
                 data = result;
                 return true;
@@ -106,7 +108,7 @@ namespace BeaverTown
             }
         }
 
-        static bool ReadVersion3(Dictionary<string, object> root, SaveData result, out string error)
+        static bool ReadVersion3(Dictionary<string, object> root, SaveData result, int version, out string error)
         {
             error = null;
             if (!GetNumber(root, "acorns", out double acorns) || acorns < 0.0) { error = "missing or bad acorns value"; return false; }
@@ -125,12 +127,27 @@ namespace BeaverTown
                 || !GetLong(d, "crossings", out long crossings) || crossings < 0)
             { error = "bad dam data"; return false; }
 
-            result.dam = new DamData { phase = phase, buildEndUtc = buildEnd, boosted = boosted, builtAtUtc = builtAt,
+            var builders = new List<int>();
+            long buildStart = 0, buildTotal = 0;
+            if (version >= 4)
+            {
+                if (!(Get(d, "builderIds") is List<object> ids)
+                    || !GetLong(d, "buildStartUtc", out buildStart) || buildStart < 0
+                    || !GetLong(d, "buildTotalSeconds", out buildTotal) || buildTotal < 0)
+                { error = "bad dam builders"; return false; }
+                foreach (object idItem in ids)
+                {
+                    if (!(idItem is long builderId) || builderId < 1 || builderId > int.MaxValue) { error = "bad builder id"; return false; }
+                    builders.Add((int)builderId);
+                }
+            }
+
+            result.dam = new DamData { builderIds = builders, buildStartUtc = buildStart, buildTotalSeconds = buildTotal, phase = phase, buildEndUtc = buildEnd, boosted = boosted, builtAtUtc = builtAt,
                                        lastCrossingUtc = lastCrossing, crossings = crossings };
             return true;
         }
 
-        static bool ReadVersion2(Dictionary<string, object> root, SaveData result, out string error)
+        static bool ReadVersion2(Dictionary<string, object> root, SaveData result, int version, out string error)
         {
             error = null;
 
@@ -144,7 +161,11 @@ namespace BeaverTown
                 if (d == null || !GetLong(d, "id", out long id) || id < 1 || id > int.MaxValue
                     || !GetNumber(d, "capacity", out double capacity) || capacity < 0.0)
                 { error = "bad beaver entry"; return false; }
-                result.beavers.Add(new Beaver { id = (int)id, capacity = capacity });
+                // buildPower exists from version 4 on (0 = "use the default from the balance").
+                double buildPower = 0.0;
+                if (version >= 4 && (!GetNumber(d, "buildPower", out buildPower) || buildPower < 0.0))
+                { error = "bad beaver build power"; return false; }
+                result.beavers.Add(new Beaver { id = (int)id, capacity = capacity, buildPower = buildPower });
             }
 
             int maxTripId = 0;

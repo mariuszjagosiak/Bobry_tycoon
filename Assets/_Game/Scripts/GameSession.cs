@@ -12,6 +12,7 @@ namespace BeaverTown
         SaveSystem saveSystem;
         TripManager trips;
         DamManager dam;
+        bool ready;
 
         /// <summary>Loads the save and starts the game. Runs in Awake, before the first Start.</summary>
         public void Init(GameBalanceData balance, WoodWallet woodWallet)
@@ -23,17 +24,17 @@ namespace BeaverTown
             trips = gameObject.AddComponent<TripManager>();
             trips.Init(balance, wallet, saveSystem);
             dam = gameObject.AddComponent<DamManager>();
-            dam.Init(balance, wallet, saveSystem);
+            dam.Init(balance, wallet, saveSystem, trips);
             saveSystem.Init(wallet, Snapshot);
 
             // Everything that listens is created before the trips and the dam start.
             var windows = gameObject.AddComponent<TripWindows>();
             windows.Init(trips);
-            windows.BindDam(dam, wallet);
+            windows.BindDam(dam);
             gameObject.AddComponent<TripVisuals>().Init(trips, world);
             var banner = gameObject.AddComponent<ReturnBanner>();
             banner.Init(trips, world);
-            gameObject.AddComponent<DamVisuals>().Init(dam, world);
+            gameObject.AddComponent<DamVisuals>().Init(dam, world, balance);
 
             dam.Built += live => banner.Show("Twig Dam built!");
             dam.TollSummary += (acorns, nuts) =>
@@ -45,9 +46,12 @@ namespace BeaverTown
             store.Set(ResourceType.Acorns, data != null ? data.acorns : 0.0);
             store.Set(ResourceType.Nuts, data != null ? data.nuts : 0.0);
 
-            // The dam first (the trips write the first save when they start, and it needs both).
-            dam.Begin(data);
+            // The trips first (the dam builders are beavers of the trips), then the dam.
+            // Nothing is saved before both have started (Snapshot gives null until then).
             trips.Begin(data);
+            dam.Begin(data);
+            ready = true;
+            saveSystem.SaveNow();
 
             saveSystem.Resumed += trips.OnResumed;
             saveSystem.Resumed += dam.OnResumed;
@@ -57,7 +61,7 @@ namespace BeaverTown
         SaveData Snapshot()
         {
             SaveData data = trips.Snapshot();
-            if (data == null) return null; // the trips have not started yet
+            if (!ready || data == null) return null; // the game has not started yet
             ResourceWallet store = wallet.Store;
             data.wood = store.Get(ResourceType.Wood);
             data.acorns = store.Get(ResourceType.Acorns);

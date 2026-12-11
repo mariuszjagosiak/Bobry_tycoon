@@ -24,7 +24,6 @@ namespace BeaverTown
 
         TripManager trips;
         DamManager dam;
-        WoodWallet wallet;
         Font font;
         GameObject root;
         GameObject adPanel;
@@ -52,10 +51,9 @@ namespace BeaverTown
         }
 
         /// <summary>Connects the Twig Dam windows (build, boost, info).</summary>
-        public void BindDam(DamManager damManager, WoodWallet woodWallet)
+        public void BindDam(DamManager damManager)
         {
             dam = damManager;
-            wallet = woodWallet;
         }
 
         void Awake()
@@ -123,10 +121,16 @@ namespace BeaverTown
             switch (dam.Phase)
             {
                 case DamPhase.NotBuilt:
+                    if (dam.FreeBeavers < 1)
+                    {
+                        ShowMessage("All beavers are busy.");
+                        return;
+                    }
                     mode = Mode.BuildDam;
+                    count = dam.FreeBeavers; // the most natural start: everybody builds
                     titleText.text = "Build Twig Dam";
                     SetButtons("Build", "Cancel");
-                    stepper.SetActive(false);
+                    stepper.SetActive(true);
                     OpenRoot();
                     RefreshBuild();
                     break;
@@ -222,16 +226,25 @@ namespace BeaverTown
 
         void RefreshBuild()
         {
-            bodyText.text = "Cost: " + NumberFormatter.Format(dam.Cost) + " wood\n" +
-                            "Time: " + TimeFormatter.Format(dam.BuildSeconds) + "\n" +
-                            "You have: " + NumberFormatter.Format(wallet.Wood) + " wood";
+            int free = dam.FreeBeavers;
+            if (free < 1) { Close(); return; }
+            count = Mathf.Clamp(count, 1, free);
+
+            countText.text = count.ToString();
+            bodyText.text = "Free beavers: " + free + "\n" +
+                            "Cost: " + NumberFormatter.Format(dam.Cost) + " wood\n" +
+                            "Time: " + TimeFormatter.Format(dam.BuildSecondsFor(count));
+            minusButton.interactable = count > 1;
+            plusButton.interactable = count < free;
         }
 
         void RefreshDamBoost()
         {
             double remaining = dam.RemainingBuildSeconds();
             double after = remaining * Mathf.Clamp01(dam.BoostFactor);
-            bodyText.text = "Remaining " + TimeFormatter.Format(remaining) + ", after boost " + TimeFormatter.Format(after);
+            bodyText.text = "Builders: " + dam.BuilderCount + "\n" +
+                            "Progress " + Mathf.FloorToInt((float)(dam.Progress * 100.0)) + "%\n" +
+                            "Remaining " + TimeFormatter.Format(remaining) + ", after boost " + TimeFormatter.Format(after);
         }
 
         void RefreshBoost()
@@ -243,8 +256,14 @@ namespace BeaverTown
 
         // ---- button actions ----
 
-        void OnPlus() { count++; RefreshSend(); }
-        void OnMinus() { count--; RefreshSend(); }
+        void OnPlus() { count++; RefreshCounter(); }
+        void OnMinus() { count--; RefreshCounter(); }
+
+        void RefreshCounter()
+        {
+            if (mode == Mode.BuildDam) RefreshBuild();
+            else RefreshSend();
+        }
 
         void OnPrimary()
         {
@@ -271,10 +290,12 @@ namespace BeaverTown
                     }));
                     break;
                 case Mode.BuildDam:
+                    int builders = count;
                     Close();
-                    if (!dam.TryBuild(out string error))
+                    if (!dam.TryBuild(builders, out string error))
                     {
                         if (error == "not enough wood") ShowMessage("Not enough wood");
+                        else if (error == "all beavers are busy") ShowMessage("All beavers are busy.");
                         else Debug.LogWarning("Dam: could not start building: " + error);
                     }
                     break;

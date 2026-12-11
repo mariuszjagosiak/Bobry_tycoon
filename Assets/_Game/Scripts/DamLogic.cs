@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace BeaverTown
 {
@@ -9,6 +10,12 @@ namespace BeaverTown
     public class DamData
     {
         public DamPhase phase = DamPhase.NotBuilt;
+        /// <summary>The beavers that build the dam (while Building). They are busy until it is done.</summary>
+        public List<int> builderIds = new List<int>();
+        /// <summary>When the construction started (while Building).</summary>
+        public long buildStartUtc;
+        /// <summary>How long the construction takes in total (seconds, fixed at the start; a boost does not change it).</summary>
+        public long buildTotalSeconds;
         /// <summary>When the construction is done (while Building).</summary>
         public long buildEndUtc;
         /// <summary>True after the construction was boosted (one boost per construction).</summary>
@@ -22,7 +29,9 @@ namespace BeaverTown
 
         public DamData Copy()
         {
-            return (DamData)MemberwiseClone();
+            var copy = (DamData)MemberwiseClone();
+            copy.builderIds = new List<int>(builderIds ?? new List<int>());
+            return copy;
         }
     }
 
@@ -44,39 +53,71 @@ namespace BeaverTown
     /// <summary>Rules of the Twig Dam (no Unity code, testable outside Unity).</summary>
     public static class DamLogic
     {
-        /// <summary>Pays the wood and starts the construction. Error text "not enough wood" if the wood is too little.</summary>
-        public static bool TryStartBuild(DamData dam, ResourceWallet wallet, double woodCost, long nowUtc,
-                                         long buildSeconds, out string error)
+        /// <summary>
+        /// Time of the construction: baseSeconds (for ONE beaver of power 1.0) divided by the total power
+        /// of the builders. Never below 1 second.
+        /// </summary>
+        public static double BuildSecondsFor(double baseSeconds, double totalPower)
+        {
+            if (double.IsNaN(baseSeconds) || double.IsNaN(totalPower) || baseSeconds <= 0.0 || totalPower <= 0.0) return baseSeconds > 0.0 ? baseSeconds : 1.0;
+            return Math.Max(1.0, baseSeconds / totalPower);
+        }
+
+        /// <summary>
+        /// Sends count free beavers to build, pays the wood and starts the construction.
+        /// Errors (nothing changes): "all beavers are busy", "send at least 1 beaver", "only N beavers are free",
+        /// "not enough wood".
+        /// </summary>
+        public static bool TryStartBuild(DamData dam, ResourceWallet wallet, TripLogic beavers, int count, double woodCost,
+                                         long nowUtc, double baseBuildSeconds, out string error)
         {
             error = null;
             if (dam.phase != DamPhase.NotBuilt) { error = "the dam is already being built or built"; return false; }
-            if (buildSeconds <= 0) { error = "the build time must be above 0"; return false; }
+            if (baseBuildSeconds <= 0.0) { error = "the build time must be above 0"; return false; }
+            int free = beavers.FreeCount;
+            if (free < 1) { error = "all beavers are busy"; return false; }
+            if (count < 1) { error = "send at least 1 beaver"; return false; }
+            if (count > free) { error = "only " + free + " beavers are free"; return false; }
             if (!wallet.CanAfford(ResourceType.Wood, woodCost)) { error = "not enough wood"; return false; }
 
+            double power = beavers.PreviewBuildPower(count);
+            long total = (long)Math.Ceiling(BuildSecondsFor(baseBuildSeconds, power));
+
             wallet.TrySpend(ResourceType.Wood, woodCost);
+            dam.builderIds = beavers.TakeBuilders(count);
             dam.phase = DamPhase.Building;
-            dam.buildEndUtc = nowUtc + buildSeconds;
+            dam.buildStartUtc = nowUtc;
+            dam.buildTotalSeconds = total;
+            dam.buildEndUtc = nowUtc + total;
             dam.boosted = false;
             return true;
         }
 
-        /// <summary>Seconds left of the construction (0..maxSeconds, so a clock set back cannot make it longer).</summary>
-        public static double BuildRemaining(DamData dam, double nowUtc, double maxSeconds)
+        /// <summary>Seconds left of the construction (0..total, so a clock set back cannot make it longer).</summary>
+        public static double BuildRemaining(DamData dam, double nowUtc)
         {
             if (dam.phase != DamPhase.Building) return 0.0;
             double remaining = dam.buildEndUtc - nowUtc;
             if (remaining < 0.0) remaining = 0.0;
-            if (remaining > maxSeconds) remaining = maxSeconds;
+            if (dam.buildTotalSeconds > 0 && remaining > dam.buildTotalSeconds) remaining = dam.buildTotalSeconds;
             return remaining;
         }
 
+        /// <summary>Progress of the construction 0..1 (1 when built).</summary>
+        public static double BuildProgress(DamData dam, double nowUtc)
+        {
+            if (dam.phase == DamPhase.Built) return 1.0;
+            if (dam.phase != DamPhase.Building) return 0.0;
+            return ConstructionMath.Progress(BuildRemaining(dam, nowUtc), dam.buildTotalSeconds);
+        }
+
         /// <summary>Fixes times that are too far in the future (clock set back). True if something changed.</summary>
-        public static bool NormalizeClock(DamData dam, double nowUtc, double maxBuildSeconds)
+        public static bool NormalizeClock(DamData dam, double nowUtc)
         {
             bool changed = false;
-            if (dam.phase == DamPhase.Building && dam.buildEndUtc - nowUtc > maxBuildSeconds)
+            if (dam.phase == DamPhase.Building && dam.buildTotalSeconds > 0 && dam.buildEndUtc - nowUtc > dam.buildTotalSeconds)
             {
-                dam.buildEndUtc = (long)Math.Ceiling(nowUtc + maxBuildSeconds);
+                dam.buildEndUtc = (long)Math.Ceiling(nowUtc + dam.buildTotalSeconds);
                 changed = true;
             }
             if (dam.phase == DamPhase.Built && dam.lastCrossingUtc > nowUtc)
@@ -88,12 +129,49 @@ namespace BeaverTown
         }
 
         /// <summary>
-        /// Finishes the construction if its time is over. The dam counts as built at the END time of the
-        /// construction, so tolls also count for the time the game was closed.
+        /// Repairs the builders after loading (one beaver, one task): beavers that do not exist or are already
+        /// on a trip are dropped. An old construction (from a version 3 save) gets one free beaver if there is one,
+        /// and its start and total time are worked out backwards from the end time.
+        /// Call it after the trips were loaded.
         /// </summary>
-        public static bool TryFinishBuild(DamData dam, double nowUtc)
+        public static void Reconcile(DamData dam, TripLogic beavers, double baseBuildSeconds)
+        {
+            foreach (Beaver b in beavers.Beavers) b.onBuild = false;
+
+            if (dam.phase != DamPhase.Building)
+            {
+                dam.builderIds = new List<int>();
+                return;
+            }
+
+            if (dam.buildTotalSeconds <= 0)
+            {
+                dam.buildTotalSeconds = (long)Math.Ceiling(Math.Max(1.0, baseBuildSeconds));
+                dam.buildStartUtc = dam.buildEndUtc - dam.buildTotalSeconds;
+                dam.builderIds = beavers.TakeBuilders(1);
+                return;
+            }
+
+            var kept = new List<int>();
+            foreach (int id in dam.builderIds ?? new List<int>())
+            {
+                Beaver b = beavers.FindBeaver(id);
+                if (b == null || !b.IsFree) continue; // unknown beaver, or busy with a trip / listed twice
+                b.onBuild = true;
+                kept.Add(id);
+            }
+            dam.builderIds = kept;
+        }
+
+        /// <summary>
+        /// Finishes the construction if its time is over and frees the builders. The dam counts as built at the
+        /// END time of the construction, so tolls also count for the time the game was closed.
+        /// </summary>
+        public static bool TryFinishBuild(DamData dam, double nowUtc, TripLogic beavers)
         {
             if (dam.phase != DamPhase.Building || dam.buildEndUtc > nowUtc) return false;
+            beavers.ReleaseBuilders(dam.builderIds);
+            dam.builderIds = new List<int>();
             dam.phase = DamPhase.Built;
             dam.builtAtUtc = dam.buildEndUtc;
             dam.lastCrossingUtc = dam.buildEndUtc;
@@ -102,12 +180,12 @@ namespace BeaverTown
         }
 
         /// <summary>One boost per construction: the remaining time is multiplied by factor (0..1).</summary>
-        public static bool TryBoost(DamData dam, double nowUtc, double factor, double maxSeconds, out string error)
+        public static bool TryBoost(DamData dam, double nowUtc, double factor, out string error)
         {
             error = null;
             if (dam.phase != DamPhase.Building) { error = "the dam is not being built"; return false; }
             if (dam.boosted) { error = "already boosted"; return false; }
-            double remaining = BuildRemaining(dam, nowUtc, maxSeconds);
+            double remaining = BuildRemaining(dam, nowUtc);
             if (remaining <= 0.0) { error = "the construction is already finished"; return false; }
 
             if (double.IsNaN(factor)) factor = 1.0;

@@ -14,11 +14,11 @@ namespace BeaverTown
         public readonly List<Trip> Trips = new List<Trip>();
         public int NextTripId = 1;
 
-        public static TripLogic CreateNew(int beaverCount, double capacity)
+        public static TripLogic CreateNew(int beaverCount, double capacity, double buildPower = 1.0)
         {
             var logic = new TripLogic();
             for (int i = 1; i <= Math.Max(0, beaverCount); i++)
-                logic.Beavers.Add(new Beaver { id = i, capacity = capacity });
+                logic.Beavers.Add(new Beaver { id = i, capacity = capacity, buildPower = buildPower });
             return logic;
         }
 
@@ -26,13 +26,13 @@ namespace BeaverTown
         /// Builds the logic from a save. A save without beavers (version 1) gets startBeavers new beavers
         /// and no trips. Broken data (unknown beaver ids, beavers in two trips) is repaired.
         /// </summary>
-        public static TripLogic FromSave(SaveData data, int startBeavers, double capacity)
+        public static TripLogic FromSave(SaveData data, int startBeavers, double capacity, double buildPower = 1.0)
         {
-            if (data == null || data.beavers == null || data.beavers.Count == 0) return CreateNew(startBeavers, capacity);
+            if (data == null || data.beavers == null || data.beavers.Count == 0) return CreateNew(startBeavers, capacity, buildPower);
 
             var logic = new TripLogic();
             foreach (Beaver b in data.beavers)
-                logic.Beavers.Add(new Beaver { id = b.id, capacity = b.capacity });
+                logic.Beavers.Add(new Beaver { id = b.id, capacity = b.capacity, buildPower = b.buildPower > 0.0 ? b.buildPower : buildPower });
 
             int maxId = 0;
             if (data.trips != null)
@@ -60,7 +60,7 @@ namespace BeaverTown
         {
             var data = new SaveData { wood = wood, lastSavedUtc = lastSavedUtc, nextTripId = NextTripId };
             data.beavers = new List<Beaver>();
-            foreach (Beaver b in Beavers) data.beavers.Add(new Beaver { id = b.id, capacity = b.capacity });
+            foreach (Beaver b in Beavers) data.beavers.Add(new Beaver { id = b.id, capacity = b.capacity, buildPower = b.buildPower });
             data.trips = new List<Trip>();
             foreach (Trip t in Trips)
             {
@@ -89,7 +89,7 @@ namespace BeaverTown
             }
             Beavers.Clear();
             Beavers.AddRange(unique);
-            foreach (Beaver b in Beavers) b.onTrip = false;
+            foreach (Beaver b in Beavers) { b.onTrip = false; b.onBuild = false; }
 
             var usedTripIds = new HashSet<int>();
             for (int i = 0; i < Trips.Count; i++)
@@ -118,6 +118,46 @@ namespace BeaverTown
             }
         }
 
+        /// <summary>The build power of the first count free beavers (the ones a construction would take).</summary>
+        public double PreviewBuildPower(int count)
+        {
+            double power = 0.0;
+            int taken = 0;
+            foreach (Beaver b in Beavers)
+            {
+                if (!b.IsFree) continue;
+                if (taken >= count) break;
+                power += b.buildPower;
+                taken++;
+            }
+            return power;
+        }
+
+        /// <summary>Takes the first count free beavers for a construction (they are busy until ReleaseBuilders).</summary>
+        public List<int> TakeBuilders(int count)
+        {
+            var ids = new List<int>();
+            foreach (Beaver b in Beavers)
+            {
+                if (ids.Count >= count) break;
+                if (!b.IsFree) continue;
+                b.onBuild = true;
+                ids.Add(b.id);
+            }
+            return ids;
+        }
+
+        /// <summary>The builders are free again.</summary>
+        public void ReleaseBuilders(List<int> ids)
+        {
+            if (ids == null) return;
+            foreach (int id in ids)
+            {
+                Beaver b = FindBeaver(id);
+                if (b != null) b.onBuild = false;
+            }
+        }
+
         public Beaver FindBeaver(int id)
         {
             foreach (Beaver b in Beavers)
@@ -134,7 +174,7 @@ namespace BeaverTown
                 int free = 0;
                 foreach (Beaver b in Beavers)
                 {
-                    if (!b.onTrip) free++;
+                    if (b.IsFree) free++;
                 }
                 return free;
             }
@@ -147,7 +187,7 @@ namespace BeaverTown
             int taken = 0;
             foreach (Beaver b in Beavers)
             {
-                if (b.onTrip) continue;
+                if (!b.IsFree) continue;
                 if (taken >= count) break;
                 load += b.capacity;
                 taken++;
@@ -170,7 +210,7 @@ namespace BeaverTown
             var newTrip = new Trip { id = NextTripId++, startUtc = nowUtc, endUtc = nowUtc + durationSeconds };
             foreach (Beaver b in Beavers)
             {
-                if (b.onTrip) continue;
+                if (!b.IsFree) continue;
                 if (newTrip.beaverIds.Count >= count) break;
                 b.onTrip = true;
                 newTrip.beaverIds.Add(b.id);
