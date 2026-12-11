@@ -5,8 +5,9 @@ namespace BeaverTown
     /// <summary>Starts chopping when the player taps the tree.</summary>
     public class TreeTapInput : MonoBehaviour
     {
-        Camera gameCamera;
-        TreeChopper chopper;
+        [Tooltip("Leave empty to use the camera tagged MainCamera.")]
+        [SerializeField] Camera gameCamera;
+        [SerializeField] TreeChopper chopper;
 
         public void Init(Camera camera, TreeChopper treeChopper)
         {
@@ -16,7 +17,9 @@ namespace BeaverTown
 
         void Update()
         {
-            if (TapInput.TryGetTap(gameCamera, out Vector2 point) && chopper.Contains(point))
+            if (chopper == null) return;
+            Camera cam = gameCamera != null ? gameCamera : Camera.main;
+            if (TapInput.TryGetTap(cam, out Vector2 point) && chopper.Contains(point))
                 chopper.StartChop();
         }
     }

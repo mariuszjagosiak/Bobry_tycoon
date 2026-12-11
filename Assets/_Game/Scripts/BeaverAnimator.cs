@@ -5,14 +5,15 @@ namespace BeaverTown
     /// <summary>Rocks the beaver left and right while it is chopping.</summary>
     public class BeaverAnimator : MonoBehaviour
     {
-        GameBalanceData data;
+        [SerializeField] GameBalanceData balance;
+
         bool chopping;
         float time;
         float angle;
 
-        public void Init(GameBalanceData balance)
+        public void Init(GameBalanceData balanceData)
         {
-            data = balance;
+            balance = balanceData;
         }
 
         public void SetChopping(bool value)
@@ -23,11 +24,13 @@ namespace BeaverTown
 
         void Update()
         {
+            if (balance == null) return;
+
             float target = 0f;
             if (chopping)
             {
                 time += Time.deltaTime;
-                target = Mathf.Sin(time * data.swaysPerSecond * Mathf.PI * 2f) * data.swayAngleDegrees;
+                target = Mathf.Sin(time * balance.swaysPerSecond * Mathf.PI * 2f) * balance.swayAngleDegrees;
             }
             // Follow the target smoothly, so the beaver settles back when chopping ends.
             angle = Mathf.Lerp(angle, target, 1f - Mathf.Exp(-20f * Time.deltaTime));
