@@ -1,0 +1,67 @@
+using UnityEngine;
+
+namespace BeaverTown
+{
+    /// <summary>The chopping logic: starts on tap, fills the bar, then gives wood.</summary>
+    public class TreeChopper : MonoBehaviour
+    {
+        GameBalanceData data;
+        WoodWallet wallet;
+        BeaverAnimator beaver;
+        ProgressBar bar;
+        Renderer[] tapRenderers;
+
+        bool chopping;
+        float progress;
+
+        public void Init(GameBalanceData balance, WoodWallet woodWallet, BeaverAnimator beaverAnimator,
+                         ProgressBar progressBar, Renderer[] tapArea)
+        {
+            data = balance;
+            wallet = woodWallet;
+            beaver = beaverAnimator;
+            bar = progressBar;
+            tapRenderers = tapArea;
+        }
+
+        /// <summary>True if the world point is on the tree (a bit of extra room makes tapping easier).</summary>
+        public bool Contains(Vector2 worldPoint)
+        {
+            if (tapRenderers == null || tapRenderers.Length == 0) return false;
+            Bounds area = tapRenderers[0].bounds;
+            for (int i = 1; i < tapRenderers.Length; i++) area.Encapsulate(tapRenderers[i].bounds);
+            area.Expand(0.4f);
+            return area.Contains(new Vector3(worldPoint.x, worldPoint.y, area.center.z));
+        }
+
+        /// <summary>Starts one chop. Ignored if the beaver is already chopping.</summary>
+        public void StartChop()
+        {
+            if (chopping) return;
+            chopping = true;
+            progress = 0f;
+            beaver.SetChopping(true);
+            bar.SetFill(0f);
+        }
+
+        void Update()
+        {
+            if (!chopping) return;
+
+            // The duration is read every frame, so you can tweak it live in the asset.
+            progress += Time.deltaTime / Mathf.Max(0.01f, data.chopDurationSeconds);
+            bar.SetFill(progress);
+
+            if (progress >= 1f) FinishChop();
+        }
+
+        void FinishChop()
+        {
+            chopping = false;
+            progress = 0f;
+            bar.SetFill(0f);
+            beaver.SetChopping(false);
+            wallet.Add(data.woodPerChop);
+        }
+    }
+}
