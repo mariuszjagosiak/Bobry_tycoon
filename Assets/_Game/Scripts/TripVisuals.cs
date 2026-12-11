@@ -1,17 +1,17 @@
 using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace BeaverTown
 {
     /// <summary>
-    /// Placeholder visuals of the trips (made by code): a simple house, and beaver sprites that walk
-    /// from the house to the tree when a trip starts and back when it ends.
+    /// Placeholder visuals of the trips (made by code): a simple house, and ONE walking beaver per trip
+    /// (it stands for the whole group). The beaver at the tree is only visible while trips run;
+    /// a number over its head shows how many beavers work.
     /// </summary>
     public class TripVisuals : MonoBehaviour
     {
         const float WalkSeconds = 1.5f;
-        const int MaxWalkers = 8;
 
         // The house stands right of the beaver, away from the tree (the tree crown is left of x = 0.3).
         static readonly Vector2 HouseFeet = new Vector2(2.3f, -1.25f);
@@ -23,6 +23,10 @@ namespace BeaverTown
         TripManager trips;
         Transform world;
         Sprite beaverSprite;
+        BeaverAnimator treeBeaver;
+        Text countLabel;
+        bool treeBeaverShown;
+        int walkersGoingToTree; // walkers that have not reached the tree yet
         Vector3 doorPosition;
         Vector3 treePosition;
 
@@ -33,6 +37,7 @@ namespace BeaverTown
 
             // The same beaver picture as the beaver in the scene (a circle if the scene has no sprite).
             BeaverAnimator beaver = FindAnyObjectByType<BeaverAnimator>();
+            treeBeaver = beaver;
             SpriteRenderer beaverRenderer = beaver != null ? beaver.GetComponentInChildren<SpriteRenderer>() : null;
             beaverSprite = beaverRenderer != null ? beaverRenderer.sprite : null;
 
@@ -41,6 +46,16 @@ namespace BeaverTown
             treePosition = new Vector3(treeFeet.x + 0.3f, treeFeet.y - 0.05f, 0f);
 
             BuildHouse();
+
+            // Nobody is at the tree before the first trip (the beaver is in the house).
+            if (treeBeaver != null)
+            {
+                treeBeaver.SetWorking(false);
+                // Number of working beavers: same style as the trip list, follows the beaver.
+                countLabel = WorldText.Create(world, "WorkerCountText", Vector2.zero, new Vector2(40f, 14f),
+                    new Vector2(0.5f, 0f), TextAnchor.LowerCenter, 12, "");
+                countLabel.enabled = false;
+            }
             trips.TripStarted += OnTripStarted;
             trips.TripReturned += OnTripReturned;
         }
@@ -68,53 +83,81 @@ namespace BeaverTown
             if (world != null) doorPosition = world.TransformPoint(doorPosition);
         }
 
+        // The walking beaver goes to (and comes from) the beaver standing at the tree.
+        Vector3 TreeSpot => treeBeaver != null ? treeBeaver.transform.position : treePosition;
+
         void OnTripStarted(Trip trip)
         {
-            StartCoroutine(Walk(trip.beaverIds.Count, doorPosition, treePosition));
+            walkersGoingToTree++;
+            StartCoroutine(Walk(doorPosition, TreeSpot, true));
         }
 
         void OnTripReturned(Trip trip, bool animate)
         {
             if (!animate) return; // it ended while the game was closed: no animation
-            StartCoroutine(Walk(trip.beaverIds.Count, treePosition, doorPosition));
+            // The tree beaver is hidden by Update when the last trip is over, at the same moment.
+            if (treeBeaver != null && trips.Trips.Count == 0) HideTreeBeaver();
+            StartCoroutine(Walk(TreeSpot, doorPosition, false));
         }
 
-        IEnumerator Walk(int beaverCount, Vector3 from, Vector3 to)
+        void HideTreeBeaver()
         {
-            int n = Mathf.Min(beaverCount, MaxWalkers);
-            var walkers = new List<Transform>();
-            for (int i = 0; i < n; i++)
+            treeBeaverShown = false;
+            treeBeaver.SetWorking(false);
+            if (countLabel != null) countLabel.enabled = false;
+        }
+
+        void Update()
+        {
+            if (treeBeaver == null || trips == null) return;
+
+            int working = 0;
+            foreach (Trip trip in trips.Trips) working += trip.beaverIds.Count;
+
+            if (!treeBeaverShown && working > 0 && walkersGoingToTree == 0)
             {
-                // The beavers walk side by side with a small offset, so they do not sit on top of each other.
-                var go = new GameObject("WalkingBeaver" + (i + 1));
-                if (world != null) go.transform.SetParent(world, true);
-                if (beaverSprite != null)
-                    ShapeFactory.Create("Sprite", go.transform, beaverSprite, Color.white, Vector2.zero, Vector2.one, 8);
-                else
-                    ShapeFactory.Create("Body", go.transform, ShapeFactory.Circle, new Color(0.58f, 0.37f, 0.18f),
-                        new Vector2(0f, 0.25f), new Vector2(0.5f, 0.4f), 8);
-                walkers.Add(go.transform);
+                // The first group has arrived (or the game started with trips already running).
+                treeBeaverShown = true;
+                treeBeaver.SetWorking(true);
             }
+            else if (treeBeaverShown && working == 0)
+            {
+                HideTreeBeaver();
+            }
+
+            if (treeBeaverShown && countLabel != null)
+            {
+                countLabel.enabled = true;
+                countLabel.text = working.ToString();
+                // Over the head of the beaver. It is far below the trip list above the tree crown.
+                Vector3 feet = treeBeaver.transform.position;
+                countLabel.transform.position = new Vector3(feet.x, feet.y + treeBeaver.HeadHeight + 0.03f, 0f);
+            }
+        }
+
+        // One beaver walks for the whole group. toTree = true: it vanishes at the tree (joins the beaver there).
+        IEnumerator Walk(Vector3 from, Vector3 to, bool toTree)
+        {
+            var go = new GameObject("WalkingBeaver");
+            if (world != null) go.transform.SetParent(world, true);
+            if (beaverSprite != null)
+                ShapeFactory.Create("Sprite", go.transform, beaverSprite, Color.white, Vector2.zero, Vector2.one, 8);
+            else
+                ShapeFactory.Create("Body", go.transform, ShapeFactory.Circle, new Color(0.58f, 0.37f, 0.18f),
+                    new Vector2(0f, 0.25f), new Vector2(0.5f, 0.4f), 8);
 
             float time = 0f;
             while (time < WalkSeconds)
             {
                 time += Time.deltaTime;
                 float t = Mathf.Clamp01(time / WalkSeconds);
-                for (int i = 0; i < walkers.Count; i++)
-                {
-                    if (walkers[i] == null) continue;
-                    var offset = new Vector3((i - (walkers.Count - 1) * 0.5f) * 0.18f, (i % 2) * 0.06f, 0f);
-                    float hop = Mathf.Abs(Mathf.Sin(t * Mathf.PI * 6f)) * 0.06f; // little steps
-                    walkers[i].position = Vector3.Lerp(from, to, t) + offset + new Vector3(0f, hop, 0f);
-                }
+                float hop = Mathf.Abs(Mathf.Sin(t * Mathf.PI * 6f)) * 0.06f; // little steps
+                go.transform.position = Vector3.Lerp(from, to, t) + new Vector3(0f, hop, 0f);
                 yield return null;
             }
 
-            foreach (Transform w in walkers)
-            {
-                if (w != null) Destroy(w.gameObject);
-            }
+            Destroy(go);
+            if (toTree) walkersGoingToTree--;
         }
     }
 }
