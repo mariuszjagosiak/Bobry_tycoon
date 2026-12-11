@@ -23,5 +23,16 @@ namespace BeaverTown
             long rest = total % 60;
             return minutes.ToString(CultureInfo.InvariantCulture) + ":" + rest.ToString("00", CultureInfo.InvariantCulture);
         }
+
+        /// <summary>Time away for the welcome window: "3h 20m", or "12m" below one hour.</summary>
+        public static string FormatAway(double seconds)
+        {
+            if (double.IsNaN(seconds) || seconds < 0.0) seconds = 0.0;
+            long total = (long)Math.Floor(seconds);
+            long hours = total / 3600;
+            long minutes = (total % 3600) / 60;
+            string m = minutes.ToString(CultureInfo.InvariantCulture) + "m";
+            return hours > 0 ? hours.ToString(CultureInfo.InvariantCulture) + "h " + m : m;
+        }
     }
 }

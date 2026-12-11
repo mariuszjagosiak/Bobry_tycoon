@@ -16,3 +16,6 @@ MonoBehaviour:
   woodPerChop: 1
   swayAngleDegrees: 10
   swaysPerSecond: 2
+  tapReductionSeconds: 0.5
+  offlineCapHours: 8
+  offlineEfficiency: 1

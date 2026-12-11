@@ -13,6 +13,16 @@ namespace BeaverTown
         [Tooltip("How much wood one finished chop gives.")]
         public double woodPerChop = 1;
 
+        [Tooltip("How many seconds one tap on the tree takes off the current chop.")]
+        [Min(0f)] public float tapReductionSeconds = 0.5f;
+
+        [Header("Offline progress")]
+        [Tooltip("The most hours of absence that count for offline wood.")]
+        [Min(0f)] public float offlineCapHours = 8f;
+
+        [Tooltip("Part of the normal chopping speed that works offline (1 = full speed).")]
+        [Min(0f)] public float offlineEfficiency = 1f;
+
         [Header("Beaver animation")]
         [Tooltip("How far the beaver rocks left and right while chopping (degrees).")]
         public float swayAngleDegrees = 10f;
