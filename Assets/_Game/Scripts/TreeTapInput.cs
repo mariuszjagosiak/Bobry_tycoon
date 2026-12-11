@@ -2,7 +2,10 @@ using UnityEngine;
 
 namespace BeaverTown
 {
-    /// <summary>Speeds up the chopping when the player taps the tree.</summary>
+    /// <summary>
+    /// Reads taps in the forest. A tap on a trip line opens the boost window,
+    /// a tap on the tree opens the window for sending beavers. A tap speeds up nothing.
+    /// </summary>
     public class TreeTapInput : MonoBehaviour
     {
         [Tooltip("Leave empty to use the camera tagged MainCamera.")]
@@ -18,12 +21,21 @@ namespace BeaverTown
         void Update()
         {
             if (chopper == null) return;
-            // While the welcome window is open, taps do not reach the tree.
-            if (OfflineWelcomePopup.IsOpen) return;
+            // While a window is open, taps do not reach the forest.
+            if (TripWindows.IsOpen) return;
 
             Camera cam = gameCamera != null ? gameCamera : Camera.main;
-            if (TapInput.TryGetTap(cam, out Vector2 point) && chopper.Contains(point))
-                chopper.Tap();
+            if (!TapInput.TryGetTap(cam, out Vector2 point)) return;
+
+            TripWindows windows = TripWindows.Instance;
+            if (windows == null) return; // the game is not ready yet
+
+            // The trip lines are drawn over the tree, so they come first.
+            ChopTimerText lines = ChopTimerText.Instance;
+            if (lines != null && lines.TryGetTripAt(point, out Trip trip))
+                windows.ShowBoost(trip);
+            else if (chopper.Contains(point))
+                windows.ShowSend();
         }
     }
 }

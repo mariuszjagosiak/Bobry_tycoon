@@ -6,7 +6,8 @@ namespace BeaverTown
 {
     /// <summary>
     /// Saves the game to save.json: every 10 seconds, after the wood changes (at most once per second),
-    /// when the app is paused and when it quits.
+    /// when the app is paused and when it quits. The game also saves by hand after a trip starts,
+    /// is boosted or finishes.
     /// </summary>
     public class SaveSystem : MonoBehaviour
     {
@@ -14,6 +15,7 @@ namespace BeaverTown
         const float MinSecondsBetweenChangeSaves = 1f;
 
         WoodWallet wallet;
+        Func<SaveData> snapshot;
         string directory;
         float lastSaveTime;
         bool dirty;
@@ -29,9 +31,11 @@ namespace BeaverTown
             return DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         }
 
-        public void Init(WoodWallet woodWallet)
+        /// <summary>snapshot gives the data to save (null = the game is not ready yet, nothing is saved).</summary>
+        public void Init(WoodWallet woodWallet, Func<SaveData> snapshotProvider)
         {
             wallet = woodWallet;
+            snapshot = snapshotProvider;
             directory = Application.persistentDataPath;
             lastSaveTime = Time.unscaledTime;
             LastSavedUtc = NowUtc();
@@ -50,8 +54,8 @@ namespace BeaverTown
 
         public void SaveNow()
         {
-            if (wallet == null) return;
-            var data = new SaveData { wood = wallet.Wood, lastSavedUtc = NowUtc() };
+            SaveData data = snapshot?.Invoke();
+            if (data == null) return;
             try
             {
                 SaveFile.Write(directory, data);

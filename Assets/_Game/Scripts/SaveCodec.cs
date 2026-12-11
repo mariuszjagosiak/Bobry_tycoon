@@ -1,25 +1,69 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Text;
 
 namespace BeaverTown
 {
     /// <summary>
-    /// Turns SaveData into JSON text and back. Small hand-written parser (no Unity code),
-    /// so it can be tested outside Unity. Never throws: a bad text just returns false.
+    /// Turns SaveData into JSON text and back (no Unity code, testable outside Unity).
+    /// Reads version 1 (wood and time only) and version 2 (also beavers and trips). Writes version 2.
+    /// TryParse never throws: a bad text just returns false.
     /// </summary>
     public static class SaveCodec
     {
+        static string Num(double value)
+        {
+            if (double.IsNaN(value) || value < 0.0) value = 0.0;
+            if (double.IsInfinity(value)) value = double.MaxValue;
+            return value.ToString("R", CultureInfo.InvariantCulture);
+        }
+
+        static string Int(long value)
+        {
+            return value.ToString(CultureInfo.InvariantCulture);
+        }
+
         public static string ToJson(SaveData data)
         {
-            double wood = data.wood;
-            if (double.IsNaN(wood) || wood < 0.0) wood = 0.0;
-            if (double.IsInfinity(wood)) wood = double.MaxValue;
+            var sb = new StringBuilder();
+            sb.Append("{\n");
+            sb.Append("  \"version\": ").Append(Int(SaveData.CurrentVersion)).Append(",\n");
+            sb.Append("  \"wood\": ").Append(Num(data.wood)).Append(",\n");
+            sb.Append("  \"lastSavedUtc\": ").Append(Int(data.lastSavedUtc)).Append(",\n");
+            sb.Append("  \"nextTripId\": ").Append(Int(data.nextTripId)).Append(",\n");
 
-            return "{\n" +
-                   "  \"version\": " + data.version.ToString(CultureInfo.InvariantCulture) + ",\n" +
-                   "  \"wood\": " + wood.ToString("R", CultureInfo.InvariantCulture) + ",\n" +
-                   "  \"lastSavedUtc\": " + data.lastSavedUtc.ToString(CultureInfo.InvariantCulture) + "\n" +
-                   "}\n";
+            sb.Append("  \"beavers\": [");
+            bool first = true;
+            foreach (Beaver b in data.beavers ?? new List<Beaver>())
+            {
+                sb.Append(first ? "\n" : ",\n");
+                first = false;
+                sb.Append("    { \"id\": ").Append(Int(b.id)).Append(", \"capacity\": ").Append(Num(b.capacity)).Append(" }");
+            }
+            sb.Append(first ? "],\n" : "\n  ],\n");
+
+            sb.Append("  \"trips\": [");
+            first = true;
+            foreach (Trip t in data.trips ?? new List<Trip>())
+            {
+                sb.Append(first ? "\n" : ",\n");
+                first = false;
+                sb.Append("    { \"id\": ").Append(Int(t.id));
+                sb.Append(", \"beaverIds\": [");
+                for (int i = 0; i < t.beaverIds.Count; i++)
+                {
+                    if (i > 0) sb.Append(", ");
+                    sb.Append(Int(t.beaverIds[i]));
+                }
+                sb.Append("], \"startUtc\": ").Append(Int(t.startUtc));
+                sb.Append(", \"endUtc\": ").Append(Int(t.endUtc));
+                sb.Append(", \"load\": ").Append(Num(t.load));
+                sb.Append(", \"boosted\": ").Append(t.boosted ? "true" : "false").Append(" }");
+            }
+            sb.Append(first ? "]\n" : "\n  ]\n");
+            sb.Append("}\n");
+            return sb.ToString();
         }
 
         public static bool TryParse(string json, out SaveData data, out string error)
@@ -28,62 +72,100 @@ namespace BeaverTown
             error = null;
 
             if (string.IsNullOrWhiteSpace(json)) { error = "file is empty"; return false; }
-            string text = json.Trim();
-            if (text.Length < 2 || text[0] != '{' || text[text.Length - 1] != '}')
+
+            try
             {
-                error = "not a JSON object";
+                var root = MiniJson.Parse(json) as Dictionary<string, object>;
+                if (root == null) { error = "not a JSON object"; return false; }
+
+                if (!GetLong(root, "version", out long version)) { error = "missing or bad version"; return false; }
+                if (version != 1 && version != 2) { error = "unsupported save version " + version; return false; }
+                if (!GetNumber(root, "wood", out double wood) || wood < 0.0) { error = "missing or bad wood value"; return false; }
+                if (!GetLong(root, "lastSavedUtc", out long saved) || saved < 0) { error = "missing or bad lastSavedUtc value"; return false; }
+
+                var result = new SaveData { version = (int)version, wood = wood, lastSavedUtc = saved };
+
+                if (version == 2 && !ReadVersion2(root, result, out error)) return false;
+
+                data = result;
+                return true;
+            }
+            catch (Exception e)
+            {
+                data = null;
+                error = e.Message;
                 return false;
             }
+        }
 
-            bool hasVersion = false, hasWood = false, hasTime = false;
-            int version = 0;
-            double wood = 0.0;
-            long time = 0;
+        static bool ReadVersion2(Dictionary<string, object> root, SaveData result, out string error)
+        {
+            error = null;
 
-            string body = text.Substring(1, text.Length - 2);
-            foreach (string pair in body.Split(','))
+            if (!(Get(root, "beavers") is List<object> beaverList)) { error = "missing beavers list"; return false; }
+            if (!(Get(root, "trips") is List<object> tripList)) { error = "missing trips list"; return false; }
+
+            result.beavers = new List<Beaver>();
+            foreach (object item in beaverList)
             {
-                if (pair.Trim().Length == 0) continue;
-
-                int colon = pair.IndexOf(':');
-                if (colon < 0) { error = "missing ':' in \"" + pair.Trim() + "\""; return false; }
-
-                string key = pair.Substring(0, colon).Trim();
-                string value = pair.Substring(colon + 1).Trim();
-                if (key.Length < 2 || key[0] != '"' || key[key.Length - 1] != '"')
-                {
-                    error = "bad key " + key;
-                    return false;
-                }
-                key = key.Substring(1, key.Length - 2);
-
-                switch (key)
-                {
-                    case "version":
-                        if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out version))
-                        { error = "bad version value"; return false; }
-                        hasVersion = true;
-                        break;
-                    case "wood":
-                        if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out wood)
-                            || double.IsNaN(wood) || double.IsInfinity(wood) || wood < 0.0)
-                        { error = "bad wood value"; return false; }
-                        hasWood = true;
-                        break;
-                    case "lastSavedUtc":
-                        if (!long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out time) || time < 0)
-                        { error = "bad lastSavedUtc value"; return false; }
-                        hasTime = true;
-                        break;
-                    // Unknown keys are ignored, so newer saves with extra fields still load.
-                }
+                var d = item as Dictionary<string, object>;
+                if (d == null || !GetLong(d, "id", out long id) || id < 1 || id > int.MaxValue
+                    || !GetNumber(d, "capacity", out double capacity) || capacity < 0.0)
+                { error = "bad beaver entry"; return false; }
+                result.beavers.Add(new Beaver { id = (int)id, capacity = capacity });
             }
 
-            if (!hasVersion || !hasWood || !hasTime) { error = "missing field (version, wood or lastSavedUtc)"; return false; }
-            if (version != SaveData.CurrentVersion) { error = "unsupported save version " + version; return false; }
+            int maxTripId = 0;
+            foreach (object item in tripList)
+            {
+                var d = item as Dictionary<string, object>;
+                if (d == null || !GetLong(d, "id", out long id) || id < 1 || id > int.MaxValue
+                    || !(Get(d, "beaverIds") is List<object> ids)
+                    || !GetLong(d, "startUtc", out long start) || start < 0
+                    || !GetLong(d, "endUtc", out long end) || end < 0
+                    || !GetNumber(d, "load", out double load) || load < 0.0
+                    || !(Get(d, "boosted") is bool boosted))
+                { error = "bad trip entry"; return false; }
 
-            data = new SaveData { version = version, wood = wood, lastSavedUtc = time };
+                var trip = new Trip { id = (int)id, startUtc = start, endUtc = end, load = load, boosted = boosted };
+                foreach (object idItem in ids)
+                {
+                    if (!(idItem is long beaverId) || beaverId < 1 || beaverId > int.MaxValue) { error = "bad beaver id in a trip"; return false; }
+                    trip.beaverIds.Add((int)beaverId);
+                }
+                result.trips.Add(trip);
+                if (trip.id > maxTripId) maxTripId = trip.id;
+            }
+
+            // nextTripId is optional: if it is missing or too small, take the next free number.
+            long next = 0;
+            GetLong(root, "nextTripId", out next);
+            result.nextTripId = (int)Math.Min(int.MaxValue - 1, Math.Max(Math.Max(next, maxTripId + 1L), 1L));
             return true;
+        }
+
+        static object Get(Dictionary<string, object> d, string key)
+        {
+            return d.TryGetValue(key, out object value) ? value : null;
+        }
+
+        // Whole numbers only (a value like 1.5 is rejected).
+        static bool GetLong(Dictionary<string, object> d, string key, out long value)
+        {
+            value = 0;
+            if (!d.TryGetValue(key, out object o) || !(o is long l)) return false;
+            value = l;
+            return true;
+        }
+
+        static bool GetNumber(Dictionary<string, object> d, string key, out double value)
+        {
+            value = 0.0;
+            if (!d.TryGetValue(key, out object o)) return false;
+            if (o is long l) value = l;
+            else if (o is double x) value = x;
+            else return false;
+            return !double.IsNaN(value) && !double.IsInfinity(value);
         }
     }
 }

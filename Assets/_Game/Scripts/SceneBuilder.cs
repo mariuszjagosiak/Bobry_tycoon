@@ -48,7 +48,7 @@ namespace BeaverTown
             BeaverAnimator beaver = BuildBeaver(world, beaverSprite, TreePosition + BeaverOffsetFromTree);
             beaver.Init(balance);
 
-            // Tree with the chopping logic and the countdown text above its crown.
+            // Tree = the forest tap area, with the list of trips above its crown.
             Transform tree = BuildTree(world, treeSprite, out Renderer[] treeParts, out Vector2 crownTop);
             var chopper = tree.gameObject.AddComponent<TreeChopper>();
             chopper.Init(balance, wallet, beaver, treeParts);
@@ -56,12 +56,12 @@ namespace BeaverTown
             var tapInput = tree.gameObject.AddComponent<TreeTapInput>();
             tapInput.Init(gameCamera, chopper);
 
-            // Timer text: bottom center sits just above the highest point of the crown. You can move it in the Scene view.
+            // Trip list: the first line sits just above the highest point of the crown (more lines go below it). You can move it in the Scene view.
             Text timerText = WorldText.Create(tree, "ChopTimerText", crownTop + new Vector2(0f, 0.06f),
-                new Vector2(64f, 14f), new Vector2(0.5f, 0f), TextAnchor.LowerCenter, 12, "2.4s");
+                new Vector2(64f, 14f), new Vector2(0.5f, 0f), TextAnchor.LowerCenter, 12, "3 beavers 4:12");
             timerText.gameObject.AddComponent<ChopTimerText>().Init(chopper, timerText);
 
-            // Wood counter: top center of the view, same font, outline and color as the timer.
+            // Wood counter: top center of the view, same font, outline and color as the trip list.
             Text woodText = WorldText.Create(world, "WoodText", WoodTextPosition,
                 new Vector2(200f, 20f), new Vector2(0.5f, 1f), TextAnchor.UpperCenter, 16, "Wood: 0");
             woodText.gameObject.AddComponent<WoodCounterUI>().Init(wallet, woodText);

@@ -1,17 +1,23 @@
 using System;
+using System.Collections.Generic;
 
 namespace BeaverTown
 {
-    /// <summary>What is stored in save.json. No Unity code here, so it can be tested outside Unity.</summary>
+    /// <summary>What is stored in save.json (version 2). No Unity code here, so it can be tested outside Unity.</summary>
     [Serializable]
     public class SaveData
     {
-        public const int CurrentVersion = 1;
+        public const int CurrentVersion = 2;
 
+        /// <summary>The version that was read from the file (1 = old save without beavers and trips).</summary>
         public int version = CurrentVersion;
         /// <summary>Amount of wood.</summary>
         public double wood;
         /// <summary>When the game was saved: UTC time in seconds since 1970-01-01.</summary>
         public long lastSavedUtc;
+        public int nextTripId = 1;
+        /// <summary>Null for an old version 1 save (the game then creates the starting beavers).</summary>
+        public List<Beaver> beavers;
+        public List<Trip> trips = new List<Trip>();
     }
 }

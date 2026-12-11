@@ -19,3 +19,8 @@ MonoBehaviour:
   tapReductionSeconds: 0.5
   offlineCapHours: 8
   offlineEfficiency: 1
+  startBeavers: 5
+  populationCap: 5
+  basicBeaverCapacity: 10
+  tripDurationSeconds: 300
+  boostRemainingFactor: 0.5

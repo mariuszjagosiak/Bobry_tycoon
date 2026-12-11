@@ -1,0 +1,357 @@
+using System.Collections;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.UI;
+
+namespace BeaverTown
+{
+    /// <summary>
+    /// The windows of the game (uGUI, built from code when first needed):
+    /// "Send beavers to the forest", "All beavers are busy.", "Boost trip" and "Already boosted.".
+    /// The boost ad is a FAKE for now: a "Placeholder ad" panel for 2 seconds, then the boost.
+    /// </summary>
+    public class TripWindows : MonoBehaviour
+    {
+        const float FakeAdSeconds = 2f;
+
+        enum Mode { None, Send, Message, Boost }
+
+        /// <summary>True while a window is open (taps on the forest are ignored then).</summary>
+        public static bool IsOpen { get; private set; }
+        public static TripWindows Instance { get; private set; }
+
+        TripManager trips;
+        Font font;
+        GameObject root;
+        GameObject adPanel;
+        GameObject stepper;
+        Text titleText;
+        Text bodyText;
+        Text countText;
+        Button minusButton;
+        Button plusButton;
+        Button primaryButton;
+        Button secondaryButton;
+        Text primaryLabel;
+        Text secondaryLabel;
+        RectTransform primaryRect;
+        RectTransform secondaryRect;
+
+        Mode mode = Mode.None;
+        int count = 1;
+        Trip boostTrip;
+        bool adRunning;
+
+        public void Init(TripManager tripManager)
+        {
+            trips = tripManager;
+        }
+
+        void Awake()
+        {
+            IsOpen = false; // static values can survive between Play sessions
+            Instance = this;
+        }
+
+        void OnDestroy()
+        {
+            IsOpen = false;
+            if (Instance == this) Instance = null;
+        }
+
+        // ---- opening the windows ----
+
+        /// <summary>The window for sending beavers (or "All beavers are busy." if none is free).</summary>
+        public void ShowSend()
+        {
+            if (IsOpen || trips == null) return;
+            EnsureBuilt();
+
+            if (trips.FreeCount < 1)
+            {
+                ShowMessage("All beavers are busy.");
+                return;
+            }
+
+            mode = Mode.Send;
+            count = trips.FreeCount; // the most natural start: send everybody
+            titleText.text = "Send beavers to the forest";
+            SetButtons("Send", "Cancel");
+            stepper.SetActive(true);
+            OpenRoot();
+            RefreshSend();
+        }
+
+        /// <summary>The boost window of a running trip (or "Already boosted.").</summary>
+        public void ShowBoost(Trip trip)
+        {
+            if (IsOpen || trips == null || trip == null) return;
+            EnsureBuilt();
+
+            if (trip.boosted)
+            {
+                ShowMessage("Already boosted.");
+                return;
+            }
+
+            mode = Mode.Boost;
+            boostTrip = trip;
+            titleText.text = "Boost trip";
+            SetButtons("Boost (watch ad)", "No thanks");
+            stepper.SetActive(false);
+            OpenRoot();
+            RefreshBoost();
+        }
+
+        void ShowMessage(string text)
+        {
+            mode = Mode.Message;
+            titleText.text = "";
+            bodyText.text = text;
+            SetButtons("OK", null);
+            stepper.SetActive(false);
+            OpenRoot();
+        }
+
+        void OpenRoot()
+        {
+            adPanel.SetActive(false);
+            adRunning = false;
+            root.SetActive(true);
+            IsOpen = true;
+        }
+
+        void Close()
+        {
+            if (root != null) root.SetActive(false);
+            IsOpen = false;
+            mode = Mode.None;
+            boostTrip = null;
+        }
+
+        // ---- refreshing the texts ----
+
+        void Update()
+        {
+            if (!IsOpen || trips == null) return;
+
+            if (mode == Mode.Send) RefreshSend();
+            else if (mode == Mode.Boost && !adRunning)
+            {
+                if (!trips.IsRunning(boostTrip)) Close(); // the trip came back while the window was open
+                else RefreshBoost();
+            }
+        }
+
+        void RefreshSend()
+        {
+            int free = trips.FreeCount;
+            if (free < 1) { Close(); return; }
+            count = Mathf.Clamp(count, 1, free);
+
+            countText.text = count.ToString();
+            bodyText.text = "Free beavers: " + free + "\n" +
+                            "Load: " + NumberFormatter.Format(trips.PreviewLoad(count)) + " wood\n" +
+                            "Time: " + TimeFormatter.Format(trips.TripSeconds);
+            minusButton.interactable = count > 1;
+            plusButton.interactable = count < free;
+        }
+
+        void RefreshBoost()
+        {
+            double remaining = trips.RemainingSeconds(boostTrip);
+            double after = remaining * Mathf.Clamp01(trips.BoostFactor);
+            bodyText.text = "Remaining " + TimeFormatter.Format(remaining) + ", after boost " + TimeFormatter.Format(after);
+        }
+
+        // ---- button actions ----
+
+        void OnPlus() { count++; RefreshSend(); }
+        void OnMinus() { count--; RefreshSend(); }
+
+        void OnPrimary()
+        {
+            if (adRunning) return;
+            switch (mode)
+            {
+                case Mode.Send:
+                    int toSend = count;
+                    Close();
+                    trips.Send(toSend);
+                    break;
+                case Mode.Boost:
+                    StartCoroutine(FakeAdRoutine());
+                    break;
+                default:
+                    Close();
+                    break;
+            }
+        }
+
+        void OnSecondary()
+        {
+            if (adRunning) return;
+            Close();
+        }
+
+        IEnumerator FakeAdRoutine()
+        {
+            adRunning = true;
+            primaryButton.interactable = false;
+            secondaryButton.interactable = false;
+            adPanel.SetActive(true);
+            yield return new WaitForSecondsRealtime(FakeAdSeconds);
+            adPanel.SetActive(false);
+
+            // The trip may have ended during the ad: then there is nothing to boost.
+            if (boostTrip != null && trips.IsRunning(boostTrip)) trips.Boost(boostTrip);
+            adRunning = false;
+            Close();
+        }
+
+        // ---- building the windows from code ----
+
+        void SetButtons(string primary, string secondary)
+        {
+            primaryLabel.text = primary;
+            primaryButton.interactable = true;
+            primaryRect.anchoredPosition = new Vector2(secondary == null ? 0f : -250f, -215f);
+
+            secondaryButton.gameObject.SetActive(secondary != null);
+            if (secondary != null)
+            {
+                secondaryLabel.text = secondary;
+                secondaryButton.interactable = true;
+                secondaryRect.anchoredPosition = new Vector2(250f, -215f);
+            }
+        }
+
+        void EnsureBuilt()
+        {
+            if (root != null) return;
+
+            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            EnsureEventSystem();
+
+            // Canvas on top of everything, reference size 1920x1080.
+            root = new GameObject("WindowsCanvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            root.transform.SetParent(transform, false);
+            var canvas = root.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 1000;
+            var scaler = root.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+
+            // Dark background over the whole screen (also blocks clicks behind the window).
+            Transform dim = MakeImage("Dim", root.transform, new Color(0f, 0f, 0f, 0.65f), Vector2.zero, Vector2.zero, true);
+            Stretch(dim);
+
+            Transform panel = MakeImage("Panel", dim, new Color(0.96f, 0.9f, 0.75f), new Vector2(1100f, 640f), Vector2.zero, true);
+            var darkBrown = new Color(0.25f, 0.15f, 0.07f);
+            titleText = MakeText("Title", panel, "", 64, darkBrown, new Vector2(1000f, 110f), new Vector2(0f, 235f));
+            bodyText = MakeText("Body", panel, "", 42, darkBrown, new Vector2(960f, 190f), new Vector2(0f, 95f));
+
+            // Row with "-", the number and "+" (only in the send window).
+            stepper = new GameObject("Stepper", typeof(RectTransform));
+            stepper.transform.SetParent(panel, false);
+            ((RectTransform)stepper.transform).anchoredPosition = new Vector2(0f, -45f);
+            minusButton = MakeButton("MinusButton", stepper.transform, "-", new Color(0.75f, 0.35f, 0.25f),
+                new Vector2(110f, 100f), new Vector2(-170f, 0f), 64, out _);
+            plusButton = MakeButton("PlusButton", stepper.transform, "+", new Color(0.3f, 0.65f, 0.3f),
+                new Vector2(110f, 100f), new Vector2(170f, 0f), 64, out _);
+            countText = MakeText("Count", stepper.transform, "1", 72, darkBrown, new Vector2(160f, 100f), Vector2.zero);
+            minusButton.onClick.AddListener(OnMinus);
+            plusButton.onClick.AddListener(OnPlus);
+
+            primaryButton = MakeButton("PrimaryButton", panel, "", new Color(0.3f, 0.65f, 0.3f),
+                new Vector2(460f, 120f), new Vector2(-250f, -215f), 38, out primaryLabel);
+            secondaryButton = MakeButton("SecondaryButton", panel, "", new Color(0.65f, 0.4f, 0.25f),
+                new Vector2(460f, 120f), new Vector2(250f, -215f), 38, out secondaryLabel);
+            primaryRect = (RectTransform)primaryButton.transform;
+            secondaryRect = (RectTransform)secondaryButton.transform;
+            primaryButton.onClick.AddListener(OnPrimary);
+            secondaryButton.onClick.AddListener(OnSecondary);
+
+            // The fake ad: clearly marked as a placeholder.
+            Transform ad = MakeImage("PlaceholderAd", root.transform, new Color(0.1f, 0.05f, 0.2f, 0.95f), Vector2.zero, Vector2.zero, true);
+            Stretch(ad);
+            MakeText("AdTitle", ad, "Placeholder ad", 96, Color.white, new Vector2(1400f, 140f), new Vector2(0f, 60f));
+            MakeText("AdNote", ad, "(This is a fake ad. There is no real ad yet.)", 44, new Color(1f, 0.85f, 0.3f),
+                new Vector2(1400f, 80f), new Vector2(0f, -60f));
+            adPanel = ad.gameObject;
+
+            adPanel.SetActive(false);
+            root.SetActive(false);
+        }
+
+        // Buttons need an EventSystem. The project uses the new Input System, so use its UI module.
+        static void EnsureEventSystem()
+        {
+            if (FindAnyObjectByType<EventSystem>() != null) return;
+
+            var go = new GameObject("EventSystem", typeof(EventSystem));
+            var module = go.AddComponent<InputSystemUIInputModule>();
+            module.AssignDefaultActions();
+        }
+
+        static Transform MakeImage(string name, Transform parent, Color color, Vector2 size, Vector2 position, bool raycast)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(parent, false);
+            var rect = go.GetComponent<RectTransform>();
+            rect.sizeDelta = size;
+            rect.anchoredPosition = position;
+            var image = go.GetComponent<Image>();
+            image.color = color;
+            image.raycastTarget = raycast;
+            return go.transform;
+        }
+
+        static void Stretch(Transform t)
+        {
+            var rect = (RectTransform)t;
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+        }
+
+        Text MakeText(string name, Transform parent, string content, int size, Color color, Vector2 rectSize, Vector2 position)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Text));
+            go.transform.SetParent(parent, false);
+            var rect = go.GetComponent<RectTransform>();
+            rect.sizeDelta = rectSize;
+            rect.anchoredPosition = position;
+
+            var text = go.GetComponent<Text>();
+            text.font = font;
+            text.fontSize = size;
+            text.fontStyle = FontStyle.Bold;
+            text.alignment = TextAnchor.MiddleCenter;
+            text.horizontalOverflow = HorizontalWrapMode.Wrap;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
+            text.color = color;
+            text.raycastTarget = false;
+            text.text = content;
+            return text;
+        }
+
+        Button MakeButton(string name, Transform parent, string label, Color color, Vector2 size, Vector2 position,
+                          int fontSize, out Text labelText)
+        {
+            Transform t = MakeImage(name, parent, color, size, position, true);
+            var button = t.gameObject.AddComponent<Button>();
+            button.targetGraphic = t.GetComponent<Image>();
+
+            labelText = MakeText("Label", t, label, fontSize, Color.white, size, Vector2.zero);
+            var outline = labelText.gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color(0f, 0f, 0f, 0.6f);
+            outline.effectDistance = new Vector2(2f, -2f);
+            return button;
+        }
+    }
+}

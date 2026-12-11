@@ -5,7 +5,7 @@ namespace BeaverTown
     /// <summary>
     /// Starts the game. If the scene was baked ("Tools/Bake Main Scene"), the "World" object already
     /// exists and nothing is built. If not, it builds the scene from code (fallback).
-    /// In both cases it starts the game session (save, offline progress) before the first chop.
+    /// In both cases it starts the game session (save, beavers, trips) before the first frame.
     /// </summary>
     public class GameBootstrap : MonoBehaviour
     {
@@ -40,7 +40,7 @@ namespace BeaverTown
                 return;
             }
 
-            // Awake runs before every Start, so the save is loaded before the beaver starts chopping.
+            // Awake runs before every Start, so the save is loaded before the other scripts start.
             gameObject.AddComponent<GameSession>().Init(balance, wallet);
         }
     }

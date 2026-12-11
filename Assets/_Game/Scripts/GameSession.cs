@@ -3,71 +3,39 @@ using UnityEngine;
 namespace BeaverTown
 {
     /// <summary>
-    /// Connects saving, offline progress and the welcome window.
-    /// At the start (and when the app comes back) it adds the wood chopped while the player was away.
+    /// Starts the game logic: saving, trips, windows, the walking beavers and the "returned" message.
+    /// Everything here is created by code when you press Play (nothing is stored in the scene).
     /// </summary>
     public class GameSession : MonoBehaviour
     {
-        // The welcome window appears only for an absence of at least this many seconds.
-        const double MinAwaySecondsForWindow = 60.0;
-
-        GameBalanceData balance;
-        WoodWallet wallet;
         SaveSystem saveSystem;
-        OfflineWelcomePopup popup;
+        TripManager trips;
 
-        /// <summary>Loads the save and applies offline progress. Must run before the first chop.</summary>
-        public void Init(GameBalanceData balanceData, WoodWallet woodWallet)
+        /// <summary>Loads the save and starts the trips. Runs in Awake, before the first Start.</summary>
+        public void Init(GameBalanceData balance, WoodWallet wallet)
         {
-            balance = balanceData;
-            wallet = woodWallet;
+            Transform world = wallet.transform.parent;
 
             saveSystem = gameObject.AddComponent<SaveSystem>();
-            saveSystem.Init(wallet);
-            popup = gameObject.AddComponent<OfflineWelcomePopup>();
+            trips = gameObject.AddComponent<TripManager>();
+            trips.Init(balance, wallet, saveSystem);
+            saveSystem.Init(wallet, trips.Snapshot);
+
+            // Everything that listens to the trips is created before they start.
+            gameObject.AddComponent<TripWindows>().Init(trips);
+            gameObject.AddComponent<TripVisuals>().Init(trips, world);
+            gameObject.AddComponent<ReturnBanner>().Init(trips, world);
 
             SaveData data = saveSystem.Load();
-            if (data != null)
-            {
-                wallet.SetWood(data.wood);
-                ApplyOfflineProgress(data.lastSavedUtc);
-            }
-            else
-            {
-                saveSystem.SaveNow(); // first start: create the save file
-            }
+            wallet.SetWood(data != null ? data.wood : 0.0);
+            trips.Begin(data);
 
-            saveSystem.Resumed += OnResumed;
-        }
-
-        void OnResumed()
-        {
-            ApplyOfflineProgress(saveSystem.LastSavedUtc);
-        }
-
-        void ApplyOfflineProgress(long lastSavedUtc)
-        {
-            OfflineResult result = OfflineProgress.Calculate(lastSavedUtc, SaveSystem.NowUtc(),
-                balance.offlineCapHours, balance.offlineEfficiency, balance.chopDurationSeconds, balance.woodPerChop);
-
-            // The base gain is added at once and saved, so nothing is lost if the game is closed with the window open.
-            if (result.Wood > 0.0) wallet.Add(result.Wood);
-            saveSystem.SaveNow();
-
-            if (result.AwaySeconds >= MinAwaySecondsForWindow && result.Wood >= 1.0)
-            {
-                double gain = result.Wood;
-                popup.Show(gain, result.AwaySeconds, () =>
-                {
-                    wallet.Add(gain); // the "double it" bonus: the same amount once more
-                    saveSystem.SaveNow();
-                });
-            }
+            saveSystem.Resumed += trips.OnResumed;
         }
 
         void OnDestroy()
         {
-            if (saveSystem != null) saveSystem.Resumed -= OnResumed;
+            if (saveSystem != null && trips != null) saveSystem.Resumed -= trips.OnResumed;
         }
     }
 }

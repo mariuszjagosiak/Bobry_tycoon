@@ -1,0 +1,258 @@
+using System;
+using System.Collections.Generic;
+
+namespace BeaverTown
+{
+    /// <summary>
+    /// All rules for beavers and trips (no Unity code, testable outside Unity):
+    /// sending a trip, remaining time, finishing trips and the boost.
+    /// Times are UTC seconds since 1970 (double for "now", so the time can count smoothly).
+    /// </summary>
+    public class TripLogic
+    {
+        public readonly List<Beaver> Beavers = new List<Beaver>();
+        public readonly List<Trip> Trips = new List<Trip>();
+        public int NextTripId = 1;
+
+        public static TripLogic CreateNew(int beaverCount, double capacity)
+        {
+            var logic = new TripLogic();
+            for (int i = 1; i <= Math.Max(0, beaverCount); i++)
+                logic.Beavers.Add(new Beaver { id = i, capacity = capacity });
+            return logic;
+        }
+
+        /// <summary>
+        /// Builds the logic from a save. A save without beavers (version 1) gets startBeavers new beavers
+        /// and no trips. Broken data (unknown beaver ids, beavers in two trips) is repaired.
+        /// </summary>
+        public static TripLogic FromSave(SaveData data, int startBeavers, double capacity)
+        {
+            if (data == null || data.beavers == null || data.beavers.Count == 0) return CreateNew(startBeavers, capacity);
+
+            var logic = new TripLogic();
+            foreach (Beaver b in data.beavers)
+                logic.Beavers.Add(new Beaver { id = b.id, capacity = b.capacity });
+
+            int maxId = 0;
+            if (data.trips != null)
+            {
+                foreach (Trip t in data.trips)
+                {
+                    logic.Trips.Add(new Trip
+                    {
+                        id = t.id,
+                        beaverIds = new List<int>(t.beaverIds),
+                        startUtc = t.startUtc,
+                        endUtc = t.endUtc,
+                        load = t.load,
+                        boosted = t.boosted
+                    });
+                    maxId = Math.Max(maxId, t.id);
+                }
+            }
+            logic.NextTripId = Math.Max(Math.Max(data.nextTripId, maxId + 1), 1);
+            logic.RebuildState();
+            return logic;
+        }
+
+        public SaveData ToSave(double wood, long lastSavedUtc)
+        {
+            var data = new SaveData { wood = wood, lastSavedUtc = lastSavedUtc, nextTripId = NextTripId };
+            data.beavers = new List<Beaver>();
+            foreach (Beaver b in Beavers) data.beavers.Add(new Beaver { id = b.id, capacity = b.capacity });
+            data.trips = new List<Trip>();
+            foreach (Trip t in Trips)
+            {
+                data.trips.Add(new Trip
+                {
+                    id = t.id,
+                    beaverIds = new List<int>(t.beaverIds),
+                    startUtc = t.startUtc,
+                    endUtc = t.endUtc,
+                    load = t.load,
+                    boosted = t.boosted
+                });
+            }
+            return data;
+        }
+
+        /// <summary>Works out which beavers are on a trip and repairs broken data.</summary>
+        public void RebuildState()
+        {
+            // Remove beavers with a duplicate id (the first one stays).
+            var seen = new HashSet<int>();
+            var unique = new List<Beaver>();
+            foreach (Beaver b in Beavers)
+            {
+                if (seen.Add(b.id)) unique.Add(b);
+            }
+            Beavers.Clear();
+            Beavers.AddRange(unique);
+            foreach (Beaver b in Beavers) b.onTrip = false;
+
+            var usedTripIds = new HashSet<int>();
+            for (int i = 0; i < Trips.Count; i++)
+            {
+                Trip trip = Trips[i];
+
+                // Keep only beavers that exist and are not already on an earlier trip.
+                var kept = new List<int>();
+                foreach (int beaverId in trip.beaverIds)
+                {
+                    Beaver beaver = FindBeaver(beaverId);
+                    if (beaver == null || beaver.onTrip || kept.Contains(beaverId)) continue;
+                    beaver.onTrip = true;
+                    kept.Add(beaverId);
+                }
+                trip.beaverIds = kept;
+
+                if (kept.Count == 0)
+                {
+                    Trips.RemoveAt(i);
+                    i--;
+                    continue;
+                }
+                if (!usedTripIds.Add(trip.id)) trip.id = NextTripId++;
+                if (trip.id >= NextTripId) NextTripId = trip.id + 1;
+            }
+        }
+
+        public Beaver FindBeaver(int id)
+        {
+            foreach (Beaver b in Beavers)
+            {
+                if (b.id == id) return b;
+            }
+            return null;
+        }
+
+        public int FreeCount
+        {
+            get
+            {
+                int free = 0;
+                foreach (Beaver b in Beavers)
+                {
+                    if (!b.onTrip) free++;
+                }
+                return free;
+            }
+        }
+
+        /// <summary>The load of a trip with this many beavers (the first free ones are taken).</summary>
+        public double PreviewLoad(int count)
+        {
+            double load = 0.0;
+            int taken = 0;
+            foreach (Beaver b in Beavers)
+            {
+                if (b.onTrip) continue;
+                if (taken >= count) break;
+                load += b.capacity;
+                taken++;
+            }
+            return load;
+        }
+
+        /// <summary>Starts a trip with count free beavers (at least 1, at most the number of free beavers).</summary>
+        public bool TrySend(int count, long nowUtc, long durationSeconds, out Trip trip, out string error)
+        {
+            trip = null;
+            error = null;
+
+            if (durationSeconds <= 0) { error = "the trip time must be above 0"; return false; }
+            if (count < 1) { error = "send at least 1 beaver"; return false; }
+            int free = FreeCount;
+            if (free < 1) { error = "all beavers are busy"; return false; }
+            if (count > free) { error = "only " + free + " beavers are free"; return false; }
+
+            var newTrip = new Trip { id = NextTripId++, startUtc = nowUtc, endUtc = nowUtc + durationSeconds };
+            foreach (Beaver b in Beavers)
+            {
+                if (b.onTrip) continue;
+                if (newTrip.beaverIds.Count >= count) break;
+                b.onTrip = true;
+                newTrip.beaverIds.Add(b.id);
+                newTrip.load += b.capacity;
+            }
+
+            Trips.Add(newTrip);
+            trip = newTrip;
+            return true;
+        }
+
+        /// <summary>
+        /// Seconds left. Never below 0 and never above maxDurationSeconds (in case the clock was set back).
+        /// </summary>
+        public static double RemainingSeconds(Trip trip, double nowUtc, double maxDurationSeconds)
+        {
+            double remaining = trip.endUtc - nowUtc;
+            if (remaining < 0.0) remaining = 0.0;
+            if (remaining > maxDurationSeconds) remaining = maxDurationSeconds;
+            return remaining;
+        }
+
+        /// <summary>
+        /// If the clock was set back, a trip could end far in the future. Such trips get the longest
+        /// allowed time from now instead. Returns true if something was changed.
+        /// </summary>
+        public bool NormalizeClock(double nowUtc, double maxDurationSeconds)
+        {
+            bool changed = false;
+            foreach (Trip trip in Trips)
+            {
+                if (trip.endUtc - nowUtc > maxDurationSeconds)
+                {
+                    trip.endUtc = (long)Math.Ceiling(nowUtc + maxDurationSeconds);
+                    changed = true;
+                }
+            }
+            return changed;
+        }
+
+        /// <summary>
+        /// Finishes all trips with endUtc &lt;= now: they are removed and the beavers are free again.
+        /// The caller puts the load of the returned trips into the wood store.
+        /// </summary>
+        public List<Trip> CompleteFinished(double nowUtc)
+        {
+            var finished = new List<Trip>();
+            for (int i = 0; i < Trips.Count; i++)
+            {
+                Trip trip = Trips[i];
+                if (trip.endUtc > nowUtc) continue;
+
+                foreach (int beaverId in trip.beaverIds)
+                {
+                    Beaver beaver = FindBeaver(beaverId);
+                    if (beaver != null) beaver.onTrip = false;
+                }
+                finished.Add(trip);
+                Trips.RemoveAt(i);
+                i--;
+            }
+            finished.Sort((a, b) => a.endUtc.CompareTo(b.endUtc));
+            return finished;
+        }
+
+        /// <summary>
+        /// One boost per trip: the remaining time is multiplied by factor (0..1).
+        /// </summary>
+        public bool TryBoost(Trip trip, double nowUtc, double factor, double maxDurationSeconds, out string error)
+        {
+            error = null;
+            if (trip == null || !Trips.Contains(trip)) { error = "this trip is not running"; return false; }
+            if (trip.boosted) { error = "already boosted"; return false; }
+
+            double remaining = RemainingSeconds(trip, nowUtc, maxDurationSeconds);
+            if (remaining <= 0.0) { error = "the trip is already finished"; return false; }
+
+            if (double.IsNaN(factor)) factor = 1.0;
+            factor = Math.Min(1.0, Math.Max(0.0, factor)); // a boost never makes the trip longer
+            trip.endUtc = (long)Math.Ceiling(nowUtc + remaining * factor);
+            trip.boosted = true;
+            return true;
+        }
+    }
+}
