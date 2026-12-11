@@ -54,6 +54,82 @@ namespace BeaverTown.EditorTools
             }
         }
 
+        [MenuItem("Tools/Debug/Give 100 acorns and nuts")]
+        public static void GiveAcornsAndNuts()
+        {
+            ChangeSave("gave 100 acorns and 100 nuts", data =>
+            {
+                data.acorns += 100;
+                data.nuts += 100;
+                return null;
+            });
+        }
+
+        [MenuItem("Tools/Debug/Give 100 XP")]
+        public static void GiveXp()
+        {
+            ChangeSave("gave 100 XP", data =>
+            {
+                data.xp += 100;
+                return null;
+            });
+        }
+
+        [MenuItem("Tools/Debug/Reset orders")]
+        public static void ResetOrders()
+        {
+            ChangeSave("removed the orders (new ones are drawn at the start)", data =>
+            {
+                data.orders = new List<OrderSlot>();
+                return null;
+            });
+        }
+
+        [MenuItem("Tools/Debug/Finish order waiting now")]
+        public static void FinishOrderWaiting()
+        {
+            ChangeSave("order waiting finished", data =>
+            {
+                long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                int changed = 0;
+                foreach (OrderSlot slot in data.orders)
+                {
+                    if (slot.state != OrderState.Waiting) continue;
+                    slot.waitEndUtc = now - 10;
+                    changed++;
+                }
+                return changed == 0 ? "no slot is waiting for a new order" : null;
+            });
+        }
+
+        static void ChangeSave(string what, Func<SaveData, string> change)
+        {
+            if (IsPlaying()) return;
+            try
+            {
+                string dir = Application.persistentDataPath;
+                SaveData data = SaveFile.Read(dir, null);
+                if (data == null)
+                {
+                    Debug.LogWarning("Debug: there is no save file yet (press Play once, then stop Play). Folder: " + dir);
+                    return;
+                }
+
+                string problem = change(data);
+                if (problem != null)
+                {
+                    Debug.LogWarning("Debug: nothing changed, " + problem + ".");
+                    return;
+                }
+                SaveFile.Write(dir, data);
+                Debug.Log("Debug: " + what + ". Now press Play. File: " + dir);
+            }
+            catch (Exception e)
+            {
+                Debug.LogError("Debug: could not change the save file: " + e.Message);
+            }
+        }
+
         [MenuItem("Tools/Debug/Finish dam construction now")]
         public static void FinishDam()
         {

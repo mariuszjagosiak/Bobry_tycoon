@@ -7,7 +7,7 @@ namespace BeaverTown
 {
     /// <summary>
     /// Turns SaveData into JSON text and back (no Unity code, testable outside Unity).
-    /// Reads version 1 (wood and time only), 2 (also beavers and trips) 3 (also acorns, nuts and the dam) and 4 (also the builders). Writes version 4.
+    /// Reads version 1 (wood and time only), 2 (also beavers and trips) 3 (also acorns, nuts and the dam) 4 (also the builders) and 5 (also xp and orders). Writes version 5.
     /// TryParse never throws: a bad text just returns false.
     /// </summary>
     public static class SaveCodec
@@ -17,6 +17,20 @@ namespace BeaverTown
             if (double.IsNaN(value) || value < 0.0) value = 0.0;
             if (double.IsInfinity(value)) value = double.MaxValue;
             return value.ToString("R", CultureInfo.InvariantCulture);
+        }
+
+        // A JSON text value with quotes and escapes.
+        static string Str(string text)
+        {
+            var sb = new StringBuilder("\"");
+            foreach (char c in text ?? "")
+            {
+                if (c == '"') sb.Append("\\\"");
+                else if (c == '\\') sb.Append("\\\\");
+                else if (c < ' ') sb.Append("\\u").Append(((int)c).ToString("x4"));
+                else sb.Append(c);
+            }
+            return sb.Append('"').ToString();
         }
 
         static string Int(long value)
@@ -40,6 +54,26 @@ namespace BeaverTown
             sb.Append(", \"boosted\": ").Append(d.boosted ? "true" : "false");
             sb.Append(", \"builtAtUtc\": ").Append(Int(d.builtAtUtc)).Append(", \"lastCrossingUtc\": ").Append(Int(d.lastCrossingUtc));
             sb.Append(", \"crossings\": ").Append(Int(d.crossings)).Append(" },\n");
+            sb.Append("  \"xp\": ").Append(Num(data.xp)).Append(",\n");
+            sb.Append("  \"damXpGranted\": ").Append(data.damXpGranted ? "true" : "false").Append(",\n");
+            sb.Append("  \"orders\": [");
+            bool firstOrder = true;
+            foreach (OrderSlot o in data.orders ?? new List<OrderSlot>())
+            {
+                sb.Append(firstOrder ? "\n" : ",\n");
+                firstOrder = false;
+                sb.Append("    { \"slot\": ").Append(Int(o.slot)).Append(", \"templateId\": ").Append(Str(o.templateId));
+                sb.Append(", \"xpReward\": ").Append(Num(o.xpReward)).Append(", \"state\": \"").Append(o.state.ToString());
+                sb.Append("\", \"waitEndUtc\": ").Append(Int(o.waitEndUtc)).Append(", \"waitTotalSeconds\": ").Append(Int(o.waitTotalSeconds));
+                sb.Append(", \"requirements\": [");
+                for (int i = 0; i < o.requirements.Count; i++)
+                {
+                    if (i > 0) sb.Append(", ");
+                    sb.Append("{ \"resource\": \"").Append(o.requirements[i].resource.ToString()).Append("\", \"amount\": ").Append(Num(o.requirements[i].amount)).Append(" }");
+                }
+                sb.Append("] }");
+            }
+            sb.Append(firstOrder ? "],\n" : "\n  ],\n");
             sb.Append("  \"nextTripId\": ").Append(Int(data.nextTripId)).Append(",\n");
 
             sb.Append("  \"beavers\": [");
@@ -88,7 +122,7 @@ namespace BeaverTown
                 if (root == null) { error = "not a JSON object"; return false; }
 
                 if (!GetLong(root, "version", out long version)) { error = "missing or bad version"; return false; }
-                if (version < 1 || version > 4) { error = "unsupported save version " + version; return false; }
+                if (version < 1 || version > 5) { error = "unsupported save version " + version; return false; }
                 if (!GetNumber(root, "wood", out double wood) || wood < 0.0) { error = "missing or bad wood value"; return false; }
                 if (!GetLong(root, "lastSavedUtc", out long saved) || saved < 0) { error = "missing or bad lastSavedUtc value"; return false; }
 
@@ -96,6 +130,9 @@ namespace BeaverTown
 
                 if (version >= 2 && !ReadVersion2(root, result, (int)version, out error)) return false;
                 if (version >= 3 && !ReadVersion3(root, result, (int)version, out error)) return false;
+                if (version >= 5 && !ReadVersion5(root, result, out error)) return false;
+                // Older saves: a dam that is already built has been counted, so it gives no xp now.
+                if (version < 5) result.damXpGranted = result.dam.phase == DamPhase.Built;
 
                 data = result;
                 return true;
@@ -106,6 +143,44 @@ namespace BeaverTown
                 error = e.Message;
                 return false;
             }
+        }
+
+        static bool ReadVersion5(Dictionary<string, object> root, SaveData result, out string error)
+        {
+            error = null;
+            if (!GetNumber(root, "xp", out double xp) || xp < 0.0) { error = "missing or bad xp value"; return false; }
+            if (!(Get(root, "damXpGranted") is bool granted)) { error = "missing damXpGranted"; return false; }
+            if (!(Get(root, "orders") is List<object> orderList)) { error = "missing orders list"; return false; }
+            result.xp = xp;
+            result.damXpGranted = granted;
+
+            result.orders = new List<OrderSlot>();
+            foreach (object item in orderList)
+            {
+                var d = item as Dictionary<string, object>;
+                if (d == null || !GetLong(d, "slot", out long slot) || slot < 0 || slot > 1000
+                    || !(Get(d, "templateId") is string templateId)
+                    || !GetNumber(d, "xpReward", out double reward) || reward < 0.0
+                    || !(Get(d, "state") is string stateName) || !Enum.TryParse(stateName, false, out OrderState state) || !Enum.IsDefined(typeof(OrderState), state)
+                    || !GetLong(d, "waitEndUtc", out long waitEnd) || waitEnd < 0
+                    || !GetLong(d, "waitTotalSeconds", out long waitTotal) || waitTotal < 0
+                    || !(Get(d, "requirements") is List<object> reqList))
+                { error = "bad order entry"; return false; }
+
+                var order = new OrderSlot { slot = (int)slot, templateId = templateId, xpReward = reward, state = state,
+                                            waitEndUtc = waitEnd, waitTotalSeconds = waitTotal };
+                foreach (object reqItem in reqList)
+                {
+                    var r = reqItem as Dictionary<string, object>;
+                    if (r == null || !(Get(r, "resource") is string resName) || !Enum.TryParse(resName, false, out ResourceType resource)
+                        || !Enum.IsDefined(typeof(ResourceType), resource)
+                        || !GetNumber(r, "amount", out double amount) || amount <= 0.0)
+                    { error = "bad order requirement"; return false; }
+                    order.requirements.Add(new OrderRequirement { resource = resource, amount = amount });
+                }
+                result.orders.Add(order);
+            }
+            return true;
         }
 
         static bool ReadVersion3(Dictionary<string, object> root, SaveData result, int version, out string error)

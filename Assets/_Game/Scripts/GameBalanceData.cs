@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace BeaverTown
@@ -55,6 +56,41 @@ namespace BeaverTown
 
         [Tooltip("Tolls count for at most this many hours of the game being closed.")]
         [Min(0f)] public float damOfflineCapHours = 8f;
+
+        [Header("Experience and levels")]
+        [Tooltip("TOTAL xp for the levels: the first number is the xp for level 2, the next for level 3 and so on.")]
+        public List<double> xpThresholds = new List<double> { 100, 300, 700, 1400 };
+
+        [Tooltip("After the table every next level needs this many times the xp of the one before. There is no top level.")]
+        [Min(1.01f)] public float xpGrowthAfterTable = 1.8f;
+
+        [Tooltip("The one-time xp for building the Twig Dam.")]
+        [Min(0f)] public double twigDamBuiltXp = 30;
+
+        [Header("Orders")]
+        [Tooltip("How many orders are on the board at once.")]
+        [Min(1)] public int orderSlots = 3;
+
+        [Tooltip("After an order is delivered, a new one comes after this many seconds.")]
+        [Min(0f)] public float orderRefillSeconds = 30f;
+
+        [Tooltip("After an order is skipped, a new one comes after this many seconds.")]
+        [Min(0f)] public float orderSkipCooldownSeconds = 300f;
+
+        [Tooltip("The orders the game can draw. Empty = the built-in list is used.")]
+        public List<OrderTemplate> orderTemplates = new List<OrderTemplate>();
+
+        /// <summary>The xp table (the built-in one if the list is empty).</summary>
+        public IList<double> GetXpThresholds()
+        {
+            return xpThresholds != null && xpThresholds.Count > 0 ? xpThresholds : (IList<double>)OrderDefaults.Thresholds();
+        }
+
+        /// <summary>The order templates (the built-in ones if the list is empty).</summary>
+        public IList<OrderTemplate> GetOrderTemplates()
+        {
+            return orderTemplates != null && orderTemplates.Count > 0 ? orderTemplates : OrderDefaults.Templates();
+        }
 
         [Header("Beaver animation")]
         [Tooltip("How far the beaver rocks left and right (degrees).")]

@@ -127,7 +127,7 @@ namespace BeaverTown
                         return;
                     }
                     mode = Mode.BuildDam;
-                    count = dam.FreeBeavers; // the most natural start: everybody builds
+                    count = 1; // one beaver to start with, the player adds more with +
                     titleText.text = "Build Twig Dam";
                     SetButtons("Build", "Cancel");
                     stepper.SetActive(true);

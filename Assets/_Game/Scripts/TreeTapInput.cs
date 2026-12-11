@@ -22,7 +22,7 @@ namespace BeaverTown
         {
             if (chopper == null) return;
             // While a window is open, taps do not reach the forest.
-            if (TripWindows.IsOpen) return;
+            if (TripWindows.IsOpen || ProgressUI.IsOpen) return;
 
             Camera cam = gameCamera != null ? gameCamera : Camera.main;
             if (!TapInput.TryGetTap(cam, out Vector2 point)) return;

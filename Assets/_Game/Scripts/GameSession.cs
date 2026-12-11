@@ -12,6 +12,7 @@ namespace BeaverTown
         SaveSystem saveSystem;
         TripManager trips;
         DamManager dam;
+        ProgressManager progress;
         bool ready;
 
         /// <summary>Loads the save and starts the game. Runs in Awake, before the first Start.</summary>
@@ -25,6 +26,8 @@ namespace BeaverTown
             trips.Init(balance, wallet, saveSystem);
             dam = gameObject.AddComponent<DamManager>();
             dam.Init(balance, wallet, saveSystem, trips);
+            progress = gameObject.AddComponent<ProgressManager>();
+            progress.Init(balance, wallet, saveSystem, dam);
             saveSystem.Init(wallet, Snapshot);
 
             // Everything that listens is created before the trips and the dam start.
@@ -36,7 +39,11 @@ namespace BeaverTown
             banner.Init(trips, world);
             gameObject.AddComponent<DamVisuals>().Init(dam, world, balance);
 
+            gameObject.AddComponent<ProgressUI>().Init(progress);
+
             dam.Built += live => banner.Show("Twig Dam built!");
+            progress.XpGained += xp => banner.Show("+" + NumberFormatter.Format(xp) + " XP");
+            progress.LevelUp += level => banner.Show("Level up! You reached level " + level);
             dam.TollSummary += (acorns, nuts) =>
                 banner.Show("Dam toll: +" + NumberFormatter.Format(acorns) + " acorns, +" + NumberFormatter.Format(nuts) + " nuts");
 
@@ -48,13 +55,17 @@ namespace BeaverTown
 
             // The trips first (the dam builders are beavers of the trips), then the dam.
             // Nothing is saved before both have started (Snapshot gives null until then).
+            // The progress loads before the dam starts (it listens for the dam being built) and draws orders after it.
             trips.Begin(data);
+            progress.Load(data);
             dam.Begin(data);
+            progress.Begin();
             ready = true;
             saveSystem.SaveNow();
 
             saveSystem.Resumed += trips.OnResumed;
             saveSystem.Resumed += dam.OnResumed;
+            saveSystem.Resumed += progress.OnResumed;
         }
 
         // The whole game state for save.json.
@@ -67,6 +78,7 @@ namespace BeaverTown
             data.acorns = store.Get(ResourceType.Acorns);
             data.nuts = store.Get(ResourceType.Nuts);
             data.dam = dam.Snapshot();
+            progress.WriteTo(data);
             return data;
         }
 
@@ -75,6 +87,7 @@ namespace BeaverTown
             if (saveSystem == null) return;
             if (trips != null) saveSystem.Resumed -= trips.OnResumed;
             if (dam != null) saveSystem.Resumed -= dam.OnResumed;
+            if (progress != null) saveSystem.Resumed -= progress.OnResumed;
         }
     }
 }

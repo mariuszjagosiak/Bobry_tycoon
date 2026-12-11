@@ -32,3 +32,67 @@ MonoBehaviour:
   damOfflineCapHours: 8
   basicBeaverBuildPower: 1
   constructionStages: 6
+  xpThresholds:
+  - 100
+  - 300
+  - 700
+  - 1400
+  xpGrowthAfterTable: 1.8
+  twigDamBuiltXp: 30
+  orderSlots: 3
+  orderRefillSeconds: 30
+  orderSkipCooldownSeconds: 300
+  orderTemplates:
+  - id: wood_20
+    requirements:
+    - resource: 0
+      amount: 20
+    xpReward: 10
+    minLevel: 1
+    requiresDam: 0
+  - id: wood_40
+    requirements:
+    - resource: 0
+      amount: 40
+    xpReward: 22
+    minLevel: 1
+    requiresDam: 0
+  - id: wood_80
+    requirements:
+    - resource: 0
+      amount: 80
+    xpReward: 50
+    minLevel: 2
+    requiresDam: 0
+  - id: acorns_5
+    requirements:
+    - resource: 1
+      amount: 5
+    xpReward: 15
+    minLevel: 1
+    requiresDam: 1
+  - id: nuts_5
+    requirements:
+    - resource: 2
+      amount: 5
+    xpReward: 15
+    minLevel: 1
+    requiresDam: 1
+  - id: wood_30_acorns_5
+    requirements:
+    - resource: 0
+      amount: 30
+    - resource: 1
+      amount: 5
+    xpReward: 35
+    minLevel: 2
+    requiresDam: 1
+  - id: acorns_10_nuts_10
+    requirements:
+    - resource: 1
+      amount: 10
+    - resource: 2
+      amount: 10
+    xpReward: 45
+    minLevel: 3
+    requiresDam: 1
