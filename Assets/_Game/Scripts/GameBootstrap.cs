@@ -3,12 +3,20 @@ using UnityEngine;
 namespace BeaverTown
 {
     /// <summary>
-    /// Builds the first playable scene from simple shapes when the game starts:
-    /// meadow, river, one tree, one beaver, progress bar and the wood counter.
+    /// Builds the first playable scene when the game starts: meadow and river (colored shapes),
+    /// one pixel art tree, one pixel art beaver, progress bar and the wood counter.
     /// </summary>
     public class GameBootstrap : MonoBehaviour
     {
         [SerializeField] GameBalanceData balance;
+
+        [Header("Pixel art (optional: colored shapes are used if empty)")]
+        [SerializeField] Sprite treeSprite = null;
+        [SerializeField] Sprite beaverSprite = null;
+
+        // Both sprites are 48x48 pixels with 48 pixels per unit (1 unit), so one scale fits both.
+        // 4 means each sprite is drawn 4 world units tall (9 screen pixels per art pixel at 1080p).
+        const float SpriteScale = 4f;
 
         // Colors of the placeholder art.
         static readonly Color MeadowGreen = new Color(0.36f, 0.68f, 0.31f);
@@ -32,10 +40,10 @@ namespace BeaverTown
 
             var world = new GameObject("World").transform;
             BuildBackground(world);
-            Renderer[] treeParts = BuildTree(world, out Vector2 treeBase);
-            BeaverAnimator beaver = BuildBeaver(world);
+            Renderer[] treeParts = BuildTree(world, treeSprite, out Vector2 treeBase);
+            BeaverAnimator beaver = BuildBeaver(world, beaverSprite);
             beaver.Init(balance);
-            ProgressBar bar = ProgressBar.Create(world, new Vector2(treeBase.x, treeBase.y - 0.7f),
+            ProgressBar bar = ProgressBar.Create(world, new Vector2(treeBase.x, treeBase.y - 0.5f),
                                                  new Vector2(2.6f, 0.35f), 20);
 
             var chopper = gameObject.AddComponent<TreeChopper>();
@@ -73,13 +81,22 @@ namespace BeaverTown
                 new Vector2(0f, -4.2f), new Vector2(60f, 2.0f), 2);
         }
 
-        // Returns the parts that can be tapped (trunk and crown).
-        static Renderer[] BuildTree(Transform parent, out Vector2 treeBase)
+        // Returns the parts that can be tapped. Uses the pixel art sprite if there is one,
+        // otherwise falls back to the simple colored shapes.
+        static Renderer[] BuildTree(Transform parent, Sprite sprite, out Vector2 treeBase)
         {
-            treeBase = new Vector2(-1.8f, -1.6f);
+            treeBase = sprite != null ? new Vector2(-2.2f, -1.4f) : new Vector2(-1.8f, -1.6f);
             var tree = new GameObject("Tree").transform;
             tree.SetParent(parent, false);
             tree.localPosition = treeBase;
+
+            if (sprite != null)
+            {
+                // The sprite pivot is at the bottom center, so the tree stands on the base point.
+                SpriteRenderer art = ShapeFactory.Create("TreeSprite", tree, sprite, Color.white,
+                    Vector2.zero, new Vector2(SpriteScale, SpriteScale), 3);
+                return new Renderer[] { art };
+            }
 
             SpriteRenderer trunk = ShapeFactory.Create("Trunk", tree, ShapeFactory.Square, TrunkBrown,
                 new Vector2(0f, 1.2f), new Vector2(0.9f, 2.4f), 3);
@@ -88,14 +105,23 @@ namespace BeaverTown
             return new Renderer[] { trunk, crown };
         }
 
-        static BeaverAnimator BuildBeaver(Transform parent)
+        static BeaverAnimator BuildBeaver(Transform parent, Sprite sprite)
         {
             // The beaver's origin is at its feet, so it rocks around the ground point.
             var beaver = new GameObject("Beaver");
             beaver.transform.SetParent(parent, false);
-            beaver.transform.localPosition = new Vector3(-0.3f, -1.95f, 0f);
-
             Transform t = beaver.transform;
+
+            if (sprite != null)
+            {
+                // Drawn in front of the tree (higher sorting order than the tree's 3).
+                t.localPosition = new Vector3(0.4f, -1.9f, 0f);
+                ShapeFactory.Create("BeaverSprite", t, sprite, Color.white,
+                    Vector2.zero, new Vector2(SpriteScale, SpriteScale), 7);
+                return beaver.AddComponent<BeaverAnimator>();
+            }
+
+            t.localPosition = new Vector3(-0.3f, -1.95f, 0f);
             ShapeFactory.Create("Tail", t, ShapeFactory.Circle, BeaverDark,
                 new Vector2(0.95f, 0.25f), new Vector2(0.9f, 0.35f), 6);
             ShapeFactory.Create("Body", t, ShapeFactory.Circle, BeaverBrown,

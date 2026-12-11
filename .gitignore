@@ -71,3 +71,6 @@ Thumbs.db
 /Assets/TutorialInfo*
 /Assets/Readme.asset*
 /Assets/Scenes/
+
+# Source art archives (extracted copies stay in ArtSource)
+ArtSource/*.zip

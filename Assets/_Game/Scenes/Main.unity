@@ -395,3 +395,5 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   balance: {fileID: 11400000, guid: b16c034b1c77bb544010c2daaeb608c7, type: 2}
+  treeSprite: {fileID: 21300000, guid: df826536710cf829edf541a95dbdeba2, type: 3}
+  beaverSprite: {fileID: 21300000, guid: 7b527695b8822ec4887f7df211ae3541, type: 3}
