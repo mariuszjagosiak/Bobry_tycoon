@@ -6,8 +6,8 @@ using UnityEngine;
 namespace BeaverTown.EditorTools
 {
     /// <summary>
-    /// Test helpers in the menu "Tools/Debug": change the times of the trips in the save file, so you can
-    /// test coming back after the game was closed without waiting. Use them when the game is NOT running.
+    /// Test helpers in the menu "Tools/Debug": change the save file (wood, times of the trips and of the dam), so you
+    /// can test coming back after the game was closed without waiting. Use them when the game is NOT running.
     /// </summary>
     public static class DebugSaveTools
     {
@@ -28,6 +28,82 @@ namespace BeaverTown.EditorTools
                 trip.startUtc -= 3 * 3600L;
                 trip.endUtc -= 3 * 3600L;
             });
+        }
+
+        [MenuItem("Tools/Debug/Give 100 wood")]
+        public static void GiveWood()
+        {
+            if (IsPlaying()) return;
+            try
+            {
+                string dir = Application.persistentDataPath;
+                SaveData data = SaveFile.Read(dir, null);
+                string note = "";
+                if (data == null)
+                {
+                    data = new SaveData { lastSavedUtc = DateTimeOffset.UtcNow.ToUnixTimeSeconds() };
+                    note = " (there was no save, created one)";
+                }
+                data.wood += 100;
+                SaveFile.Write(dir, data);
+                Debug.Log("Debug: gave 100 wood, now " + data.wood + " in the save" + note + ". Now press Play. File: " + dir);
+            }
+            catch (Exception e)
+            {
+                Debug.LogError("Debug: could not change the save file: " + e.Message);
+            }
+        }
+
+        [MenuItem("Tools/Debug/Finish dam construction now")]
+        public static void FinishDam()
+        {
+            ChangeDam("construction finished", (dam, now) =>
+            {
+                if (dam.phase != DamPhase.Building) return "the dam is not being built (start building it first, then stop Play)";
+                dam.buildEndUtc = now - 10; // in the past: it is done when the game starts
+                return null;
+            });
+        }
+
+        [MenuItem("Tools/Debug/Rewind dam by 1 hour")]
+        public static void RewindDam()
+        {
+            ChangeDam("moved 1 hour back", (dam, now) =>
+            {
+                if (dam.phase == DamPhase.NotBuilt) return "the dam is not built yet";
+                dam.buildEndUtc -= 3600;
+                dam.builtAtUtc -= 3600;
+                dam.lastCrossingUtc -= 3600;
+                return null;
+            });
+        }
+
+        static void ChangeDam(string what, Func<DamData, long, string> change)
+        {
+            if (IsPlaying()) return;
+            try
+            {
+                string dir = Application.persistentDataPath;
+                SaveData data = SaveFile.Read(dir, null);
+                if (data == null)
+                {
+                    Debug.LogWarning("Debug: there is no save file yet (press Play once, then stop Play). Folder: " + dir);
+                    return;
+                }
+
+                string problem = change(data.dam, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+                if (problem != null)
+                {
+                    Debug.LogWarning("Debug: nothing changed, " + problem + ".");
+                    return;
+                }
+                SaveFile.Write(dir, data);
+                Debug.Log("Debug: dam " + what + ". Now press Play. File: " + dir);
+            }
+            catch (Exception e)
+            {
+                Debug.LogError("Debug: could not change the save file: " + e.Message);
+            }
         }
 
         [MenuItem("Tools/Debug/Delete save file")]

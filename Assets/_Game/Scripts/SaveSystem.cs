@@ -5,7 +5,7 @@ using UnityEngine;
 namespace BeaverTown
 {
     /// <summary>
-    /// Saves the game to save.json: every 10 seconds, after the wood changes (at most once per second),
+    /// Saves the game to save.json: every 10 seconds, after a resource changes (at most once per second),
     /// when the app is paused and when it quits. The game also saves by hand after a trip starts,
     /// is boosted or finishes.
     /// </summary>
@@ -39,7 +39,7 @@ namespace BeaverTown
             directory = Application.persistentDataPath;
             lastSaveTime = Time.unscaledTime;
             LastSavedUtc = NowUtc();
-            wallet.Changed += OnWoodChanged;
+            wallet.ResourceChanged += OnResourceChanged;
         }
 
         /// <summary>Loads the save. Returns null (and warns) if there is no usable save.</summary>
@@ -69,7 +69,7 @@ namespace BeaverTown
             lastSaveTime = Time.unscaledTime;
         }
 
-        void OnWoodChanged(double wood)
+        void OnResourceChanged(ResourceType type, double amount)
         {
             dirty = true;
         }
@@ -95,7 +95,7 @@ namespace BeaverTown
 
         void OnDestroy()
         {
-            if (wallet != null) wallet.Changed -= OnWoodChanged;
+            if (wallet != null) wallet.ResourceChanged -= OnResourceChanged;
         }
     }
 }

@@ -1,15 +1,21 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace BeaverTown
 {
-    /// <summary>A small text at the top: "Beavers returned: +N wood". It shows for 3 seconds and blocks nothing.</summary>
+    /// <summary>
+    /// A small message text at the top, under the resource counter. Each message shows for 3 seconds,
+    /// several messages come one after another. It blocks nothing.
+    /// ("Beavers returned: +N wood", "Twig Dam built!", "Dam toll: +N acorns, +M nuts".)
+    /// </summary>
     public class ReturnBanner : MonoBehaviour
     {
         const float ShowSeconds = 3f;
 
         TripManager trips;
         Text label;
+        readonly Queue<string> queue = new Queue<string>();
         float hideAt;
 
         public void Init(TripManager tripManager, Transform world)
@@ -23,16 +29,27 @@ namespace BeaverTown
             trips.WoodReturned += OnWoodReturned;
         }
 
+        /// <summary>Shows a message (after the ones that are already waiting).</summary>
+        public void Show(string text)
+        {
+            queue.Enqueue(text);
+        }
+
         void OnWoodReturned(double wood, bool animate)
         {
-            label.text = "Beavers returned: +" + NumberFormatter.Format(wood) + " wood";
-            label.enabled = true;
-            hideAt = Time.unscaledTime + ShowSeconds;
+            Show("Beavers returned: +" + NumberFormatter.Format(wood) + " wood");
         }
 
         void Update()
         {
-            if (label != null && label.enabled && Time.unscaledTime >= hideAt) label.enabled = false;
+            if (label == null) return;
+            if (label.enabled && Time.unscaledTime >= hideAt) label.enabled = false;
+            if (!label.enabled && queue.Count > 0)
+            {
+                label.text = queue.Dequeue();
+                label.enabled = true;
+                hideAt = Time.unscaledTime + ShowSeconds;
+            }
         }
 
         void OnDestroy()

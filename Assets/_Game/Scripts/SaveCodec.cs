@@ -7,7 +7,7 @@ namespace BeaverTown
 {
     /// <summary>
     /// Turns SaveData into JSON text and back (no Unity code, testable outside Unity).
-    /// Reads version 1 (wood and time only) and version 2 (also beavers and trips). Writes version 2.
+    /// Reads version 1 (wood and time only), 2 (also beavers and trips) and 3 (also acorns, nuts and the dam). Writes version 3.
     /// TryParse never throws: a bad text just returns false.
     /// </summary>
     public static class SaveCodec
@@ -31,6 +31,13 @@ namespace BeaverTown
             sb.Append("  \"version\": ").Append(Int(SaveData.CurrentVersion)).Append(",\n");
             sb.Append("  \"wood\": ").Append(Num(data.wood)).Append(",\n");
             sb.Append("  \"lastSavedUtc\": ").Append(Int(data.lastSavedUtc)).Append(",\n");
+            sb.Append("  \"acorns\": ").Append(Num(data.acorns)).Append(",\n");
+            sb.Append("  \"nuts\": ").Append(Num(data.nuts)).Append(",\n");
+            DamData d = data.dam ?? new DamData();
+            sb.Append("  \"dam\": { \"state\": \"").Append(d.phase.ToString()).Append("\", \"buildEndUtc\": ").Append(Int(d.buildEndUtc));
+            sb.Append(", \"boosted\": ").Append(d.boosted ? "true" : "false");
+            sb.Append(", \"builtAtUtc\": ").Append(Int(d.builtAtUtc)).Append(", \"lastCrossingUtc\": ").Append(Int(d.lastCrossingUtc));
+            sb.Append(", \"crossings\": ").Append(Int(d.crossings)).Append(" },\n");
             sb.Append("  \"nextTripId\": ").Append(Int(data.nextTripId)).Append(",\n");
 
             sb.Append("  \"beavers\": [");
@@ -79,13 +86,14 @@ namespace BeaverTown
                 if (root == null) { error = "not a JSON object"; return false; }
 
                 if (!GetLong(root, "version", out long version)) { error = "missing or bad version"; return false; }
-                if (version != 1 && version != 2) { error = "unsupported save version " + version; return false; }
+                if (version < 1 || version > 3) { error = "unsupported save version " + version; return false; }
                 if (!GetNumber(root, "wood", out double wood) || wood < 0.0) { error = "missing or bad wood value"; return false; }
                 if (!GetLong(root, "lastSavedUtc", out long saved) || saved < 0) { error = "missing or bad lastSavedUtc value"; return false; }
 
                 var result = new SaveData { version = (int)version, wood = wood, lastSavedUtc = saved };
 
-                if (version == 2 && !ReadVersion2(root, result, out error)) return false;
+                if (version >= 2 && !ReadVersion2(root, result, out error)) return false;
+                if (version >= 3 && !ReadVersion3(root, result, out error)) return false;
 
                 data = result;
                 return true;
@@ -96,6 +104,30 @@ namespace BeaverTown
                 error = e.Message;
                 return false;
             }
+        }
+
+        static bool ReadVersion3(Dictionary<string, object> root, SaveData result, out string error)
+        {
+            error = null;
+            if (!GetNumber(root, "acorns", out double acorns) || acorns < 0.0) { error = "missing or bad acorns value"; return false; }
+            if (!GetNumber(root, "nuts", out double nuts) || nuts < 0.0) { error = "missing or bad nuts value"; return false; }
+            result.acorns = acorns;
+            result.nuts = nuts;
+
+            var d = Get(root, "dam") as Dictionary<string, object>;
+            if (d == null) { error = "missing dam"; return false; }
+            if (!(Get(d, "state") is string state) || !Enum.TryParse(state, false, out DamPhase phase) || !Enum.IsDefined(typeof(DamPhase), phase))
+            { error = "bad dam state"; return false; }
+            if (!GetLong(d, "buildEndUtc", out long buildEnd) || buildEnd < 0
+                || !(Get(d, "boosted") is bool boosted)
+                || !GetLong(d, "builtAtUtc", out long builtAt) || builtAt < 0
+                || !GetLong(d, "lastCrossingUtc", out long lastCrossing) || lastCrossing < 0
+                || !GetLong(d, "crossings", out long crossings) || crossings < 0)
+            { error = "bad dam data"; return false; }
+
+            result.dam = new DamData { phase = phase, buildEndUtc = buildEnd, boosted = boosted, builtAtUtc = builtAt,
+                                       lastCrossingUtc = lastCrossing, crossings = crossings };
+            return true;
         }
 
         static bool ReadVersion2(Dictionary<string, object> root, SaveData result, out string error)

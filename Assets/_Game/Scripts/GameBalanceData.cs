@@ -31,6 +31,25 @@ namespace BeaverTown
             return Mathf.Max(0, populationCap);
         }
 
+        [Header("Twig Dam")]
+        [Tooltip("How much wood the Twig Dam costs.")]
+        [Min(0f)] public double twigDamWoodCost = 50;
+
+        [Tooltip("How long the construction takes (real seconds). A boost uses Boost Remaining Factor above.")]
+        [Min(1f)] public float twigDamBuildSeconds = 120f;
+
+        [Tooltip("Every this many seconds one animal crosses the dam (mouse, squirrel, mouse...).")]
+        [Min(1f)] public float crossingIntervalSeconds = 20f;
+
+        [Tooltip("Acorns the mouse pays.")]
+        [Min(0f)] public double mouseTollAcorns = 1;
+
+        [Tooltip("Nuts the squirrel pays.")]
+        [Min(0f)] public double squirrelTollNuts = 1;
+
+        [Tooltip("Tolls count for at most this many hours of the game being closed.")]
+        [Min(0f)] public float damOfflineCapHours = 8f;
+
         [Header("Beaver animation")]
         [Tooltip("How far the beaver rocks left and right (degrees).")]
         public float swayAngleDegrees = 10f;

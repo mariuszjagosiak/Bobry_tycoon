@@ -3,39 +3,74 @@ using UnityEngine;
 namespace BeaverTown
 {
     /// <summary>
-    /// Starts the game logic: saving, trips, windows, the walking beavers and the "returned" message.
+    /// Starts the game logic: saving, trips, the Twig Dam, windows, visuals and the messages.
     /// Everything here is created by code when you press Play (nothing is stored in the scene).
     /// </summary>
     public class GameSession : MonoBehaviour
     {
+        WoodWallet wallet;
         SaveSystem saveSystem;
         TripManager trips;
+        DamManager dam;
 
-        /// <summary>Loads the save and starts the trips. Runs in Awake, before the first Start.</summary>
-        public void Init(GameBalanceData balance, WoodWallet wallet)
+        /// <summary>Loads the save and starts the game. Runs in Awake, before the first Start.</summary>
+        public void Init(GameBalanceData balance, WoodWallet woodWallet)
         {
+            wallet = woodWallet;
             Transform world = wallet.transform.parent;
 
             saveSystem = gameObject.AddComponent<SaveSystem>();
             trips = gameObject.AddComponent<TripManager>();
             trips.Init(balance, wallet, saveSystem);
-            saveSystem.Init(wallet, trips.Snapshot);
+            dam = gameObject.AddComponent<DamManager>();
+            dam.Init(balance, wallet, saveSystem);
+            saveSystem.Init(wallet, Snapshot);
 
-            // Everything that listens to the trips is created before they start.
-            gameObject.AddComponent<TripWindows>().Init(trips);
+            // Everything that listens is created before the trips and the dam start.
+            var windows = gameObject.AddComponent<TripWindows>();
+            windows.Init(trips);
+            windows.BindDam(dam, wallet);
             gameObject.AddComponent<TripVisuals>().Init(trips, world);
-            gameObject.AddComponent<ReturnBanner>().Init(trips, world);
+            var banner = gameObject.AddComponent<ReturnBanner>();
+            banner.Init(trips, world);
+            gameObject.AddComponent<DamVisuals>().Init(dam, world);
+
+            dam.Built += live => banner.Show("Twig Dam built!");
+            dam.TollSummary += (acorns, nuts) =>
+                banner.Show("Dam toll: +" + NumberFormatter.Format(acorns) + " acorns, +" + NumberFormatter.Format(nuts) + " nuts");
 
             SaveData data = saveSystem.Load();
-            wallet.SetWood(data != null ? data.wood : 0.0);
+            ResourceWallet store = wallet.Store;
+            store.Set(ResourceType.Wood, data != null ? data.wood : 0.0);
+            store.Set(ResourceType.Acorns, data != null ? data.acorns : 0.0);
+            store.Set(ResourceType.Nuts, data != null ? data.nuts : 0.0);
+
+            // The dam first (the trips write the first save when they start, and it needs both).
+            dam.Begin(data);
             trips.Begin(data);
 
             saveSystem.Resumed += trips.OnResumed;
+            saveSystem.Resumed += dam.OnResumed;
+        }
+
+        // The whole game state for save.json.
+        SaveData Snapshot()
+        {
+            SaveData data = trips.Snapshot();
+            if (data == null) return null; // the trips have not started yet
+            ResourceWallet store = wallet.Store;
+            data.wood = store.Get(ResourceType.Wood);
+            data.acorns = store.Get(ResourceType.Acorns);
+            data.nuts = store.Get(ResourceType.Nuts);
+            data.dam = dam.Snapshot();
+            return data;
         }
 
         void OnDestroy()
         {
-            if (saveSystem != null && trips != null) saveSystem.Resumed -= trips.OnResumed;
+            if (saveSystem == null) return;
+            if (trips != null) saveSystem.Resumed -= trips.OnResumed;
+            if (dam != null) saveSystem.Resumed -= dam.OnResumed;
         }
     }
 }

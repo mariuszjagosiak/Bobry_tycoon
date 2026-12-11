@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -15,13 +16,15 @@ namespace BeaverTown
     {
         const float FakeAdSeconds = 2f;
 
-        enum Mode { None, Send, Message, Boost }
+        enum Mode { None, Send, Message, Boost, BuildDam, DamBoost }
 
         /// <summary>True while a window is open (taps on the forest are ignored then).</summary>
         public static bool IsOpen { get; private set; }
         public static TripWindows Instance { get; private set; }
 
         TripManager trips;
+        DamManager dam;
+        WoodWallet wallet;
         Font font;
         GameObject root;
         GameObject adPanel;
@@ -46,6 +49,13 @@ namespace BeaverTown
         public void Init(TripManager tripManager)
         {
             trips = tripManager;
+        }
+
+        /// <summary>Connects the Twig Dam windows (build, boost, info).</summary>
+        public void BindDam(DamManager damManager, WoodWallet woodWallet)
+        {
+            dam = damManager;
+            wallet = woodWallet;
         }
 
         void Awake()
@@ -104,10 +114,52 @@ namespace BeaverTown
             RefreshBoost();
         }
 
-        void ShowMessage(string text)
+        /// <summary>The window of the Twig Dam. What it shows depends on the state of the dam.</summary>
+        public void ShowDam()
+        {
+            if (IsOpen || dam == null) return;
+            EnsureBuilt();
+
+            switch (dam.Phase)
+            {
+                case DamPhase.NotBuilt:
+                    mode = Mode.BuildDam;
+                    titleText.text = "Build Twig Dam";
+                    SetButtons("Build", "Cancel");
+                    stepper.SetActive(false);
+                    OpenRoot();
+                    RefreshBuild();
+                    break;
+                case DamPhase.Building:
+                    if (dam.Boosted)
+                    {
+                        ShowMessage("Already boosted.");
+                        return;
+                    }
+                    mode = Mode.DamBoost;
+                    titleText.text = "Boost construction";
+                    SetButtons("Boost (watch ad)", "No thanks");
+                    stepper.SetActive(false);
+                    OpenRoot();
+                    RefreshDamBoost();
+                    break;
+                default:
+                    ShowMessage("A mouse pays " + Counted(dam.MouseToll, "acorn") + ".\n" +
+                                "A squirrel pays " + Counted(dam.SquirrelToll, "nut") + ".\n" +
+                                "One animal crosses every " + TimeFormatter.Format(dam.CrossingInterval) + ".", "Twig Dam");
+                    break;
+            }
+        }
+
+        static string Counted(double amount, string word)
+        {
+            return NumberFormatter.Format(amount) + " " + word + (amount == 1.0 ? "" : "s");
+        }
+
+        void ShowMessage(string text, string title = "")
         {
             mode = Mode.Message;
-            titleText.text = "";
+            titleText.text = title;
             bodyText.text = text;
             SetButtons("OK", null);
             stepper.SetActive(false);
@@ -137,6 +189,16 @@ namespace BeaverTown
             if (!IsOpen || trips == null) return;
 
             if (mode == Mode.Send) RefreshSend();
+            else if (mode == Mode.BuildDam)
+            {
+                if (dam.Phase != DamPhase.NotBuilt) Close();
+                else RefreshBuild();
+            }
+            else if (mode == Mode.DamBoost && !adRunning)
+            {
+                if (dam.Phase != DamPhase.Building) Close(); // the construction ended while the window was open
+                else RefreshDamBoost();
+            }
             else if (mode == Mode.Boost && !adRunning)
             {
                 if (!trips.IsRunning(boostTrip)) Close(); // the trip came back while the window was open
@@ -156,6 +218,20 @@ namespace BeaverTown
                             "Time: " + TimeFormatter.Format(trips.TripSeconds);
             minusButton.interactable = count > 1;
             plusButton.interactable = count < free;
+        }
+
+        void RefreshBuild()
+        {
+            bodyText.text = "Cost: " + NumberFormatter.Format(dam.Cost) + " wood\n" +
+                            "Time: " + TimeFormatter.Format(dam.BuildSeconds) + "\n" +
+                            "You have: " + NumberFormatter.Format(wallet.Wood) + " wood";
+        }
+
+        void RefreshDamBoost()
+        {
+            double remaining = dam.RemainingBuildSeconds();
+            double after = remaining * Mathf.Clamp01(dam.BoostFactor);
+            bodyText.text = "Remaining " + TimeFormatter.Format(remaining) + ", after boost " + TimeFormatter.Format(after);
         }
 
         void RefreshBoost()
@@ -181,7 +257,26 @@ namespace BeaverTown
                     trips.Send(toSend);
                     break;
                 case Mode.Boost:
-                    StartCoroutine(FakeAdRoutine());
+                    Trip tripToBoost = boostTrip;
+                    StartCoroutine(FakeAdRoutine(() =>
+                    {
+                        // The trip may have ended during the ad: then there is nothing to boost.
+                        if (tripToBoost != null && trips.IsRunning(tripToBoost)) trips.Boost(tripToBoost);
+                    }));
+                    break;
+                case Mode.DamBoost:
+                    StartCoroutine(FakeAdRoutine(() =>
+                    {
+                        if (dam.Phase == DamPhase.Building) dam.Boost();
+                    }));
+                    break;
+                case Mode.BuildDam:
+                    Close();
+                    if (!dam.TryBuild(out string error))
+                    {
+                        if (error == "not enough wood") ShowMessage("Not enough wood");
+                        else Debug.LogWarning("Dam: could not start building: " + error);
+                    }
                     break;
                 default:
                     Close();
@@ -195,7 +290,7 @@ namespace BeaverTown
             Close();
         }
 
-        IEnumerator FakeAdRoutine()
+        IEnumerator FakeAdRoutine(Action afterAd)
         {
             adRunning = true;
             primaryButton.interactable = false;
@@ -204,8 +299,7 @@ namespace BeaverTown
             yield return new WaitForSecondsRealtime(FakeAdSeconds);
             adPanel.SetActive(false);
 
-            // The trip may have ended during the ad: then there is nothing to boost.
-            if (boostTrip != null && trips.IsRunning(boostTrip)) trips.Boost(boostTrip);
+            afterAd();
             adRunning = false;
             Close();
         }
