@@ -18,17 +18,33 @@ namespace BeaverTown
 
         [Header("Bridges")]
         [Tooltip("The map row (from the top) of the middle of each bridge. Rows below 1024 are in the lower map.")]
-        public int[] bridgeRows = { 400, 690 };
+        public int[] bridgeRows = { 470, 760 };
+        [Tooltip("Each bridge looks this many rows up and down from its row for the place where both banks match.")]
+        [Min(0)] public int bridgeRowSearch = 60;
+        [Tooltip("The most a bridge is tilted to follow the river (degrees).")]
+        [Range(0f, 6f)] public float maxBridgeTilt = 6f;
         [Tooltip("How far a bridge reaches onto each bank, as a part of the water width.")]
         [Range(0f, 0.5f)] public float bridgeMargin = 0.12f;
 
-        [Header("Village (feet positions, map pixels)")]
-        public Vector2 treeFeet = new Vector2(170f, 640f);
-        public Vector2 houseFeet = new Vector2(355f, 600f);
+        [Header("Village on the left bank (map pixels)")]
+        [Tooltip("The row of the feet of the tree, and how far they are from the water edge at that row.")]
+        public int treeRow = 700;
+        [Min(0f)] public float treeBankGap = 150f;
+        public int houseRow = 655;
+        [Min(0f)] public float houseBankGap = 310f;
+        [Tooltip("How far the building beaver stands from the water edge (world units, to its middle).")]
+        [Min(0f)] public float builderBankGap = 0.6f;
+
+        [Header("Ramps of the bridge levels 1-5 (parts of the width and height of the bridge)")]
+        public BridgeRamp[] ramps =
+        {
+            new BridgeRamp(0.2f, 0.6f), new BridgeRamp(0.2f, 0.6f), new BridgeRamp(0.15f, 0.28f),
+            new BridgeRamp(0.15f, 0.25f), new BridgeRamp(0.13f, 0.36f)
+        };
 
         [Header("Camera")]
         [Tooltip("The map pixel in the middle of the screen at the start.")]
-        public Vector2 cameraStart = new Vector2(560f, 540f);
+        public Vector2 cameraStart = new Vector2(565f, 620f);
         [Tooltip("A finger that moves farther than this part of the screen height drags and does not tap.")]
         [Range(0.002f, 0.1f)] public float tapThreshold = 0.015f;
         [Tooltip("How fast the gliding after a drag stops (bigger = sooner).")]
@@ -38,7 +54,7 @@ namespace BeaverTown
 
         [Header("Tree and house")]
         [Tooltip("Height of the tree (world units).")]
-        [Min(0.5f)] public float treeHeight = 2f;
+        [Min(0.5f)] public float treeHeight = 2.6f;
         [Tooltip("Height of the house, as a number of standing beavers.")]
         [Min(0.5f)] public float houseHeightInBeavers = 2.2f;
         public TreeEffectSettings tree = new TreeEffectSettings();

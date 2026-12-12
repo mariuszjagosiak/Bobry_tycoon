@@ -40,6 +40,8 @@ namespace BeaverTown
                 return;
             }
 
+            TollDisplay.Clear(); // static, it can survive between Play sessions
+
             // The smooth art, before the session makes its own beavers.
             gameObject.AddComponent<SmoothArtSwapper>().Apply();
             gameObject.AddComponent<SmoothWorld>().Build();

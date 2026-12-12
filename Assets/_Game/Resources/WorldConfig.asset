@@ -15,16 +15,32 @@ MonoBehaviour:
   mapPixelsPerUnit: 100
   grassBlendPixels: 160
   bridgeRows:
-  - 400
-  - 690
+  - 470
+  - 760
+  bridgeRowSearch: 60
+  maxBridgeTilt: 6
   bridgeMargin: 0.12
-  treeFeet: {x: 170, y: 640}
-  houseFeet: {x: 355, y: 600}
-  cameraStart: {x: 560, y: 540}
+  treeRow: 700
+  treeBankGap: 150
+  houseRow: 655
+  houseBankGap: 310
+  builderBankGap: 0.6
+  ramps:
+  - rampLength: 0.2
+    rampDrop: 0.6
+  - rampLength: 0.2
+    rampDrop: 0.6
+  - rampLength: 0.15
+    rampDrop: 0.28
+  - rampLength: 0.15
+    rampDrop: 0.25
+  - rampLength: 0.13
+    rampDrop: 0.36
+  cameraStart: {x: 565, y: 620}
   tapThreshold: 0.015
   glideDamping: 5
   maxGlideSpeed: 25
-  treeHeight: 2
+  treeHeight: 2.6
   houseHeightInBeavers: 2.2
   tree:
     shakeSeconds: 0.3

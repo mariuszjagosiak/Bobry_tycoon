@@ -29,12 +29,14 @@ namespace BeaverTown
         {
             if (wallet == null || label == null) return;
             wallet.ResourceChanged += OnResourceChanged;
+            TollDisplay.Changed += Refresh;
             Refresh();
         }
 
         void OnDestroy()
         {
             if (wallet != null) wallet.ResourceChanged -= OnResourceChanged;
+            TollDisplay.Changed -= Refresh;
         }
 
         void OnResourceChanged(ResourceType type, double amount)
@@ -51,9 +53,10 @@ namespace BeaverTown
             for (int i = 0; i < ResourceWallet.TypeCount; i++)
             {
                 var type = (ResourceType)i;
-                if (type != ResourceType.Wood && !(store.Get(type) > 0.0)) continue;
+                double amount = TollDisplay.Shown(type, store.Get(type)); // without tolls still on their way
+                if (type != ResourceType.Wood && !(amount > 0.0)) continue;
 
-                string item = type + ": " + NumberFormatter.Format(store.Get(type));
+                string item = type + ": " + NumberFormatter.Format(amount);
                 if (line.Length == 0) { line = item; continue; }
 
                 label.text = line + Gap + item; // only to measure it

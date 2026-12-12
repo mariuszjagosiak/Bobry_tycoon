@@ -12,7 +12,6 @@ namespace BeaverTown
     {
         const string Folder = "Art/Smooth/";
         const int BackgroundOrder = -100;
-        const int WaterBand = 40;     // map rows above and below a bridge that are searched for water
         const int BridgeAlpha = 40;   // fainter pixels do not count for the box of a bridge
         const int DustCells = 4;
         public const int BridgeLooks = 5;
@@ -23,6 +22,7 @@ namespace BeaverTown
 
         readonly Sprite[] bridgeSprites = new Sprite[BridgeLooks];
         Color32[] mapPixels;
+        RiverBanks banks;
         int mapWidth = 1536, mapHeight = 1024;
         Sprite[] dustSprites;
         Transform root;
@@ -70,6 +70,7 @@ namespace BeaverTown
                 Debug.LogError("Smooth world: map_background or grass_tile is missing (or not readable), the old background stays.");
             }
 
+            if (mapPixels != null) banks = RiverBanks.Find(IsWater, mapWidth, mapHeight);
             PlaceVillage(ppu);
             LoadDust();
             SetupCamera(ppu);
@@ -204,13 +205,29 @@ namespace BeaverTown
             return new Vector3(WorldMapMath.WorldX(pixel.x, mapWidth, ppu), WorldMapMath.WorldY(pixel.y, mapHeight, ppu), 0f);
         }
 
+        /// <summary>The water edge of the left or right bank at this height (world units).</summary>
+        public float BankX(bool right, float worldY)
+        {
+            float ppu = Config.mapPixelsPerUnit;
+            int row = Mathf.RoundToInt(mapHeight * 0.5f - worldY * ppu);
+            float column = banks != null ? banks.BankX(right, row) : right ? 920f : 540f;
+            return WorldMapMath.WorldX(column, mapWidth, ppu);
+        }
+
+        // A point on the left bank: this far from the water at this row.
+        Vector2 LeftBankPoint(int row, float gap)
+        {
+            float edge = banks != null ? banks.LandX(false, row - 10, row + 5) : 540f;
+            return new Vector2(edge - gap, row);
+        }
+
         // The tree and the beaver beside it keep their distance from the baked scene.
         void PlaceVillage(float ppu)
         {
-            HousePosition = MapPoint(Config.houseFeet);
+            HousePosition = MapPoint(LeftBankPoint(Config.houseRow, Config.houseBankGap));
             TreeChopper tree = FindAnyObjectByType<TreeChopper>();
             if (tree == null) return;
-            Vector3 to = MapPoint(Config.treeFeet);
+            Vector3 to = MapPoint(LeftBankPoint(Config.treeRow, Config.treeBankGap));
             Vector3 move = to - tree.transform.position;
             move.z = 0f;
             BeaverAnimator beaver = FindAnyObjectByType<BeaverAnimator>();
@@ -234,17 +251,25 @@ namespace BeaverTown
 
         // ---- bridges and dust ----
 
-        /// <summary>Where bridge number index lies: over the water found on the map at its row.</summary>
-        public BridgeSpot Bridge(int index)
+        /// <summary>
+        /// Where bridge number index lies: near its row, where it reaches equally far onto both banks, tilted
+        /// a little with the river. aspect = height / width of the bridge picture.
+        /// </summary>
+        public BridgeSpot Bridge(int index, float aspect)
         {
+            float ppu = Config.mapPixelsPerUnit;
             int row = WorldMapMath.BridgeRow(Config.bridgeRows, index, mapHeight);
-            int left = 540, right = 920; // used only without a map picture
-            if (mapPixels != null && WorldMapMath.TryFindRiver(IsWater, mapWidth, mapHeight, row, WaterBand, out int a, out int b))
+            if (banks == null) // only without a map picture
+                return WorldMapMath.PlaceBridge(540, 920, row, Config.bridgeMargin, mapWidth, mapHeight, ppu);
+
+            BridgePlace place = BridgeRows.Best(banks, row, Config.bridgeRowSearch, Config.bridgeMargin, Config.maxBridgeTilt, aspect);
+            return new BridgeSpot
             {
-                left = a;
-                right = b;
-            }
-            return WorldMapMath.PlaceBridge(left, right, row, Config.bridgeMargin, mapWidth, mapHeight, Config.mapPixelsPerUnit);
+                CenterX = WorldMapMath.WorldX((place.Left + place.Right) * 0.5f, mapWidth, ppu),
+                CenterY = WorldMapMath.WorldY(place.Row, mapHeight, ppu),
+                Width = (place.Right - place.Left) / ppu,
+                Tilt = place.Tilt
+            };
         }
 
         bool IsWater(int x, int yFromTop)

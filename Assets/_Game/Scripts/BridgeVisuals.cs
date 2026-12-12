@@ -15,7 +15,6 @@ namespace BeaverTown
         const int BridgeOrder = 3;
         const float BuilderWalkSeconds = 1.5f;
         const float SignGap = 0.25f;        // the sign stands this far right of the bridge
-        const float BuilderInset = 0.45f;   // the builder stands this far in from the end (still on the bank)
         const float DefaultAspect = 0.167f; // height / width, when there is no picture
 
         static readonly Color Peg = new Color(0.3f, 0.18f, 0.08f, 1f);
@@ -28,6 +27,7 @@ namespace BeaverTown
         Transform root;
         BridgeSpot spot;
         float height;
+        float rise; // how much higher the right end is than the left one
         SpriteRenderer picture;
         BridgeDust dust;
         Text signLabel;
@@ -48,9 +48,11 @@ namespace BeaverTown
             all.Add(this);
 
             SmoothWorld art = SmoothWorld.Instance;
-            spot = art.Bridge(bridge.Index);
             Sprite first = art.BridgeSprite(1);
-            height = spot.Width * (first != null ? first.bounds.size.y / first.bounds.size.x : DefaultAspect);
+            float aspect = first != null ? first.bounds.size.y / first.bounds.size.x : DefaultAspect;
+            spot = art.Bridge(bridge.Index, aspect);
+            height = spot.Width * aspect;
+            rise = spot.Width * Mathf.Tan(spot.Tilt * Mathf.Deg2Rad);
 
             root = new GameObject("Bridge" + (bridge.Index + 1)).transform;
             root.SetParent(world, false);
@@ -58,6 +60,7 @@ namespace BeaverTown
 
             picture = ShapeFactory.Create("Picture", root, first, Color.white, Vector2.zero, Vector2.one, BridgeOrder);
             picture.enabled = false;
+            picture.transform.localRotation = Quaternion.Euler(0f, 0f, spot.Tilt);
 
             var dustObject = new GameObject("Dust");
             dustObject.transform.SetParent(root, false);
@@ -73,7 +76,7 @@ namespace BeaverTown
             var animalsObject = new GameObject("Animals");
             animalsObject.transform.SetParent(root, false);
             animals = animalsObject.AddComponent<TollAnimals>();
-            animals.Init(art.Config.animals, bridge, spot.Width, height);
+            animals.Init(art.Config, bridge, spot.Width, height, spot.Tilt);
 
             bridge.TollPaid += OnTollPaid;
             bridge.BuildStarted += OnBuildStarted;
@@ -96,7 +99,7 @@ namespace BeaverTown
         {
             var sign = new GameObject("Sign").transform;
             sign.SetParent(root, false);
-            sign.localPosition = new Vector3(spot.Width * 0.5f + SignGap, -height * 0.5f, 0f);
+            sign.localPosition = new Vector3(spot.Width * 0.5f + SignGap, -height * 0.5f + rise * 0.5f, 0f);
             ShapeFactory.Create("SignPost", sign, ShapeFactory.Square, Peg, new Vector2(0f, 0.18f), new Vector2(0.07f, 0.36f), 3);
             ShapeFactory.Create("SignPlaque", sign, ShapeFactory.Square, Plaque, new Vector2(0f, 0.43f), new Vector2(0.7f, 0.36f), 4);
             signLabel = WorldText.Create(sign, "SignLabel", new Vector2(0f, 0.66f), new Vector2(110f, 42f),
@@ -109,11 +112,11 @@ namespace BeaverTown
             var go = new GameObject("BridgeBuilder");
             go.transform.SetParent(world, false);
 
-            // At the start of the bridge, on the side of the house (the house itself is left of it).
-            float door = TripVisuals.Instance != null ? TripVisuals.Instance.DoorPosition.x : spot.Left;
-            bool atLeft = Mathf.Abs(door - spot.Left) <= Mathf.Abs(door - spot.Right);
-            go.transform.position = new Vector3(atLeft ? spot.Left + BuilderInset : spot.Right - BuilderInset,
-                                                spot.CenterY - height * 0.5f, 0f);
+            // At the left end of the bridge (the village side), on dry land: away from the real edge of the water.
+            SmoothWorld art = SmoothWorld.Instance;
+            float feet = spot.CenterY - height * 0.5f - rise * 0.5f;
+            float edge = Mathf.Min(art.BankX(false, feet - 0.05f), art.BankX(false, feet + 0.1f));
+            go.transform.position = new Vector3(edge - art.Config.builderBankGap, feet, 0f);
 
             BeaverSpriteAnimator smoothBuilder = BeaverSpriteAnimator.Create(go.transform, 7);
             if (smoothBuilder == null && sprite != null)
@@ -124,7 +127,7 @@ namespace BeaverTown
 
             builder = go.AddComponent<BeaverAnimator>();
             builder.Init(balance);
-            if (smoothBuilder != null) builder.UseSmooth(smoothBuilder, atLeft ? Vector2.right : Vector2.left); // faces the bridge
+            if (smoothBuilder != null) builder.UseSmooth(smoothBuilder, Vector2.right); // faces the bridge
             builder.SetWorking(false);
 
             builderCount = WorldText.Create(world, "BridgeWorkerCountText", Vector2.zero, new Vector2(40f, 14f),
@@ -137,9 +140,12 @@ namespace BeaverTown
         {
             foreach (BridgeVisuals v in all)
             {
-                float bottom = v.spot.CenterY - v.height * 0.5f;
+                // The middle line of a tilted bridge climbs from the left to the right.
+                float along = Mathf.Clamp01((point.x - v.spot.Left) / v.spot.Width) - 0.5f;
+                float low = v.spot.CenterY - v.height * 0.5f + v.rise * along;
                 bool onBridge = point.x >= v.spot.Left && point.x <= v.spot.Right
-                             && point.y >= bottom - 0.2f && point.y <= bottom + v.height + 0.2f;
+                             && point.y >= low - 0.2f && point.y <= low + v.height + 0.2f;
+                float bottom = v.spot.CenterY - v.height * 0.5f + v.rise * 0.5f;
                 float signX = v.spot.Right + SignGap;
                 bool onSign = Mathf.Abs(point.x - signX) <= 0.5f && point.y >= bottom && point.y <= bottom + 1.6f;
                 if (onBridge || onSign) return v.bridge;

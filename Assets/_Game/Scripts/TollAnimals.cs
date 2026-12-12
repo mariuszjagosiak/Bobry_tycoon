@@ -38,16 +38,20 @@ namespace BeaverTown
         readonly List<Walker> walkers = new List<Walker>();
         readonly List<Popup> popups = new List<Popup>();
         AnimalSettings settings;
+        BridgeRamp[] ramps;
         BridgeManager bridge;
-        float half, height;
+        float half, width, height, slope;
 
         /// <summary>The object of this component lies in the middle of the bridge.</summary>
-        public void Init(AnimalSettings animalSettings, BridgeManager bridgeManager, float bridgeWidth, float bridgeHeight)
+        public void Init(WorldConfig config, BridgeManager bridgeManager, float bridgeWidth, float bridgeHeight, float tilt)
         {
-            settings = animalSettings;
+            settings = config.animals;
+            ramps = config.ramps;
             bridge = bridgeManager;
+            width = bridgeWidth;
             half = bridgeWidth * 0.48f;
             height = bridgeHeight;
+            slope = Mathf.Tan(tilt * Mathf.Deg2Rad);
         }
 
         /// <summary>A toll was paid right now by this guest.</summary>
@@ -76,6 +80,7 @@ namespace BeaverTown
             walker.Paid = false;
             walker.Picture.flipX = true; // the sheets look right, the animals walk left
             walker.Picture.enabled = true;
+            TollDisplay.Hold(walker.Amounts); // the counter waits until it has paid
             Place(walker);
         }
 
@@ -93,18 +98,32 @@ namespace BeaverTown
             }
         }
 
+        // Whatever has not been paid on screen is shown in the counter at once.
+        void OnDisable()
+        {
+            foreach (Walker w in walkers)
+            {
+                if (w.Alive && !w.Paid) TollDisplay.Release(w.Amounts);
+                w.Alive = false;
+                if (w.Picture != null) w.Picture.enabled = false;
+            }
+        }
+
         void Place(Walker walker)
         {
             AnimalStep step = AnimalMath.At(settings, half, walker.Time);
             if (step.Done)
             {
+                if (!walker.Paid) TollDisplay.Release(walker.Amounts); // a very long frame skipped the stop
                 walker.Alive = false;
                 walker.Picture.enabled = false;
                 return;
             }
 
             float line = bridge.Current != null ? Mathf.Clamp01(bridge.Current.walkLine) : 0.7f;
-            float feet = height * (line - 0.5f) - settings.feetDrop;
+            // Up the ramp, over the deck and down the other ramp, on the tilted bridge.
+            float surface = DeckProfile.Height(line, DeckProfile.ForLevel(ramps, bridge.Level), 0.5f + step.X / width);
+            float feet = height * (surface - 0.5f) - settings.feetDrop + step.X * slope;
             walker.Picture.sprite = Sheet(walker.Kind, settings)[step.Cell];
             walker.Picture.color = new Color(1f, 1f, 1f, step.Alpha);
             walker.Picture.transform.localPosition = new Vector3(step.X, feet, 0f);
@@ -112,6 +131,7 @@ namespace BeaverTown
             if (step.Paying && !walker.Paid)
             {
                 walker.Paid = true;
+                TollDisplay.Release(walker.Amounts);
                 Pay(walker, feet + (float)(AnimalMath.HeightInBeavers(settings, walker.Kind) * SpriteSheetMath.BeaverHeight));
             }
         }

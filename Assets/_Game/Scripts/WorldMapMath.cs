@@ -23,6 +23,8 @@ namespace BeaverTown
     public struct BridgeSpot
     {
         public float CenterX, CenterY, Width;
+        /// <summary>Degrees; positive = the right end is higher.</summary>
+        public float Tilt;
         public float Left => CenterX - Width * 0.5f;
         public float Right => CenterX + Width * 0.5f;
     }
@@ -140,7 +142,7 @@ namespace BeaverTown
             return true;
         }
 
-        static bool TryWidestRun(Func<int, int, bool> isWater, int width, int y, out int left, out int right)
+        public static bool TryWidestRun(Func<int, int, bool> isWater, int width, int y, out int left, out int right)
         {
             const int MaxGap = 40, MinWidth = 64;
             left = right = 0;
