@@ -52,16 +52,23 @@ namespace BeaverTown
         }
 
         /// <summary>
-        /// The indexes of the offers the player can see: offers with apples, mushrooms or carrots only from
-        /// unlockLevel on.
+        /// The resource received needs a source. The resource given needs a source too, unless the player
+        /// already has some of it in store (so it can always be traded away).
         /// </summary>
-        public static List<int> VisibleOffers(IList<MarketOffer> offers, int level, int unlockLevel)
+        public static bool IsOfferAvailable(MarketOffer offer, ResourceSources sources, ResourceWallet wallet)
+        {
+            if (!IsValid(offer) || sources == null || wallet == null) return false;
+            return sources.IsResourceAvailable(offer.receive)
+                   && (sources.IsResourceAvailable(offer.give) || wallet.Get(offer.give) > 0.0);
+        }
+
+        /// <summary>The indexes of the offers the player can see.</summary>
+        public static List<int> VisibleOffers(IList<MarketOffer> offers, ResourceSources sources, ResourceWallet wallet)
         {
             var visible = new List<int>();
             for (int i = 0; i < offers.Count; i++)
             {
-                bool late = offers[i].give >= ResourceType.Apples || offers[i].receive >= ResourceType.Apples;
-                if (!late || level >= unlockLevel) visible.Add(i);
+                if (IsOfferAvailable(offers[i], sources, wallet)) visible.Add(i);
             }
             return visible;
         }
@@ -126,7 +133,7 @@ namespace BeaverTown
         /// <summary>
         /// Trades offers[index] several times at once. All or nothing: on an error the wallet is not changed.
         /// </summary>
-        public static bool TryTrade(ResourceWallet wallet, IList<MarketOffer> offers, int index, double times, out string error)
+        public static bool TryTrade(ResourceWallet wallet, IList<MarketOffer> offers, int index, double times, ResourceSources sources, out string error)
         {
             error = null;
             if (wallet == null || offers == null || index < 0 || index >= offers.Count || !IsValid(offers[index]))
@@ -137,6 +144,7 @@ namespace BeaverTown
             if (!IsWholePositive(times)) { error = "the number of trades must be a whole number above 0"; return false; }
 
             MarketOffer offer = offers[index];
+            if (sources == null || !sources.IsResourceAvailable(offer.receive)) { error = "resource not available yet"; return false; }
             if (!wallet.TrySpend(offer.give, offer.giveAmount * times)) { error = "not enough resources"; return false; }
             double gain = offer.receiveAmount * times;
             if (double.IsInfinity(gain)) gain = double.MaxValue;

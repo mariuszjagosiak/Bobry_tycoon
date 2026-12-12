@@ -214,3 +214,19 @@ MonoBehaviour:
   hedgehogTollMushrooms: 1
   hareTollCarrots: 1
   logDamOfflineCapHours: 8
+  resourceUnlockRules:
+  - resource: 1
+    sources:
+    - dam_twig
+  - resource: 2
+    sources:
+    - dam_twig
+  - resource: 3
+    sources:
+    - dam_log
+  - resource: 4
+    sources:
+    - dam_log
+  - resource: 5
+    sources:
+    - dam_log

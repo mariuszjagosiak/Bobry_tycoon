@@ -16,7 +16,7 @@ namespace BeaverTown
                 case ResourceType.Apples: return "Apple";
                 case ResourceType.Mushrooms: return "Mushroom";
                 case ResourceType.Carrots: return "Carrot";
-                default: return "Wood";
+                default: return type.ToString();
             }
         }
 
@@ -32,7 +32,8 @@ namespace BeaverTown
     /// </summary>
     public class ResourceWallet
     {
-        public const int TypeCount = 6;
+        /// <summary>A new resource is a new entry in ResourceType.</summary>
+        public static readonly int TypeCount = Enum.GetValues(typeof(ResourceType)).Length;
 
         readonly double[] amounts = new double[TypeCount];
 

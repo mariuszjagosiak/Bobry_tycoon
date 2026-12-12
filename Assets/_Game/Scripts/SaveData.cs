@@ -40,6 +40,9 @@ namespace BeaverTown
             return id == DamIds.Log ? logDam : dam;
         }
 
+        /// <summary>Unlocked resource sources (optional in the file, older saves do not have it).</summary>
+        public List<string> sources = new List<string>();
+
         public int nextTripId = 1;
         /// <summary>Null for an old version 1 save (the game then creates the starting beavers).</summary>
         public List<Beaver> beavers;

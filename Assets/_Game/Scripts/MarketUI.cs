@@ -39,8 +39,8 @@ namespace BeaverTown
         GameObject panel;
         Text ownedText;
         readonly List<Card> cards = new List<Card>();
-        Func<int> playerLevel;
-        int unlockLevel;
+        ResourceSources sources;
+        Text emptyText;
         int page;
         Button prevButton;
         Button nextButton;
@@ -64,10 +64,9 @@ namespace BeaverTown
             IsOpen = false;
         }
 
-        public void Init(GameBalanceData balance, WoodWallet woodWallet, SaveSystem save, Func<int> level)
+        public void Init(GameBalanceData balance, WoodWallet woodWallet, SaveSystem save, ResourceSources resourceSources)
         {
-            playerLevel = level;
-            unlockLevel = balance.logDamUnlockLevel;
+            sources = resourceSources;
             wallet = woodWallet;
             saveSystem = save;
             offers = MarketLogic.ResolveOffers(balance.marketOffers);
@@ -115,6 +114,7 @@ namespace BeaverTown
                 cards.Add(c);
             }
 
+            emptyText = UiKit.MakeText("NoOffers", back, "No trades yet.\nBuild a dam to get new resources.", 48, Color.white, new Vector2(1400f, 200f), center, new Vector2(0f, 60f), TextAnchor.MiddleCenter);
             ownedText = UiKit.MakeText("Owned", back, "", 34, new Color(1f, 0.85f, 0.3f), new Vector2(1500f, 90f), center, new Vector2(0f, -285f), TextAnchor.MiddleCenter);
             Button close = UiKit.MakeButton("CloseButton", back, "Close", new Color(0.55f, 0.35f, 0.2f), new Vector2(300f, 90f), center, new Vector2(0f, -400f), 40, out _);
             close.onClick.AddListener(Close);
@@ -194,7 +194,7 @@ namespace BeaverTown
 
         void Trade(int index, int times)
         {
-            if (!MarketLogic.TryTrade(wallet.Store, offers, index, times, out string error))
+            if (!MarketLogic.TryTrade(wallet.Store, offers, index, times, sources, out string error))
             {
                 Debug.LogWarning("Market: could not trade: " + error);
                 return;
@@ -216,8 +216,8 @@ namespace BeaverTown
         void Refresh()
         {
             ResourceWallet store = wallet.Store;
-            int level = playerLevel();
-            List<int> visible = MarketLogic.VisibleOffers(offers, level, unlockLevel);
+            List<int> visible = MarketLogic.VisibleOffers(offers, sources, store);
+            emptyText.gameObject.SetActive(visible.Count == 0);
             int pages = Mathf.Max(1, (visible.Count + PerPage - 1) / PerPage);
             page = Mathf.Clamp(page, 0, pages - 1);
             prevButton.gameObject.SetActive(pages > 1);
@@ -240,11 +240,14 @@ namespace BeaverTown
                 cards[i].tenTimes.interactable = MarketLogic.CanTrade(store, o, Many);
             }
             var owned = new System.Text.StringBuilder();
-            int shown = level >= unlockLevel ? ResourceWallet.TypeCount : (int)ResourceType.Apples;
-            for (int i = 0; i < shown; i++)
+            int shown = 0;
+            for (int i = 0; i < ResourceWallet.TypeCount; i++)
             {
-                if (i > 0) owned.Append(i == (int)ResourceType.Apples ? "\n" : "    ");
-                owned.Append((ResourceType)i).Append(": ").Append(NumberFormatter.Format(store.Get((ResourceType)i)));
+                var type = (ResourceType)i;
+                if (!sources.IsResourceAvailable(type) && store.Get(type) <= 0.0) continue;
+                if (shown > 0) owned.Append(shown % 3 == 0 ? "\n" : "    ");
+                owned.Append(type).Append(": ").Append(NumberFormatter.Format(store.Get(type)));
+                shown++;
             }
             ownedText.text = owned.ToString();
         }

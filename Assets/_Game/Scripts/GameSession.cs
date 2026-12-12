@@ -14,6 +14,7 @@ namespace BeaverTown
         DamManager dam;
         DamManager logDam;
         ProgressManager progress;
+        ResourceSources sources;
         ReturnBanner banner;
         readonly double[] pendingToll = new double[ResourceWallet.TypeCount];
         bool tollPending;
@@ -52,8 +53,9 @@ namespace BeaverTown
 
             gameObject.AddComponent<ProgressUI>().Init(progress);
 
+            sources = new ResourceSources(balance.resourceUnlockRules);
             var market = gameObject.AddComponent<MarketUI>();
-            market.Init(balance, wallet, saveSystem, () => progress.Level);
+            market.Init(balance, wallet, saveSystem, sources);
             market.Traded += text => banner.Show(text);
 
             dam.Built += live => banner.Show(dam.Name + " built!");
@@ -64,7 +66,13 @@ namespace BeaverTown
             dam.TollSummary += AddPendingToll;
             logDam.TollSummary += AddPendingToll;
 
+            // A built dam is a resource source; every new source is saved at once.
+            sources.Unlocked += id => saveSystem.SaveNow();
+            dam.Built += live => sources.Unlock(SourceIds.TwigDam);
+            logDam.Built += live => sources.Unlock(SourceIds.LogDam);
+
             SaveData data = saveSystem.Load();
+            sources.Load(data);
             ResourceWallet store = wallet.Store;
             store.Set(ResourceType.Wood, data != null ? data.wood : 0.0);
             store.Set(ResourceType.Acorns, data != null ? data.acorns : 0.0);
@@ -126,6 +134,7 @@ namespace BeaverTown
             data.apples = store.Get(ResourceType.Apples);
             data.mushrooms = store.Get(ResourceType.Mushrooms);
             data.carrots = store.Get(ResourceType.Carrots);
+            data.sources = sources.Snapshot();
             data.dam = dam.Snapshot();
             data.logDam = logDam.Snapshot();
             progress.WriteTo(data);

@@ -172,6 +172,9 @@ namespace BeaverTown
         [Tooltip("Barter offers. Empty = the built-in list. Wood offers for Acorns and Nuts are always there.")]
         public List<MarketOffer> marketOffers = new List<MarketOffer>();
 
+        [Tooltip("Which sources unlock which resource (one of them is enough). A resource not listed here uses the built-in rule. Wood is always available. Source ids: dam_twig, dam_log.")]
+        public List<ResourceUnlockRule> resourceUnlockRules = ResourceSources.DefaultRules();
+
         [Header("Beaver animation")]
         [Tooltip("How far the beaver rocks left and right (degrees).")]
         public float swayAngleDegrees = 10f;

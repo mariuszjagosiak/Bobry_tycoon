@@ -53,6 +53,7 @@ namespace BeaverTown
             sb.Append("  \"mushrooms\": ").Append(Num(data.mushrooms)).Append(",\n");
             sb.Append("  \"carrots\": ").Append(Num(data.carrots)).Append(",\n");
             sb.Append("  \"logDamXpGranted\": ").Append(data.logDamXpGranted ? "true" : "false").Append(",\n");
+            sb.Append("  \"sources\": [").Append(string.Join(", ", (data.sources ?? new List<string>()).ConvertAll(Str))).Append("],\n");
             sb.Append("  \"xp\": ").Append(Num(data.xp)).Append(",\n");
             sb.Append("  \"damXpGranted\": ").Append(data.damXpGranted ? "true" : "false").Append(",\n");
             sb.Append("  \"orders\": [");
@@ -142,6 +143,7 @@ namespace BeaverTown
                 if (version >= 3 && !ReadVersion3(root, result, (int)version, out error)) return false;
                 if (version >= 5 && !ReadVersion5(root, result, out error)) return false;
                 if (version >= 6 && !ReadVersion6(root, result, (int)version, out error)) return false;
+                if (!ReadSources(root, result, out error)) return false;
                 // Older saves: a dam that is already built has been counted, so it gives no xp now.
                 if (version < 5) result.damXpGranted = result.dam.phase == DamPhase.Built;
 
@@ -154,6 +156,20 @@ namespace BeaverTown
                 error = e.Message;
                 return false;
             }
+        }
+
+        // Optional in every version: a save without it just has no stored sources.
+        static bool ReadSources(Dictionary<string, object> root, SaveData result, out string error)
+        {
+            error = null;
+            if (!root.TryGetValue("sources", out object value)) return true;
+            if (!(value is List<object> list)) { error = "bad sources list"; return false; }
+            foreach (object item in list)
+            {
+                if (!(item is string id) || id.Length == 0) { error = "bad source id"; return false; }
+                result.sources.Add(id);
+            }
+            return true;
         }
 
         static bool ReadVersion6(Dictionary<string, object> root, SaveData result, int version, out string error)
