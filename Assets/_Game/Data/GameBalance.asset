@@ -96,6 +96,48 @@ MonoBehaviour:
     xpReward: 45
     minLevel: 3
     requiresDam: 1
+  - id: apples_10
+    requirements:
+    - resource: 3
+      amount: 10
+    xpReward: 40
+    minLevel: 3
+    requiresDam: 0
+    requiresLogDam: 1
+  - id: mushrooms_10
+    requirements:
+    - resource: 4
+      amount: 10
+    xpReward: 40
+    minLevel: 3
+    requiresDam: 0
+    requiresLogDam: 1
+  - id: carrots_10
+    requirements:
+    - resource: 5
+      amount: 10
+    xpReward: 40
+    minLevel: 3
+    requiresDam: 0
+    requiresLogDam: 1
+  - id: apples_5_carrots_5
+    requirements:
+    - resource: 3
+      amount: 5
+    - resource: 5
+      amount: 5
+    xpReward: 60
+    minLevel: 3
+    requiresDam: 0
+    requiresLogDam: 1
+  - id: wood_150
+    requirements:
+    - resource: 0
+      amount: 150
+    xpReward: 90
+    minLevel: 3
+    requiresDam: 0
+    requiresLogDam: 0
   taskSlotUnlockLevels:
   - 1
   - 2
@@ -130,3 +172,45 @@ MonoBehaviour:
     giveAmount: 3
     receive: 1
     receiveAmount: 2
+  - give: 0
+    giveAmount: 15
+    receive: 3
+    receiveAmount: 2
+  - give: 0
+    giveAmount: 15
+    receive: 4
+    receiveAmount: 2
+  - give: 0
+    giveAmount: 15
+    receive: 5
+    receiveAmount: 2
+  - give: 3
+    giveAmount: 3
+    receive: 0
+    receiveAmount: 10
+  - give: 4
+    giveAmount: 3
+    receive: 0
+    receiveAmount: 10
+  - give: 5
+    giveAmount: 3
+    receive: 0
+    receiveAmount: 10
+  - give: 3
+    giveAmount: 3
+    receive: 5
+    receiveAmount: 2
+  - give: 5
+    giveAmount: 3
+    receive: 3
+    receiveAmount: 2
+  logDamUnlockLevel: 3
+  logDamWoodCost: 200
+  logDamBuildSeconds: 900
+  logDamMaxBuilders: 8
+  logDamBuiltXp: 80
+  logDamCrossingIntervalSeconds: 30
+  hedgehogTollApples: 1
+  hedgehogTollMushrooms: 1
+  hareTollCarrots: 1
+  logDamOfflineCapHours: 8

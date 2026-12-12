@@ -5,7 +5,58 @@ namespace BeaverTown
 {
     public enum DamPhase { NotBuilt = 0, Building = 1, Built = 2 }
 
-    /// <summary>The state of the Twig Dam. Times are UTC seconds since 1970.</summary>
+    /// <summary>The ids of the dams.</summary>
+    public static class DamIds
+    {
+        public const string Twig = "twig";
+        public const string Log = "log";
+    }
+
+    /// <summary>One thing an animal pays when it crosses a dam.</summary>
+    public struct TollPart
+    {
+        public ResourceType Resource;
+        public double Amount;
+
+        public TollPart(ResourceType resource, double amount)
+        {
+            Resource = resource;
+            Amount = amount;
+        }
+    }
+
+    /// <summary>A kind of animal that crosses a dam and pays.</summary>
+    public class TollAnimal
+    {
+        public string Name;
+        public TollPart[] Pays;
+
+        public TollAnimal(string name, params TollPart[] pays)
+        {
+            Name = name;
+            Pays = pays;
+        }
+    }
+
+    /// <summary>The numbers of one dam (they come from GameBalance).</summary>
+    public class DamSpec
+    {
+        public string Id;
+        public string Name;
+        /// <summary>The building site shows up from this player level on.</summary>
+        public int UnlockLevel = 1;
+        public double WoodCost;
+        /// <summary>Build time for one beaver of power 1.0.</summary>
+        public double BuildSeconds;
+        public int MaxBuilders;
+        public double BuiltXp;
+        public double CrossingInterval;
+        public double CapHours;
+        /// <summary>The animals cross in turns, in this order.</summary>
+        public TollAnimal[] Animals;
+    }
+
+    /// <summary>The state of one dam. Times are UTC seconds since 1970.</summary>
     [Serializable]
     public class DamData
     {
@@ -24,7 +75,7 @@ namespace BeaverTown
         public long builtAtUtc;
         /// <summary>The moment of the last counted crossing (the next one comes one interval later).</summary>
         public long lastCrossingUtc;
-        /// <summary>How many animals crossed in total (also decides who is next: mouse, squirrel, mouse...).</summary>
+        /// <summary>How many animals crossed in total (also decides who is next: they take turns).</summary>
         public long crossings;
 
         public DamData Copy()
@@ -42,17 +93,28 @@ namespace BeaverTown
         public long Total;
         /// <summary>Crossings that pay a toll (the newest ones, within the cap).</summary>
         public long Counted;
-        public long Mice;
-        public long Squirrels;
-        public double Acorns;
-        public double Nuts;
-        /// <summary>True if the first counted crossing is a mouse (the crossing number is even).</summary>
-        public bool FirstIsMouse;
+        /// <summary>How many of the paying crossings each animal made (same order as the animals of the dam).</summary>
+        public long[] AnimalCounts;
+        /// <summary>What was paid, indexed by ResourceType.</summary>
+        public double[] Amounts;
+        /// <summary>The animal of the first paying crossing (index into the animals of the dam).</summary>
+        public int FirstAnimal;
+
+        public double Amount(ResourceType type)
+        {
+            return Amounts == null ? 0.0 : Amounts[(int)type];
+        }
     }
 
-    /// <summary>Rules of the Twig Dam (no Unity code, testable outside Unity).</summary>
+    /// <summary>Rules of a dam (no Unity code, testable outside Unity). The same rules for every dam.</summary>
     public static class DamLogic
     {
+        /// <summary>A dam that is already started stays visible, whatever the level is.</summary>
+        public static bool IsUnlocked(DamData dam, int level, int unlockLevel)
+        {
+            return dam.phase != DamPhase.NotBuilt || level >= unlockLevel;
+        }
+
         /// <summary>
         /// Time of the construction: baseSeconds (for ONE beaver of power 1.0) divided by the effective power
         /// = (total power of the builders) ^ exponent. Never below 1 second.
@@ -137,12 +199,11 @@ namespace BeaverTown
         /// Repairs the builders after loading (one beaver, one task): beavers that do not exist or are already
         /// on a trip are dropped. An old construction (from a version 3 save) gets one free beaver if there is one,
         /// and its start and total time are worked out backwards from the end time.
-        /// Call it after the trips were loaded.
+        /// Call it once for every dam, after the trips were loaded (loading the trips marks all beavers as
+        /// not building, so a beaver listed at two dams stays only at the first one).
         /// </summary>
         public static void Reconcile(DamData dam, TripLogic beavers, double baseBuildSeconds)
         {
-            foreach (Beaver b in beavers.Beavers) b.onBuild = false;
-
             if (dam.phase != DamPhase.Building)
             {
                 dam.builderIds = new List<int>();
@@ -202,15 +263,17 @@ namespace BeaverTown
 
         /// <summary>
         /// Counts the crossings between dam.lastCrossingUtc and now, without changing anything.
-        /// One animal crosses every intervalSeconds, in turns: mouse (acorns), squirrel (nuts), mouse...
+        /// One animal crosses every intervalSeconds, in turns (the order of the animals list).
         /// Only the newest capHours of them pay a toll (the older ones still count as crossings).
         /// A negative time counts as 0.
         /// </summary>
         public static CrossingResult Calculate(DamData dam, double nowUtc, double intervalSeconds, double capHours,
-                                               double mouseToll, double squirrelToll)
+                                               IList<TollAnimal> animals)
         {
-            var result = new CrossingResult();
+            var result = new CrossingResult { Amounts = new double[ResourceWallet.TypeCount],
+                                              AnimalCounts = new long[animals == null ? 0 : animals.Count] };
             if (dam.phase != DamPhase.Built || intervalSeconds <= 0.0 || double.IsNaN(intervalSeconds)) return result;
+            if (animals == null || animals.Count == 0) return result;
 
             double elapsed = nowUtc - dam.lastCrossingUtc;
             if (double.IsNaN(elapsed) || elapsed < 0.0) elapsed = 0.0;
@@ -224,25 +287,28 @@ namespace BeaverTown
 
             // The number of the first counted crossing decides who comes first.
             long first = dam.crossings + skipped;
-            bool firstIsMouse = first % 2 == 0;
-            long mice = (counted + (firstIsMouse ? 1 : 0)) / 2;
-            long squirrels = counted - mice;
+            int kinds = animals.Count;
+            int firstAnimal = (int)(first % kinds);
+            for (int i = 0; i < kinds; i++)
+            {
+                int offset = (i - firstAnimal + kinds) % kinds; // how many turns after the first one
+                long times = counted / kinds + (offset < counted % kinds ? 1 : 0);
+                result.AnimalCounts[i] = times;
+                foreach (TollPart part in animals[i].Pays)
+                    result.Amounts[(int)part.Resource] += times * Math.Max(0.0, part.Amount);
+            }
 
             result.Total = total;
             result.Counted = counted;
-            result.Mice = mice;
-            result.Squirrels = squirrels;
-            result.Acorns = mice * Math.Max(0.0, mouseToll);
-            result.Nuts = squirrels * Math.Max(0.0, squirrelToll);
-            result.FirstIsMouse = firstIsMouse;
+            result.FirstAnimal = firstAnimal;
             return result;
         }
 
         /// <summary>Counts the crossings and moves the dam forward (keeps the part of an interval that is not over yet).</summary>
         public static CrossingResult Apply(DamData dam, double nowUtc, double intervalSeconds, double capHours,
-                                           double mouseToll, double squirrelToll)
+                                           IList<TollAnimal> animals)
         {
-            CrossingResult result = Calculate(dam, nowUtc, intervalSeconds, capHours, mouseToll, squirrelToll);
+            CrossingResult result = Calculate(dam, nowUtc, intervalSeconds, capHours, animals);
             if (result.Total > 0)
             {
                 dam.crossings += result.Total;

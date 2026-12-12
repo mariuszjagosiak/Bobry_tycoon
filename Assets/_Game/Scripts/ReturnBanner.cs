@@ -43,6 +43,8 @@ namespace BeaverTown
         void Update()
         {
             if (label == null) return;
+            // Stays under the resource counter, also when that has more lines.
+            label.transform.localPosition = new Vector3(0f, 2.25f - (WoodCounterUI.Lines - 1) * (18f / 48f), 0f);
             if (label.enabled && Time.unscaledTime >= hideAt) label.enabled = false;
             if (!label.enabled && queue.Count > 0)
             {

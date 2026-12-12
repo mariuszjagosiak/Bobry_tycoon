@@ -5,7 +5,7 @@ using UnityEngine;
 namespace BeaverTown
 {
     /// <summary>
-    /// Connects xp, levels and the order board with the game: wood, acorns and nuts, saving and the clock.
+    /// Connects xp, levels and the order board with the game: the resources, saving and the clock.
     /// Orders wait in real UTC time, so they also come back while the game is closed.
     /// </summary>
     public class ProgressManager : MonoBehaviour
@@ -15,12 +15,14 @@ namespace BeaverTown
         GameBalanceData balance;
         WoodWallet wallet;
         SaveSystem saveSystem;
-        DamManager dam;
+        DamManager twigDam;
+        DamManager logDam;
         TripManager trips;
         OrderBoard board;
         System.Random random = new System.Random();
         double xp;
         bool damXpGranted;
+        bool logDamXpGranted;
         float nextCheck;
         bool started;
 
@@ -47,16 +49,18 @@ namespace BeaverTown
 
         public int SlotsForLevel(int level) => TaskSlotLogic.SlotsForLevel(level, balance.taskSlotUnlockLevels);
         public int TotalSlots => SlotsForLevel(Level);
-        public int UsedSlots => TaskSlotLogic.Used(trips.Logic == null ? 0 : trips.Logic.Trips.Count, dam.Phase == DamPhase.Building);
+        public int UsedSlots => TaskSlotLogic.Used(trips.Logic == null ? 0 : trips.Logic.Trips.Count, Building(twigDam) + Building(logDam));
+        static int Building(DamManager d) => d.Phase == DamPhase.Building ? 1 : 0;
         public int FreeSlots => TaskSlotLogic.Free(TotalSlots, UsedSlots);
 
-        public void Init(GameBalanceData balanceData, WoodWallet woodWallet, SaveSystem save, DamManager damManager, TripManager tripManager)
+        public void Init(GameBalanceData balanceData, WoodWallet woodWallet, SaveSystem save, DamManager twig, DamManager log, TripManager tripManager)
         {
             trips = tripManager;
             balance = balanceData;
             wallet = woodWallet;
             saveSystem = save;
-            dam = damManager;
+            twigDam = twig;
+            logDam = log;
         }
 
         /// <summary>Loads xp and the orders from the save. Subscribe to the events and the dam BEFORE the dam starts.</summary>
@@ -64,8 +68,10 @@ namespace BeaverTown
         {
             xp = data != null ? data.xp : 0.0;
             damXpGranted = data != null && data.damXpGranted;
+            logDamXpGranted = data != null && data.logDamXpGranted;
             board = OrderBoard.FromSave(data?.orders, Mathf.Max(1, balance.orderSlots));
-            dam.Built += OnDamBuilt;
+            twigDam.Built += OnTwigDamBuilt;
+            logDam.Built += OnLogDamBuilt;
         }
 
         /// <summary>Gives orders to empty slots. Call it after the dam has started (the orders depend on it).</summary>
@@ -88,12 +94,14 @@ namespace BeaverTown
         {
             data.xp = xp;
             data.damXpGranted = damXpGranted;
+            data.logDamXpGranted = logDamXpGranted;
             data.orders = board.ToSave();
         }
 
         OrderContext Context()
         {
-            return new OrderContext { Level = Level, DamBuilt = dam.Phase == DamPhase.Built };
+            return new OrderContext { Level = Level, DamBuilt = twigDam.Phase == DamPhase.Built,
+                                      LogDamBuilt = logDam.Phase == DamPhase.Built };
         }
 
         static long NowUtc()
@@ -136,10 +144,14 @@ namespace BeaverTown
             return true;
         }
 
-        void OnDamBuilt(bool live)
+        void OnTwigDamBuilt(bool live) => GrantDamXp(ref damXpGranted, twigDam.Spec.BuiltXp);
+
+        void OnLogDamBuilt(bool live) => GrantDamXp(ref logDamXpGranted, logDam.Spec.BuiltXp);
+
+        void GrantDamXp(ref bool granted, double reward)
         {
             int before = Level;
-            double given = XpLogic.TryGrantDamXp(ref damXpGranted, ref xp, true, balance.twigDamBuiltXp);
+            double given = XpLogic.TryGrantDamXp(ref granted, ref xp, true, reward);
             if (given > 0.0) AnnounceXp(given, before);
             saveSystem.SaveNow(); // the dam saves too, this one also keeps the xp and the "reward given" mark
         }
@@ -173,7 +185,8 @@ namespace BeaverTown
 
         void OnDestroy()
         {
-            if (dam != null) dam.Built -= OnDamBuilt;
+            if (twigDam != null) twigDam.Built -= OnTwigDamBuilt;
+            if (logDam != null) logDam.Built -= OnLogDamBuilt;
         }
     }
 }

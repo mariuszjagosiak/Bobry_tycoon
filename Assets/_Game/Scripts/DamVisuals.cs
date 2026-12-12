@@ -6,29 +6,36 @@ using UnityEngine.UI;
 namespace BeaverTown
 {
     /// <summary>
-    /// Placeholder look of the Twig Dam (colored shapes made by code) across the river, and the animals
-    /// that cross it. NotBuilt: only a small sign (the building site). Building: the dam grows stage by stage
-    /// with a countdown, and the builders work at it. Built: the full dam; a mouse or a squirrel crosses
-    /// every few seconds and pays the toll.
+    /// Placeholder look of one dam (colored shapes made by code) across the river, and the animals
+    /// that cross it. NotBuilt: only a small sign (the building site), from the unlock level on. Building: the dam
+    /// grows stage by stage with a countdown, and the builders work at it. Built: the full dam; the animals cross
+    /// in turns every few seconds and pay the toll. There is one DamVisuals for each dam.
     /// </summary>
     public class DamVisuals : MonoBehaviour
     {
-        // On the left of the river, far from the house (right) and the tree crown (x from -1.8 to 0.2).
-        const float DamX = -3.2f;
+        // Twig Dam: on the left of the river, far from the house (right) and the tree crown (x from -1.8 to 0.2).
+        const float TwigDamX = -3.2f;
+        // Log Dam: between the tree and the house, so the buttons at the bottom left do not cover it.
+        const float LogDamX = 0.8f;
         const float RiverTop = -1.62f;     // where the animals come from (the river bank)
         const float RiverBottom = -2.85f;  // the other side (below the bottom edge of the view)
         const float MaxWalkSeconds = 3f;
         const float BuilderWalkSeconds = 1.5f;
-        static readonly Vector2 BuilderFeet = new Vector2(DamX + 0.85f, -1.66f);
 
         static readonly Color Twig = new Color(0.45f, 0.28f, 0.12f, 1f);
         static readonly Color TwigLight = new Color(0.55f, 0.36f, 0.16f, 1f);
         static readonly Color Peg = new Color(0.3f, 0.18f, 0.08f, 1f);
         static readonly Color Plaque = new Color(0.82f, 0.68f, 0.42f, 1f);
+        static readonly Color Log = new Color(0.4f, 0.24f, 0.1f, 1f);
+        static readonly Color LogLight = new Color(0.5f, 0.31f, 0.13f, 1f);
+        static readonly Color LogEnd = new Color(0.78f, 0.6f, 0.35f, 1f);
 
-        public static DamVisuals Instance { get; private set; }
+        static readonly List<DamVisuals> all = new List<DamVisuals>();
 
         DamManager dam;
+        bool isLog;
+        float damX;
+        float halfWidth; // of the tap area
         GameBalanceData balance;
         Transform root;
         Transform marker;
@@ -51,11 +58,14 @@ namespace BeaverTown
         {
             dam = damManager;
             balance = balanceData;
-            Instance = this;
+            all.Add(this);
+            isLog = dam.Id == DamIds.Log;
+            damX = isLog ? LogDamX : TwigDamX;
+            halfWidth = isLog ? 0.65f : 0.75f;
 
-            root = new GameObject("TwigDam").transform;
+            root = new GameObject(isLog ? "LogDam" : "TwigDam").transform;
             root.SetParent(world, false);
-            root.localPosition = new Vector3(DamX, 0f, 0f);
+            root.localPosition = new Vector3(damX, 0f, 0f);
 
             BuildMarker();
             BuildStages();
@@ -81,7 +91,7 @@ namespace BeaverTown
                 dam.BuildStarted -= OnBuildStarted;
                 dam.Built -= OnBuilt;
             }
-            if (Instance == this) Instance = null;
+            all.Remove(this);
         }
 
         // The sign of the building site: a post with a plaque. It is the only thing before the construction.
@@ -92,7 +102,7 @@ namespace BeaverTown
             ShapeFactory.Create("SignPost", marker, ShapeFactory.Square, Peg, new Vector2(0f, -1.25f), new Vector2(0.07f, 0.8f), 3);
             ShapeFactory.Create("SignPlaque", marker, ShapeFactory.Square, Plaque, new Vector2(0f, -0.95f), new Vector2(0.8f, 0.5f), 4);
             markerLabel = WorldText.Create(marker, "SiteLabel", new Vector2(0f, -0.64f), new Vector2(110f, 28f),
-                new Vector2(0.5f, 0f), TextAnchor.LowerCenter, 12, "Twig Dam\n" + NumberFormatter.Format(dam.Cost) + " wood");
+                new Vector2(0.5f, 0f), TextAnchor.LowerCenter, 12, dam.Name + "\n" + NumberFormatter.Format(dam.Cost) + " wood");
         }
 
         // The dam is a ladder of twigs across the river, from one bank to the other: one twig (with two pegs) per stage.
@@ -109,11 +119,21 @@ namespace BeaverTown
                 stage.localPosition = new Vector3(0f, y, 0f);
                 stage.localRotation = Quaternion.Euler(0f, 0f, k % 2 == 0 ? 2f : -2f);
 
+                stages.Add(stage);
+                if (isLog)
+                {
+                    // A thick log with its two cut ends.
+                    ShapeFactory.Create("Log", stage, ShapeFactory.Square, k % 2 == 0 ? Log : LogLight,
+                        Vector2.zero, new Vector2(1.0f, 0.17f), 3);
+                    ShapeFactory.Create("EndLeft", stage, ShapeFactory.Circle, LogEnd, new Vector2(-0.5f, 0f), new Vector2(0.13f, 0.18f), 4);
+                    ShapeFactory.Create("EndRight", stage, ShapeFactory.Circle, LogEnd, new Vector2(0.5f, 0f), new Vector2(0.13f, 0.18f), 4);
+                    continue;
+                }
+
                 ShapeFactory.Create("Twig", stage, ShapeFactory.Square, k % 2 == 0 ? Twig : TwigLight,
                     new Vector2(k % 2 == 0 ? -0.03f : 0.04f, 0f), new Vector2(0.95f + (k % 3) * 0.05f, 0.1f), 3);
                 ShapeFactory.Create("PegLeft", stage, ShapeFactory.Square, Peg, new Vector2(-0.5f, 0f), new Vector2(0.09f, 0.2f), 4);
                 ShapeFactory.Create("PegRight", stage, ShapeFactory.Square, Peg, new Vector2(0.5f, 0f), new Vector2(0.09f, 0.2f), 4);
-                stages.Add(stage);
             }
 
             building = root.gameObject.AddComponent<StagedBuilding>();
@@ -125,7 +145,7 @@ namespace BeaverTown
             Sprite sprite = TripVisuals.Instance != null ? TripVisuals.Instance.BeaverSprite : null;
             var go = new GameObject("DamBuilder");
             go.transform.SetParent(world, false);
-            go.transform.localPosition = new Vector3(BuilderFeet.x, BuilderFeet.y, 0f);
+            go.transform.localPosition = new Vector3(damX + (isLog ? 0.7f : 0.85f), -1.66f, 0f);
             if (sprite != null)
                 ShapeFactory.Create("BeaverSprite", go.transform, sprite, Color.white, Vector2.zero, Vector2.one, 7);
             else
@@ -141,10 +161,20 @@ namespace BeaverTown
             builderCount.enabled = false;
         }
 
-        /// <summary>True if the world point is on the dam or its sign.</summary>
-        public bool Contains(Vector2 point)
+        /// <summary>The dam (or its sign) at this world point, or null.</summary>
+        public static DamManager DamAt(Vector2 point)
         {
-            return Mathf.Abs(point.x - DamX) <= 0.75f && point.y >= RiverBottom && point.y <= (dam.Phase == DamPhase.NotBuilt ? -0.1f : -0.6f);
+            foreach (DamVisuals v in all)
+            {
+                if (v.Contains(point)) return v.dam;
+            }
+            return null;
+        }
+
+        bool Contains(Vector2 point)
+        {
+            return dam.IsUnlocked && Mathf.Abs(point.x - damX) <= halfWidth && point.y >= RiverBottom
+                   && point.y <= (dam.Phase == DamPhase.NotBuilt ? -0.1f : -0.6f);
         }
 
         void Update()
@@ -157,6 +187,10 @@ namespace BeaverTown
                 shownPhase = dam.Phase;
                 ApplyPhase(wasBuilding);
             }
+
+            // The level can change at any time, so the building site is checked every frame.
+            bool showSite = shownPhase == DamPhase.NotBuilt && dam.IsUnlocked;
+            if (marker.gameObject.activeSelf != showSite) marker.gameObject.SetActive(showSite);
 
             if (shownPhase == DamPhase.Building)
             {
@@ -178,7 +212,6 @@ namespace BeaverTown
 
         void ApplyPhase(bool wasBuilding)
         {
-            marker.gameObject.SetActive(shownPhase == DamPhase.NotBuilt);
             timerLabel.enabled = shownPhase == DamPhase.Building;
 
             // At the start of the game (or after being away) the dam jumps to the right stage without the pop effect.
@@ -271,26 +304,47 @@ namespace BeaverTown
             if (animalStartedFor == nextDue || now >= nextDue || now < nextDue - walk) return;
 
             animalStartedFor = nextDue;
-            bool mouse = dam.CrossingCount % 2 == 0;
-            StartCoroutine(Cross(mouse, (float)(nextDue - now)));
+            TollAnimal[] animals = dam.Spec.Animals;
+            StartCoroutine(Cross(animals[(int)(dam.CrossingCount % animals.Length)].Name, (float)(nextDue - now)));
         }
 
-        IEnumerator Cross(bool mouse, float seconds)
+        // A few circles for each kind of animal.
+        static void BuildAnimal(Transform animal, string kind)
         {
-            var animal = new GameObject(mouse ? "Mouse" : "Squirrel").transform;
+            switch (kind)
+            {
+                case "mouse":
+                    ShapeFactory.Create("Body", animal, ShapeFactory.Circle, new Color(0.62f, 0.62f, 0.65f),
+                        new Vector2(0f, 0.1f), new Vector2(0.22f, 0.18f), 9);
+                    break;
+                case "hedgehog":
+                    ShapeFactory.Create("Spikes", animal, ShapeFactory.Circle, new Color(0.3f, 0.22f, 0.16f),
+                        new Vector2(0.03f, 0.13f), new Vector2(0.32f, 0.26f), 8);
+                    ShapeFactory.Create("Face", animal, ShapeFactory.Circle, new Color(0.82f, 0.66f, 0.45f),
+                        new Vector2(-0.1f, 0.08f), new Vector2(0.15f, 0.14f), 9);
+                    break;
+                case "hare":
+                    ShapeFactory.Create("Body", animal, ShapeFactory.Circle, new Color(0.74f, 0.66f, 0.55f),
+                        new Vector2(0f, 0.12f), new Vector2(0.26f, 0.22f), 9);
+                    ShapeFactory.Create("EarLeft", animal, ShapeFactory.Circle, new Color(0.74f, 0.66f, 0.55f),
+                        new Vector2(-0.06f, 0.3f), new Vector2(0.07f, 0.22f), 8);
+                    ShapeFactory.Create("EarRight", animal, ShapeFactory.Circle, new Color(0.74f, 0.66f, 0.55f),
+                        new Vector2(0.06f, 0.3f), new Vector2(0.07f, 0.22f), 8);
+                    break;
+                default: // squirrel
+                    ShapeFactory.Create("Body", animal, ShapeFactory.Circle, new Color(0.9f, 0.5f, 0.12f),
+                        new Vector2(0f, 0.12f), new Vector2(0.26f, 0.22f), 9);
+                    ShapeFactory.Create("Tail", animal, ShapeFactory.Circle, new Color(0.75f, 0.38f, 0.08f),
+                        new Vector2(0.15f, 0.2f), new Vector2(0.12f, 0.2f), 8);
+                    break;
+            }
+        }
+
+        IEnumerator Cross(string kind, float seconds)
+        {
+            var animal = new GameObject(kind).transform;
             animal.SetParent(root, false);
-            if (mouse)
-            {
-                ShapeFactory.Create("Body", animal, ShapeFactory.Circle, new Color(0.62f, 0.62f, 0.65f),
-                    new Vector2(0f, 0.1f), new Vector2(0.22f, 0.18f), 9);
-            }
-            else
-            {
-                ShapeFactory.Create("Body", animal, ShapeFactory.Circle, new Color(0.9f, 0.5f, 0.12f),
-                    new Vector2(0f, 0.12f), new Vector2(0.26f, 0.22f), 9);
-                ShapeFactory.Create("Tail", animal, ShapeFactory.Circle, new Color(0.75f, 0.38f, 0.08f),
-                    new Vector2(0.15f, 0.2f), new Vector2(0.12f, 0.2f), 8);
-            }
+            BuildAnimal(animal, kind);
 
             float time = 0f;
             while (time < seconds)
@@ -305,11 +359,17 @@ namespace BeaverTown
             Destroy(animal.gameObject);
         }
 
-        void OnTollPaid(bool mouse, ResourceType type, double amount)
+        void OnTollPaid(int animal, double[] amounts)
         {
-            string word = type == ResourceType.Acorns ? "Acorn" : "Nut";
+            var parts = new List<string>();
+            for (int i = 0; i < amounts.Length; i++)
+            {
+                if (amounts[i] > 0.0)
+                    parts.Add("+" + NumberFormatter.Format(amounts[i]) + " " + ResourceNames.Word((ResourceType)i, amounts[i]));
+            }
+            if (parts.Count == 0) return;
             if (popupRoutine != null) StopCoroutine(popupRoutine);
-            popupRoutine = StartCoroutine(RiseText("+" + NumberFormatter.Format(amount) + " " + word + (amount == 1.0 ? "" : "s")));
+            popupRoutine = StartCoroutine(RiseText(string.Join(", ", parts)));
         }
 
         // A short text over the dam: it floats up for 1.5 seconds.

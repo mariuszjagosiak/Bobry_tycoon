@@ -13,6 +13,8 @@ namespace BeaverTown
     {
         class Card
         {
+            public GameObject root;
+            public int offer; // index into offers
             public Text body;
             public Button once;
             public Button tenTimes;
@@ -21,6 +23,8 @@ namespace BeaverTown
         const string Green = "7CE07C";
         const string Red = "FF7B6B";
         const int Many = 10;
+        const int Columns = 3;
+        const int PerPage = 6;
 
         /// <summary>True while the market panel is open (taps in the world are ignored then).</summary>
         public static bool IsOpen { get; private set; }
@@ -35,6 +39,12 @@ namespace BeaverTown
         GameObject panel;
         Text ownedText;
         readonly List<Card> cards = new List<Card>();
+        Func<int> playerLevel;
+        int unlockLevel;
+        int page;
+        Button prevButton;
+        Button nextButton;
+        Text pageText;
 
         // The "Are you sure?" window over the panel.
         CanvasGroup panelGroup;
@@ -54,8 +64,10 @@ namespace BeaverTown
             IsOpen = false;
         }
 
-        public void Init(GameBalanceData balance, WoodWallet woodWallet, SaveSystem save)
+        public void Init(GameBalanceData balance, WoodWallet woodWallet, SaveSystem save, Func<int> level)
         {
+            playerLevel = level;
+            unlockLevel = balance.logDamUnlockLevel;
             wallet = woodWallet;
             saveSystem = save;
             offers = MarketLogic.ResolveOffers(balance.marketOffers);
@@ -79,36 +91,40 @@ namespace BeaverTown
             UiKit.Stretch(dim);
             panel = dim.gameObject;
 
-            int columns = 3;
-            int rows = Mathf.Max(1, (offers.Count + columns - 1) / columns);
-            float cardHeight = Mathf.Min(270f, 600f / rows - 20f);
+            const float cardHeight = 270f;
 
             RectTransform back = UiKit.MakeImage("MarketPanel", dim, new Color(0.12f, 0.2f, 0.26f), new Vector2(1560f, 960f), center, Vector2.zero, true);
             panelGroup = back.gameObject.AddComponent<CanvasGroup>(); // switched off while the confirmation is open
             UiKit.MakeText("MarketTitle", back, "Riverside Market", 64, new Color(1f, 0.93f, 0.7f), new Vector2(900f, 90f), center, new Vector2(0f, 420f), TextAnchor.MiddleCenter);
 
-            for (int i = 0; i < offers.Count; i++)
+            // The cards of one page; Refresh puts the offers of the current page into them.
+            for (int i = 0; i < PerPage; i++)
             {
-                int inRow = Mathf.Min(columns, offers.Count - i / columns * columns);
-                float x = (i % columns - (inRow - 1) * 0.5f) * 500f;
-                float y = 350f - cardHeight * 0.5f - (i / columns) * (cardHeight + 20f);
+                float x = (i % Columns - (Columns - 1) * 0.5f) * 500f;
+                float y = 350f - cardHeight * 0.5f - (i / Columns) * (cardHeight + 20f);
                 RectTransform card = UiKit.MakeImage("Offer" + (i + 1), back, new Color(0.2f, 0.32f, 0.4f), new Vector2(470f, cardHeight), center, new Vector2(x, y), false);
 
-                var c = new Card();
+                var c = new Card { root = card.gameObject };
                 float buttonY = -cardHeight * 0.5f + Mathf.Min(60f, cardHeight * 0.3f);
                 var buttonSize = new Vector2(200f, Mathf.Min(90f, cardHeight * 0.4f));
-                c.body = UiKit.MakeText("OfferText", card, "", 38, Color.white, new Vector2(450f, 60f), center, new Vector2(0f, cardHeight * 0.22f), TextAnchor.MiddleCenter);
-                int index = i;
+                c.body = UiKit.MakeText("OfferText", card, "", 34, Color.white, new Vector2(450f, 60f), center, new Vector2(0f, cardHeight * 0.22f), TextAnchor.MiddleCenter);
                 c.once = UiKit.MakeButton("TradeOne", card, "Trade x1", new Color(0.3f, 0.65f, 0.3f), buttonSize, center, new Vector2(-110f, buttonY), 34, out _);
                 c.tenTimes = UiKit.MakeButton("TradeTen", card, "Trade x" + Many, new Color(0.3f, 0.55f, 0.3f), buttonSize, center, new Vector2(110f, buttonY), 34, out _);
-                c.once.onClick.AddListener(() => Ask(index, 1));
-                c.tenTimes.onClick.AddListener(() => Ask(index, Many));
+                c.once.onClick.AddListener(() => Ask(c.offer, 1));
+                c.tenTimes.onClick.AddListener(() => Ask(c.offer, Many));
                 cards.Add(c);
             }
 
-            ownedText = UiKit.MakeText("Owned", back, "", 40, new Color(1f, 0.85f, 0.3f), new Vector2(1400f, 60f), center, new Vector2(0f, -300f), TextAnchor.MiddleCenter);
+            ownedText = UiKit.MakeText("Owned", back, "", 34, new Color(1f, 0.85f, 0.3f), new Vector2(1500f, 90f), center, new Vector2(0f, -285f), TextAnchor.MiddleCenter);
             Button close = UiKit.MakeButton("CloseButton", back, "Close", new Color(0.55f, 0.35f, 0.2f), new Vector2(300f, 90f), center, new Vector2(0f, -400f), 40, out _);
             close.onClick.AddListener(Close);
+
+            var pageColor = new Color(0.25f, 0.5f, 0.65f);
+            prevButton = UiKit.MakeButton("PrevButton", back, "< Back", pageColor, new Vector2(260f, 90f), center, new Vector2(-480f, -400f), 40, out _);
+            nextButton = UiKit.MakeButton("NextButton", back, "More >", pageColor, new Vector2(260f, 90f), center, new Vector2(480f, -400f), 40, out _);
+            prevButton.onClick.AddListener(() => { page--; Refresh(); });
+            nextButton.onClick.AddListener(() => { page++; Refresh(); });
+            pageText = UiKit.MakeText("PageText", back, "", 34, Color.white, new Vector2(240f, 60f), center, new Vector2(620f, 420f), TextAnchor.MiddleRight);
             BuildConfirm(dim);
             panel.SetActive(false);
         }
@@ -200,18 +216,37 @@ namespace BeaverTown
         void Refresh()
         {
             ResourceWallet store = wallet.Store;
+            int level = playerLevel();
+            List<int> visible = MarketLogic.VisibleOffers(offers, level, unlockLevel);
+            int pages = Mathf.Max(1, (visible.Count + PerPage - 1) / PerPage);
+            page = Mathf.Clamp(page, 0, pages - 1);
+            prevButton.gameObject.SetActive(pages > 1);
+            nextButton.gameObject.SetActive(pages > 1);
+            prevButton.interactable = page > 0;
+            nextButton.interactable = page < pages - 1;
+            pageText.text = pages > 1 ? "Page " + (page + 1) + "/" + pages : "";
+
             for (int i = 0; i < cards.Count; i++)
             {
-                MarketOffer o = offers[i];
+                int n = page * PerPage + i;
+                cards[i].root.SetActive(n < visible.Count);
+                if (n >= visible.Count) continue;
+                cards[i].offer = visible[n];
+                MarketOffer o = offers[visible[n]];
                 bool one = MarketLogic.CanTrade(store, o, 1);
                 cards[i].body.text = "<color=#" + (one ? Green : Red) + ">" + NumberFormatter.Format(o.giveAmount) + "</color> " + o.give +
                                      " → " + NumberFormatter.Format(o.receiveAmount) + " " + o.receive;
                 cards[i].once.interactable = one;
                 cards[i].tenTimes.interactable = MarketLogic.CanTrade(store, o, Many);
             }
-            ownedText.text = "Wood: " + NumberFormatter.Format(store.Get(ResourceType.Wood)) +
-                             "    Acorns: " + NumberFormatter.Format(store.Get(ResourceType.Acorns)) +
-                             "    Nuts: " + NumberFormatter.Format(store.Get(ResourceType.Nuts));
+            var owned = new System.Text.StringBuilder();
+            int shown = level >= unlockLevel ? ResourceWallet.TypeCount : (int)ResourceType.Apples;
+            for (int i = 0; i < shown; i++)
+            {
+                if (i > 0) owned.Append(i == (int)ResourceType.Apples ? "\n" : "    ");
+                owned.Append((ResourceType)i).Append(": ").Append(NumberFormatter.Format(store.Get((ResourceType)i)));
+            }
+            ownedText.text = owned.ToString();
         }
     }
 }

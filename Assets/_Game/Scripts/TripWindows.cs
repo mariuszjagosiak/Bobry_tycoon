@@ -50,12 +50,6 @@ namespace BeaverTown
             trips = tripManager;
         }
 
-        /// <summary>Connects the Twig Dam windows (build, boost, info).</summary>
-        public void BindDam(DamManager damManager)
-        {
-            dam = damManager;
-        }
-
         void Awake()
         {
             IsOpen = false; // static values can survive between Play sessions
@@ -112,10 +106,11 @@ namespace BeaverTown
             RefreshBoost();
         }
 
-        /// <summary>The window of the Twig Dam. What it shows depends on the state of the dam.</summary>
-        public void ShowDam()
+        /// <summary>The window of a dam (build, boost or info). What it shows depends on the state of the dam.</summary>
+        public void ShowDam(DamManager target)
         {
-            if (IsOpen || dam == null) return;
+            if (IsOpen || target == null) return;
+            dam = target; // the dam this window is about
             EnsureBuilt();
 
             switch (dam.Phase)
@@ -128,7 +123,7 @@ namespace BeaverTown
                     }
                     mode = Mode.BuildDam;
                     count = 1; // one beaver to start with, the player adds more with +
-                    titleText.text = "Build Twig Dam";
+                    titleText.text = "Build " + dam.Name;
                     SetButtons("Build", "Cancel");
                     stepper.SetActive(true);
                     OpenRoot();
@@ -148,16 +143,28 @@ namespace BeaverTown
                     RefreshDamBoost();
                     break;
                 default:
-                    ShowMessage("A mouse pays " + Counted(dam.MouseToll, "acorn") + ".\n" +
-                                "A squirrel pays " + Counted(dam.SquirrelToll, "nut") + ".\n" +
-                                "One animal crosses every " + TimeFormatter.Format(dam.CrossingInterval) + ".", "Twig Dam");
+                    ShowMessage(TollText(dam) + "One animal crosses every " + TimeFormatter.Format(dam.CrossingInterval) + ".", dam.Name);
                     break;
             }
         }
 
-        static string Counted(double amount, string word)
+        // One line for each animal, for example "A hare pays 1 carrot."
+        static string TollText(DamManager dam)
         {
-            return NumberFormatter.Format(amount) + " " + word + (amount == 1.0 ? "" : "s");
+            var sb = new System.Text.StringBuilder();
+            foreach (TollAnimal animal in dam.Spec.Animals)
+            {
+                sb.Append("A ").Append(animal.Name).Append(" pays ");
+                for (int i = 0; i < animal.Pays.Length; i++)
+                {
+                    if (i > 0) sb.Append(" and ");
+                    TollPart part = animal.Pays[i];
+                    sb.Append(NumberFormatter.Format(part.Amount)).Append(' ')
+                      .Append(ResourceNames.Word(part.Resource, part.Amount).ToLowerInvariant());
+                }
+                sb.Append(".\n");
+            }
+            return sb.ToString();
         }
 
         void ShowMessage(string text, string title = "")

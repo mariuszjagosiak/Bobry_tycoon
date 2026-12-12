@@ -65,6 +65,18 @@ namespace BeaverTown.EditorTools
             });
         }
 
+        [MenuItem("Tools/Debug/Give 100 apples mushrooms carrots")]
+        public static void GiveApplesMushroomsCarrots()
+        {
+            ChangeSave("gave 100 apples, 100 mushrooms and 100 carrots", data =>
+            {
+                data.apples += 100;
+                data.mushrooms += 100;
+                data.carrots += 100;
+                return null;
+            });
+        }
+
         [MenuItem("Tools/Debug/Add 100 XP now (Play only)")]
         public static void AddXpNow()
         {
@@ -87,6 +99,9 @@ namespace BeaverTown.EditorTools
 
         [MenuItem("Tools/Debug/Set level 2")]
         public static void SetLevel2() { SetLevel(2); }
+
+        [MenuItem("Tools/Debug/Set level 3")]
+        public static void SetLevel3() { SetLevel(3); }
 
         [MenuItem("Tools/Debug/Set level 4")]
         public static void SetLevel4() { SetLevel(4); }
@@ -207,7 +222,33 @@ namespace BeaverTown.EditorTools
             });
         }
 
-        static void ChangeDam(string what, Func<DamData, long, string> change)
+        [MenuItem("Tools/Debug/Finish Log Dam construction now")]
+        public static void FinishLogDam()
+        {
+            ChangeDam("construction finished", (dam, now) =>
+            {
+                if (dam.phase != DamPhase.Building) return "the Log Dam is not being built (start building it first, then stop Play)";
+                dam.buildEndUtc = now - 10;
+                dam.builderIds = new List<int>();
+                return null;
+            }, DamIds.Log);
+        }
+
+        [MenuItem("Tools/Debug/Rewind Log Dam by 1 hour")]
+        public static void RewindLogDam()
+        {
+            ChangeDam("moved 1 hour back", (dam, now) =>
+            {
+                if (dam.phase == DamPhase.NotBuilt) return "the Log Dam is not built yet";
+                dam.buildEndUtc -= 3600;
+                dam.buildStartUtc -= 3600;
+                dam.builtAtUtc -= 3600;
+                dam.lastCrossingUtc -= 3600;
+                return null;
+            }, DamIds.Log);
+        }
+
+        static void ChangeDam(string what, Func<DamData, long, string> change, string damId = DamIds.Twig)
         {
             if (IsPlaying()) return;
             try
@@ -220,14 +261,14 @@ namespace BeaverTown.EditorTools
                     return;
                 }
 
-                string problem = change(data.dam, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+                string problem = change(data.GetDam(damId), DateTimeOffset.UtcNow.ToUnixTimeSeconds());
                 if (problem != null)
                 {
                     Debug.LogWarning("Debug: nothing changed, " + problem + ".");
                     return;
                 }
                 SaveFile.Write(dir, data);
-                Debug.Log("Debug: dam " + what + ". Now press Play. File: " + dir);
+                Debug.Log("Debug: " + damId + " dam " + what + ". Now press Play. File: " + dir);
             }
             catch (Exception e)
             {

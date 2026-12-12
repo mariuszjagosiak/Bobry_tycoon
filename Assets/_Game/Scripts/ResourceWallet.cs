@@ -2,7 +2,29 @@ using System;
 
 namespace BeaverTown
 {
-    public enum ResourceType { Wood = 0, Acorns = 1, Nuts = 2 }
+    public enum ResourceType { Wood = 0, Acorns = 1, Nuts = 2, Apples = 3, Mushrooms = 4, Carrots = 5 }
+
+    /// <summary>Words for the resources ("1 apple", "2 apples").</summary>
+    public static class ResourceNames
+    {
+        public static string One(ResourceType type)
+        {
+            switch (type)
+            {
+                case ResourceType.Acorns: return "Acorn";
+                case ResourceType.Nuts: return "Nut";
+                case ResourceType.Apples: return "Apple";
+                case ResourceType.Mushrooms: return "Mushroom";
+                case ResourceType.Carrots: return "Carrot";
+                default: return "Wood";
+            }
+        }
+
+        public static string Word(ResourceType type, double amount)
+        {
+            return amount == 1.0 || type == ResourceType.Wood ? One(type) : type.ToString();
+        }
+    }
 
     /// <summary>
     /// One store for all resources (no Unity code, testable outside Unity).
@@ -10,7 +32,7 @@ namespace BeaverTown
     /// </summary>
     public class ResourceWallet
     {
-        public const int TypeCount = 3;
+        public const int TypeCount = 6;
 
         readonly double[] amounts = new double[TypeCount];
 

@@ -55,7 +55,8 @@ namespace BeaverTown
         static bool Eligible(OrderTemplate t, OrderContext ctx)
         {
             return t != null && !string.IsNullOrEmpty(t.id) && t.requirements != null && t.requirements.Count > 0
-                   && t.minLevel <= ctx.Level && (!t.requiresDam || ctx.DamBuilt);
+                   && t.minLevel <= ctx.Level && (!t.requiresDam || ctx.DamBuilt)
+                   && (!t.requiresLogDam || ctx.LogDamBuilt);
         }
 
         /// <summary>

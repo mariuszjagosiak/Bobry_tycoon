@@ -57,6 +57,69 @@ namespace BeaverTown
         [Tooltip("Tolls count for at most this many hours of the game being closed.")]
         [Min(0f)] public float damOfflineCapHours = 8f;
 
+        [Header("Log Dam")]
+        [Tooltip("The Log Dam building site shows up from this player level on.")]
+        [Min(1)] public int logDamUnlockLevel = 3;
+
+        [Tooltip("How much wood the Log Dam costs.")]
+        [Min(0f)] public double logDamWoodCost = 200;
+
+        [Tooltip("Build time for ONE beaver of build power 1.0 (real seconds). Same formula as the Twig Dam.")]
+        [Min(1f)] public float logDamBuildSeconds = 900f;
+
+        [Tooltip("The most builders at the Log Dam.")]
+        [Min(1)] public int logDamMaxBuilders = 8;
+
+        [Tooltip("The one-time xp for building the Log Dam.")]
+        [Min(0f)] public double logDamBuiltXp = 80;
+
+        [Tooltip("Every this many seconds one animal crosses the Log Dam (hedgehog, hare, hedgehog...).")]
+        [Min(1f)] public float logDamCrossingIntervalSeconds = 30f;
+
+        [Tooltip("Apples the hedgehog pays.")]
+        [Min(0f)] public double hedgehogTollApples = 1;
+
+        [Tooltip("Mushrooms the hedgehog pays.")]
+        [Min(0f)] public double hedgehogTollMushrooms = 1;
+
+        [Tooltip("Carrots the hare pays.")]
+        [Min(0f)] public double hareTollCarrots = 1;
+
+        [Tooltip("Tolls of the Log Dam count for at most this many hours of the game being closed.")]
+        [Min(0f)] public float logDamOfflineCapHours = 8f;
+
+        /// <summary>The numbers of the dam with this id (DamIds).</summary>
+        public DamSpec GetDamSpec(string id)
+        {
+            if (id == DamIds.Log)
+            {
+                return new DamSpec
+                {
+                    Id = DamIds.Log, Name = "Log Dam", UnlockLevel = logDamUnlockLevel, WoodCost = logDamWoodCost,
+                    BuildSeconds = logDamBuildSeconds, MaxBuilders = logDamMaxBuilders, BuiltXp = logDamBuiltXp,
+                    CrossingInterval = logDamCrossingIntervalSeconds, CapHours = logDamOfflineCapHours,
+                    Animals = new[]
+                    {
+                        new TollAnimal("hedgehog", new TollPart(ResourceType.Apples, hedgehogTollApples),
+                                                   new TollPart(ResourceType.Mushrooms, hedgehogTollMushrooms)),
+                        new TollAnimal("hare", new TollPart(ResourceType.Carrots, hareTollCarrots))
+                    }
+                };
+            }
+            if (id != DamIds.Twig) throw new System.ArgumentException("unknown dam id: " + id);
+            return new DamSpec
+            {
+                Id = DamIds.Twig, Name = "Twig Dam", UnlockLevel = 1, WoodCost = twigDamWoodCost,
+                BuildSeconds = twigDamBuildSeconds, MaxBuilders = twigDamMaxBuilders, BuiltXp = twigDamBuiltXp,
+                CrossingInterval = crossingIntervalSeconds, CapHours = damOfflineCapHours,
+                Animals = new[]
+                {
+                    new TollAnimal("mouse", new TollPart(ResourceType.Acorns, mouseTollAcorns)),
+                    new TollAnimal("squirrel", new TollPart(ResourceType.Nuts, squirrelTollNuts))
+                }
+            };
+        }
+
         [Header("Experience and levels")]
         [Tooltip("TOTAL xp for the levels: the first number is the xp for level 2, the next for level 3 and so on.")]
         public List<double> xpThresholds = new List<double> { 100, 300, 700, 1400 };

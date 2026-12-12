@@ -25,7 +25,7 @@ namespace BeaverTown
 
     /// <summary>
     /// Rules of the market (no Unity code, testable outside Unity). There are no coins: resources are swapped.
-    /// The rates are balanced around these values: 1 Wood = 1 unit, 1 Acorn = 10/3 units, 1 Nut = 10/3 units.
+    /// The rates are balanced around these values: 1 Wood = 1 unit, 1 Acorn = 1 Nut = 10/3 units, 1 Apple = 1 Mushroom = 1 Carrot = 4 units.
     /// No offer gives more value than it takes, so trading in a circle never makes a profit.
     /// </summary>
     public static class MarketLogic
@@ -39,8 +39,31 @@ namespace BeaverTown
                 new MarketOffer(ResourceType.Acorns, 3, ResourceType.Wood, 10),
                 new MarketOffer(ResourceType.Nuts, 3, ResourceType.Wood, 10),
                 new MarketOffer(ResourceType.Acorns, 3, ResourceType.Nuts, 2),
-                new MarketOffer(ResourceType.Nuts, 3, ResourceType.Acorns, 2)
+                new MarketOffer(ResourceType.Nuts, 3, ResourceType.Acorns, 2),
+                new MarketOffer(ResourceType.Wood, 15, ResourceType.Apples, 2),
+                new MarketOffer(ResourceType.Wood, 15, ResourceType.Mushrooms, 2),
+                new MarketOffer(ResourceType.Wood, 15, ResourceType.Carrots, 2),
+                new MarketOffer(ResourceType.Apples, 3, ResourceType.Wood, 10),
+                new MarketOffer(ResourceType.Mushrooms, 3, ResourceType.Wood, 10),
+                new MarketOffer(ResourceType.Carrots, 3, ResourceType.Wood, 10),
+                new MarketOffer(ResourceType.Apples, 3, ResourceType.Carrots, 2),
+                new MarketOffer(ResourceType.Carrots, 3, ResourceType.Apples, 2)
             };
+        }
+
+        /// <summary>
+        /// The indexes of the offers the player can see: offers with apples, mushrooms or carrots only from
+        /// unlockLevel on.
+        /// </summary>
+        public static List<int> VisibleOffers(IList<MarketOffer> offers, int level, int unlockLevel)
+        {
+            var visible = new List<int>();
+            for (int i = 0; i < offers.Count; i++)
+            {
+                bool late = offers[i].give >= ResourceType.Apples || offers[i].receive >= ResourceType.Apples;
+                if (!late || level >= unlockLevel) visible.Add(i);
+            }
+            return visible;
         }
 
         public static bool IsValid(MarketOffer offer)

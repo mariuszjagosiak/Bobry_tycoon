@@ -7,7 +7,7 @@ namespace BeaverTown
 {
     /// <summary>
     /// Turns SaveData into JSON text and back (no Unity code, testable outside Unity).
-    /// Reads version 1 (wood and time only), 2 (also beavers and trips) 3 (also acorns, nuts and the dam) 4 (also the builders) and 5 (also xp and orders). Writes version 5.
+    /// Reads version 1 (wood and time only), 2 (also beavers and trips) 3 (also acorns, nuts and the dam) 4 (also the builders), 5 (also xp and orders) and 6 (also apples, mushrooms, carrots and the Log Dam). Writes version 6.
     /// TryParse never throws: a bad text just returns false.
     /// </summary>
     public static class SaveCodec
@@ -47,13 +47,12 @@ namespace BeaverTown
             sb.Append("  \"lastSavedUtc\": ").Append(Int(data.lastSavedUtc)).Append(",\n");
             sb.Append("  \"acorns\": ").Append(Num(data.acorns)).Append(",\n");
             sb.Append("  \"nuts\": ").Append(Num(data.nuts)).Append(",\n");
-            DamData d = data.dam ?? new DamData();
-            sb.Append("  \"dam\": { \"state\": \"").Append(d.phase.ToString()).Append("\", \"builderIds\": [").Append(string.Join(", ", (d.builderIds ?? new List<int>()).ConvertAll(x => Int(x))));
-            sb.Append("], \"buildStartUtc\": ").Append(Int(d.buildStartUtc)).Append(", \"buildTotalSeconds\": ").Append(Int(d.buildTotalSeconds));
-            sb.Append(", \"buildEndUtc\": ").Append(Int(d.buildEndUtc));
-            sb.Append(", \"boosted\": ").Append(d.boosted ? "true" : "false");
-            sb.Append(", \"builtAtUtc\": ").Append(Int(d.builtAtUtc)).Append(", \"lastCrossingUtc\": ").Append(Int(d.lastCrossingUtc));
-            sb.Append(", \"crossings\": ").Append(Int(d.crossings)).Append(" },\n");
+            AppendDam(sb, "dam", data.dam);
+            AppendDam(sb, "logDam", data.logDam);
+            sb.Append("  \"apples\": ").Append(Num(data.apples)).Append(",\n");
+            sb.Append("  \"mushrooms\": ").Append(Num(data.mushrooms)).Append(",\n");
+            sb.Append("  \"carrots\": ").Append(Num(data.carrots)).Append(",\n");
+            sb.Append("  \"logDamXpGranted\": ").Append(data.logDamXpGranted ? "true" : "false").Append(",\n");
             sb.Append("  \"xp\": ").Append(Num(data.xp)).Append(",\n");
             sb.Append("  \"damXpGranted\": ").Append(data.damXpGranted ? "true" : "false").Append(",\n");
             sb.Append("  \"orders\": [");
@@ -109,6 +108,17 @@ namespace BeaverTown
             return sb.ToString();
         }
 
+        static void AppendDam(StringBuilder sb, string key, DamData d)
+        {
+            if (d == null) d = new DamData();
+            sb.Append("  \"").Append(key).Append("\": { \"state\": \"").Append(d.phase.ToString()).Append("\", \"builderIds\": [").Append(string.Join(", ", (d.builderIds ?? new List<int>()).ConvertAll(x => Int(x))));
+            sb.Append("], \"buildStartUtc\": ").Append(Int(d.buildStartUtc)).Append(", \"buildTotalSeconds\": ").Append(Int(d.buildTotalSeconds));
+            sb.Append(", \"buildEndUtc\": ").Append(Int(d.buildEndUtc));
+            sb.Append(", \"boosted\": ").Append(d.boosted ? "true" : "false");
+            sb.Append(", \"builtAtUtc\": ").Append(Int(d.builtAtUtc)).Append(", \"lastCrossingUtc\": ").Append(Int(d.lastCrossingUtc));
+            sb.Append(", \"crossings\": ").Append(Int(d.crossings)).Append(" },\n");
+        }
+
         public static bool TryParse(string json, out SaveData data, out string error)
         {
             data = null;
@@ -122,7 +132,7 @@ namespace BeaverTown
                 if (root == null) { error = "not a JSON object"; return false; }
 
                 if (!GetLong(root, "version", out long version)) { error = "missing or bad version"; return false; }
-                if (version < 1 || version > 5) { error = "unsupported save version " + version; return false; }
+                if (version < 1 || version > 6) { error = "unsupported save version " + version; return false; }
                 if (!GetNumber(root, "wood", out double wood) || wood < 0.0) { error = "missing or bad wood value"; return false; }
                 if (!GetLong(root, "lastSavedUtc", out long saved) || saved < 0) { error = "missing or bad lastSavedUtc value"; return false; }
 
@@ -131,6 +141,7 @@ namespace BeaverTown
                 if (version >= 2 && !ReadVersion2(root, result, (int)version, out error)) return false;
                 if (version >= 3 && !ReadVersion3(root, result, (int)version, out error)) return false;
                 if (version >= 5 && !ReadVersion5(root, result, out error)) return false;
+                if (version >= 6 && !ReadVersion6(root, result, (int)version, out error)) return false;
                 // Older saves: a dam that is already built has been counted, so it gives no xp now.
                 if (version < 5) result.damXpGranted = result.dam.phase == DamPhase.Built;
 
@@ -143,6 +154,22 @@ namespace BeaverTown
                 error = e.Message;
                 return false;
             }
+        }
+
+        static bool ReadVersion6(Dictionary<string, object> root, SaveData result, int version, out string error)
+        {
+            error = null;
+            if (!GetNumber(root, "apples", out double apples) || apples < 0.0) { error = "missing or bad apples value"; return false; }
+            if (!GetNumber(root, "mushrooms", out double mushrooms) || mushrooms < 0.0) { error = "missing or bad mushrooms value"; return false; }
+            if (!GetNumber(root, "carrots", out double carrots) || carrots < 0.0) { error = "missing or bad carrots value"; return false; }
+            if (!(Get(root, "logDamXpGranted") is bool granted)) { error = "missing logDamXpGranted"; return false; }
+            if (!ReadDam(root, "logDam", version, out DamData logDam, out error)) return false;
+            result.apples = apples;
+            result.mushrooms = mushrooms;
+            result.carrots = carrots;
+            result.logDam = logDam;
+            result.logDamXpGranted = granted;
+            return true;
         }
 
         static bool ReadVersion5(Dictionary<string, object> root, SaveData result, out string error)
@@ -191,8 +218,17 @@ namespace BeaverTown
             result.acorns = acorns;
             result.nuts = nuts;
 
-            var d = Get(root, "dam") as Dictionary<string, object>;
-            if (d == null) { error = "missing dam"; return false; }
+            if (!ReadDam(root, "dam", version, out DamData dam, out error)) return false;
+            result.dam = dam;
+            return true;
+        }
+
+        static bool ReadDam(Dictionary<string, object> root, string key, int version, out DamData dam, out string error)
+        {
+            dam = null;
+            error = null;
+            var d = Get(root, key) as Dictionary<string, object>;
+            if (d == null) { error = "missing " + key; return false; }
             if (!(Get(d, "state") is string state) || !Enum.TryParse(state, false, out DamPhase phase) || !Enum.IsDefined(typeof(DamPhase), phase))
             { error = "bad dam state"; return false; }
             if (!GetLong(d, "buildEndUtc", out long buildEnd) || buildEnd < 0
@@ -217,7 +253,7 @@ namespace BeaverTown
                 }
             }
 
-            result.dam = new DamData { builderIds = builders, buildStartUtc = buildStart, buildTotalSeconds = buildTotal, phase = phase, buildEndUtc = buildEnd, boosted = boosted, builtAtUtc = builtAt,
+            dam = new DamData { builderIds = builders, buildStartUtc = buildStart, buildTotalSeconds = buildTotal, phase = phase, buildEndUtc = buildEnd, boosted = boosted, builtAtUtc = builtAt,
                                        lastCrossingUtc = lastCrossing, crossings = crossings };
             return true;
         }

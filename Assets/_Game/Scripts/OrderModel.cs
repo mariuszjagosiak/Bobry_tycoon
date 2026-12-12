@@ -24,6 +24,8 @@ namespace BeaverTown
         public int minLevel = 1;
         /// <summary>True: only after the Twig Dam is built (orders with acorns and nuts).</summary>
         public bool requiresDam;
+        /// <summary>True: only after the Log Dam is built (orders with apples, mushrooms and carrots).</summary>
+        public bool requiresLogDam;
     }
 
     /// <summary>One place on the order board. An empty slot is a Waiting slot.</summary>
@@ -46,6 +48,7 @@ namespace BeaverTown
     {
         public int Level;
         public bool DamBuilt;
+        public bool LogDamBuilt;
     }
 
     /// <summary>The starting order templates (used when GameBalance has none).</summary>
@@ -70,7 +73,19 @@ namespace BeaverTown
                 T("nuts_5", 15, 1, true, ResourceType.Nuts, 5),
                 T("wood_30_acorns_5", 35, 2, true, ResourceType.Wood, 30, ResourceType.Acorns, 5),
                 T("acorns_10_nuts_10", 45, 3, true, ResourceType.Acorns, 10, ResourceType.Nuts, 10),
+                L("apples_10", 40, ResourceType.Apples, 10),
+                L("mushrooms_10", 40, ResourceType.Mushrooms, 10),
+                L("carrots_10", 40, ResourceType.Carrots, 10),
+                L("apples_5_carrots_5", 60, ResourceType.Apples, 5, ResourceType.Carrots, 5),
+                T("wood_150", 90, 3, false, ResourceType.Wood, 150),
             };
+        }
+
+        static OrderTemplate L(string id, double xp, params object[] req)
+        {
+            OrderTemplate t = T(id, xp, 3, false, req);
+            t.requiresLogDam = true;
+            return t;
         }
 
         public static double[] Thresholds()

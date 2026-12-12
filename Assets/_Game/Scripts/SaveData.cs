@@ -3,13 +3,13 @@ using System.Collections.Generic;
 
 namespace BeaverTown
 {
-    /// <summary>What is stored in save.json (version 5). No Unity code here, so it can be tested outside Unity.</summary>
+    /// <summary>What is stored in save.json (version 6). No Unity code here, so it can be tested outside Unity.</summary>
     [Serializable]
     public class SaveData
     {
-        public const int CurrentVersion = 5;
+        public const int CurrentVersion = 6;
 
-        /// <summary>The version that was read from the file (1 = old save without beavers and trips, 2 = without acorns, nuts and the dam, 3 = without builders, 4 = without xp and orders).</summary>
+        /// <summary>The version that was read from the file (1 = old save without beavers and trips, 2 = without acorns, nuts and the dam, 3 = without builders, 4 = without xp and orders, 5 = without apples, mushrooms, carrots and the Log Dam).</summary>
         public int version = CurrentVersion;
         /// <summary>Amount of wood.</summary>
         public double wood;
@@ -26,6 +26,20 @@ namespace BeaverTown
         public bool damXpGranted;
         /// <summary>The order board (version 5). Empty = new orders are drawn at the start.</summary>
         public List<OrderSlot> orders = new List<OrderSlot>();
+        /// <summary>Apples, mushrooms, carrots and the Log Dam (version 6).</summary>
+        public double apples;
+        public double mushrooms;
+        public double carrots;
+        public DamData logDam = new DamData();
+        /// <summary>True after the one-time xp for building the Log Dam was given.</summary>
+        public bool logDamXpGranted;
+
+        /// <summary>The state of the dam with this id (DamIds). "dam" is the Twig Dam (its old name in the file).</summary>
+        public DamData GetDam(string id)
+        {
+            return id == DamIds.Log ? logDam : dam;
+        }
+
         public int nextTripId = 1;
         /// <summary>Null for an old version 1 save (the game then creates the starting beavers).</summary>
         public List<Beaver> beavers;

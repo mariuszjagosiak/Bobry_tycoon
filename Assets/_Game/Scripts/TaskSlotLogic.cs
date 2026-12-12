@@ -4,7 +4,7 @@ namespace BeaverTown
 {
     /// <summary>
     /// Task slots (no Unity code, testable outside Unity). One slot = one running task
-    /// (a forest trip or the dam construction). The number of slots comes from the player level.
+    /// (a forest trip or a dam construction). The number of slots comes from the player level.
     /// </summary>
     public static class TaskSlotLogic
     {
@@ -22,10 +22,10 @@ namespace BeaverTown
             return slots < 1 ? 1 : slots;
         }
 
-        /// <summary>Running tasks: trips plus the dam construction.</summary>
-        public static int Used(int runningTrips, bool damBuilding)
+        /// <summary>Running tasks: trips plus the dam constructions.</summary>
+        public static int Used(int runningTrips, int damsBuilding)
         {
-            return (runningTrips < 0 ? 0 : runningTrips) + (damBuilding ? 1 : 0);
+            return (runningTrips < 0 ? 0 : runningTrips) + (damsBuilding < 0 ? 0 : damsBuilding);
         }
 
         /// <summary>True when the beaver windows must show only "All task slots are busy".</summary>
