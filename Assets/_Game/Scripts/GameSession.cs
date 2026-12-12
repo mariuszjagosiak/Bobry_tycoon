@@ -52,7 +52,7 @@ namespace BeaverTown
             windows.Init(trips);
             gameObject.AddComponent<TripVisuals>().Init(trips, world);
             banner = gameObject.AddComponent<ReturnBanner>();
-            banner.Init(trips, world);
+            banner.Init(trips, SmoothWorld.Instance != null && SmoothWorld.Instance.Hud != null ? SmoothWorld.Instance.Hud : world);
             foreach (BridgeManager b in bridges) gameObject.AddComponent<BridgeVisuals>().Init(b, world, balance);
 
             gameObject.AddComponent<ProgressUI>().Init(progress);

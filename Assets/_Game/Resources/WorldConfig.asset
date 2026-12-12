@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1c976f5eda02460ba1850587aa0cd9ba, type: 3}
+  m_Name: WorldConfig
+  m_EditorClassIdentifier:
+  mapPixelsPerUnit: 100
+  grassBlendPixels: 160
+  bridgeRows:
+  - 400
+  - 690
+  bridgeMargin: 0.12
+  treeFeet: {x: 170, y: 640}
+  houseFeet: {x: 355, y: 600}
+  cameraStart: {x: 560, y: 540}
+  tapThreshold: 0.015
+  glideDamping: 5
+  maxGlideSpeed: 25
+  dust:
+    maxPuffs: 24
+    startRate: 4
+    endRate: 16
+    startAlpha: 0.55
+    endAlpha: 1
+    startSize: 0.8
+    endSize: 1.6
+    lifetime: 1.5
+    riseSpeed: 0.2
+    settleSeconds: 1.5
+    fallSpeed: 0.35

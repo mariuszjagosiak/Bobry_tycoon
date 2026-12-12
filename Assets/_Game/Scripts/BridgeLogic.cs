@@ -61,6 +61,8 @@ namespace BeaverTown
         /// <summary>One-time xp of each bridge for reaching this level.</summary>
         public double xpReward;
         public float tollIntervalSeconds = 20f;
+        /// <summary>Where the animals walk on the picture of this level: 0 = its bottom, 1 = its top.</summary>
+        public float walkLine = 0.82f;
         /// <summary>The animals cross in turns, in the order they first appear here.</summary>
         public List<BridgeGuest> guests = new List<BridgeGuest>();
         /// <summary>The resource source this level unlocks (ResourceSources), may be empty.</summary>
@@ -74,17 +76,19 @@ namespace BeaverTown
         {
             return new List<BridgeLevel>
             {
-                Level(50, 240f, 1, 5, 30, 20f, SourceIds.TwigDam, Small()),
-                Level(120, 480f, 2, 5, 50, 15f, SourceIds.TwigDam, Small()),
-                Level(200, 900f, 3, 8, 80, 15f, SourceIds.LogDam, Big())
+                Level(50, 240f, 1, 5, 30, 20f, SourceIds.TwigDam, Small(), 0.82f),
+                Level(120, 480f, 2, 5, 50, 15f, SourceIds.TwigDam, Small(), 0.82f),
+                Level(200, 900f, 3, 8, 80, 15f, SourceIds.LogDam, Big(), 0.58f),
+                Level(500, 1800f, 5, 5, 120, 15f, SourceIds.LogDam, Big(), 0.58f),
+                Level(1200, 3600f, 7, 5, 200, 12f, SourceIds.LogDam, Big(), 0.58f)
             };
         }
 
         static BridgeLevel Level(double wood, float seconds, int playerLevel, int builders, double xp, float interval,
-                                 string source, List<BridgeGuest> guests)
+                                 string source, List<BridgeGuest> guests, float walkLine)
         {
             return new BridgeLevel { woodCost = wood, buildSeconds = seconds, requiredPlayerLevel = playerLevel, maxBuilders = builders,
-                                     xpReward = xp, tollIntervalSeconds = interval, sourceId = source, guests = guests };
+                                     xpReward = xp, tollIntervalSeconds = interval, sourceId = source, guests = guests, walkLine = walkLine };
         }
 
         static List<BridgeGuest> Small()

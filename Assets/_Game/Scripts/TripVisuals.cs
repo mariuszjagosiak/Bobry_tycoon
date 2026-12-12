@@ -13,9 +13,6 @@ namespace BeaverTown
     {
         const float WalkSeconds = 1.5f;
 
-        // The house stands right of the beaver, away from the tree (the tree crown is left of x = 0.3).
-        static readonly Vector2 HouseFeet = new Vector2(2.3f, -1.25f);
-
         static readonly Color WallBrown = new Color(0.55f, 0.35f, 0.18f);
         static readonly Color RoofRed = new Color(0.75f, 0.18f, 0.15f);
         static readonly Color DoorDark = new Color(0.25f, 0.14f, 0.07f);
@@ -82,15 +79,16 @@ namespace BeaverTown
         {
             var house = new GameObject("BeaverHouse").transform;
             house.SetParent(world, false);
-            house.localPosition = new Vector3(HouseFeet.x, HouseFeet.y, 0f);
+            // On the left bank, right of the tree (WorldConfig says where).
+            Vector3 feet = SmoothWorld.Instance != null ? SmoothWorld.Instance.HousePosition : new Vector3(2.3f, -1.25f, 0f);
+            house.position = feet;
 
             ShapeFactory.Create("HouseWall", house, ShapeFactory.Square, WallBrown, new Vector2(0f, 0.4f), new Vector2(1.2f, 0.8f), 4);
             ShapeFactory.Create("HouseRoof", house, ShapeFactory.Square, RoofRed, new Vector2(0f, 0.95f), new Vector2(1.5f, 0.3f), 5);
             ShapeFactory.Create("HouseDoor", house, ShapeFactory.Square, DoorDark, new Vector2(0f, 0.22f), new Vector2(0.3f, 0.44f), 6);
 
             // The beavers leave and arrive at the door.
-            doorPosition = new Vector3(HouseFeet.x, HouseFeet.y - 0.1f, 0f);
-            if (world != null) doorPosition = world.TransformPoint(doorPosition);
+            doorPosition = new Vector3(feet.x, feet.y - 0.1f, 0f);
         }
 
         // The walking beaver goes to (and comes from) the beaver standing at the tree.

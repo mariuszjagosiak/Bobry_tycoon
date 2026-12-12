@@ -227,6 +227,7 @@ MonoBehaviour:
     - animal: squirrel
       resource: 2
       amount: 1
+    walkLine: 0.82
     sourceId: dam_twig
   - woodCost: 120
     buildSeconds: 480
@@ -241,6 +242,7 @@ MonoBehaviour:
     - animal: squirrel
       resource: 2
       amount: 1
+    walkLine: 0.82
     sourceId: dam_twig
   - woodCost: 200
     buildSeconds: 900
@@ -264,5 +266,54 @@ MonoBehaviour:
     - animal: hare
       resource: 5
       amount: 1
+    walkLine: 0.58
+    sourceId: dam_log
+  - woodCost: 500
+    buildSeconds: 1800
+    requiredPlayerLevel: 5
+    maxBuilders: 5
+    xpReward: 120
+    tollIntervalSeconds: 15
+    guests:
+    - animal: mouse
+      resource: 1
+      amount: 1
+    - animal: squirrel
+      resource: 2
+      amount: 1
+    - animal: hedgehog
+      resource: 3
+      amount: 1
+    - animal: hedgehog
+      resource: 4
+      amount: 1
+    - animal: hare
+      resource: 5
+      amount: 1
+    walkLine: 0.58
+    sourceId: dam_log
+  - woodCost: 1200
+    buildSeconds: 3600
+    requiredPlayerLevel: 7
+    maxBuilders: 5
+    xpReward: 200
+    tollIntervalSeconds: 12
+    guests:
+    - animal: mouse
+      resource: 1
+      amount: 1
+    - animal: squirrel
+      resource: 2
+      amount: 1
+    - animal: hedgehog
+      resource: 3
+      amount: 1
+    - animal: hedgehog
+      resource: 4
+      amount: 1
+    - animal: hare
+      resource: 5
+      amount: 1
+    walkLine: 0.58
     sourceId: dam_log
   bridgeOfflineCapHours: 8

@@ -1,0 +1,285 @@
+using System;
+using UnityEngine;
+
+namespace BeaverTown
+{
+    /// <summary>
+    /// At Play: builds the big scrolling world from the smooth pictures, hides the old meadow and river of the
+    /// baked scene, moves the village to the left bank and makes the camera draggable. The scene file is not
+    /// changed. Must run before the trips and bridges are shown.
+    /// </summary>
+    public class SmoothWorld : MonoBehaviour
+    {
+        const string Folder = "Art/Smooth/";
+        const int BackgroundOrder = -100;
+        const int WaterBand = 40;     // map rows above and below a bridge that are searched for water
+        const int BridgeAlpha = 40;   // fainter pixels do not count for the box of a bridge
+        const int DustCells = 4;
+        public const int BridgeLooks = 5;
+
+        static readonly string[] OldScenery = { "Meadow", "RiverBank", "River" };
+
+        public static SmoothWorld Instance { get; private set; }
+
+        readonly Sprite[] bridgeSprites = new Sprite[BridgeLooks];
+        Color32[] mapPixels;
+        int mapWidth = 1536, mapHeight = 1024;
+        Sprite[] dustSprites;
+        Transform root;
+
+        public WorldConfig Config { get; private set; }
+        /// <summary>Feet of the house (world position).</summary>
+        public Vector3 HousePosition { get; private set; }
+        /// <summary>A parent that stays in the middle of the screen, for the counters drawn as world texts.</summary>
+        public Transform Hud { get; private set; }
+
+        public Sprite[] DustSprites => dustSprites;
+
+        public void Build()
+        {
+            Instance = this;
+            Config = Resources.Load<WorldConfig>("WorldConfig");
+            if (Config == null) Config = ScriptableObject.CreateInstance<WorldConfig>();
+            float ppu = Config.mapPixelsPerUnit;
+
+            Transform world = null;
+            var worldObject = GameObject.Find(SceneBuilder.WorldName);
+            if (worldObject != null) world = worldObject.transform;
+
+            root = new GameObject("SmoothBackground").transform;
+            root.SetParent(world, false);
+
+            var map = Load("map_background");
+            var grass = Load("grass_tile");
+            if (map != null && map.isReadable)
+            {
+                mapWidth = map.width;
+                mapHeight = map.height;
+                mapPixels = map.GetPixels32();
+            }
+            if (mapPixels != null && grass != null && grass.isReadable)
+            {
+                BuildBackground(map, grass);
+                HideOldScenery(world);
+            }
+            else
+            {
+                Debug.LogError("Smooth world: map_background or grass_tile is missing (or not readable), the old background stays.");
+            }
+
+            PlaceVillage(ppu);
+            LoadDust();
+            SetupCamera(ppu);
+        }
+
+        void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+        }
+
+        static Texture2D Load(string name)
+        {
+            var texture = Resources.Load<Texture2D>(Folder + name);
+            if (texture == null) return null;
+            texture.filterMode = FilterMode.Bilinear;
+            texture.wrapMode = TextureWrapMode.Clamp;
+            return texture;
+        }
+
+        static Sprite FullSprite(Texture2D texture, float ppu)
+        {
+            return Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), new Vector2(0.5f, 0.5f), ppu, 0, SpriteMeshType.FullRect);
+        }
+
+        // ---- background ----
+
+        void BuildBackground(Texture2D map, Texture2D grass)
+        {
+            float ppu = Config.mapPixelsPerUnit;
+            int blend = Mathf.Clamp(Config.grassBlendPixels, 0, Math.Min(grass.width, mapWidth / 2));
+            Color32[] tile = grass.GetPixels32();
+            double[] tileMean = Mean(tile, grass.width, grass.height, 0, grass.width);
+
+            Sprite mapSprite = FullSprite(map, ppu);
+            var side = new Sprite[2];
+            var soft = new Sprite[2];
+            for (int s = 0; s < 2; s++) // 0 = left, 1 = right
+            {
+                double[] edge = Mean(mapPixels, mapWidth, mapHeight, s == 0 ? 0 : mapWidth - 1, 1);
+                Color32[] tinted = Tinted(tile, edge, tileMean);
+                side[s] = FullSprite(MakeTexture(tinted, grass.width, grass.height, TextureFormat.RGB24), ppu);
+                if (blend > 0) soft[s] = FullSprite(SoftEdge(tinted, grass.width, grass.height, blend, s == 0), ppu);
+            }
+
+            foreach (WorldPiece piece in WorldMapMath.Layout(mapWidth, mapHeight, grass.width, blend, ppu))
+            {
+                Sprite sprite = piece.Kind == WorldPieceKind.Map ? mapSprite
+                              : piece.Kind == WorldPieceKind.GrassLeft ? side[0]
+                              : piece.Kind == WorldPieceKind.GrassRight ? side[1]
+                              : piece.Kind == WorldPieceKind.BlendLeft ? soft[0] : soft[1];
+                bool edge = piece.Kind == WorldPieceKind.BlendLeft || piece.Kind == WorldPieceKind.BlendRight;
+                SpriteRenderer r = ShapeFactory.Create(piece.Kind.ToString(), root, sprite, Color.white,
+                    new Vector2(piece.X, piece.Y), Vector2.one, edge ? BackgroundOrder + 1 : BackgroundOrder);
+                r.flipX = piece.FlipX;
+                r.flipY = piece.FlipY;
+            }
+        }
+
+        static double[] Mean(Color32[] pixels, int width, int height, int firstColumn, int columns)
+        {
+            var sum = new double[3];
+            for (int y = 0; y < height; y++)
+            {
+                for (int x = firstColumn; x < firstColumn + columns; x++)
+                {
+                    Color32 c = pixels[y * width + x];
+                    sum[0] += c.r;
+                    sum[1] += c.g;
+                    sum[2] += c.b;
+                }
+            }
+            for (int i = 0; i < 3; i++) sum[i] /= (double)height * columns;
+            return sum;
+        }
+
+        static Color32[] Tinted(Color32[] tile, double[] edge, double[] tileMean)
+        {
+            float r = WorldMapMath.Tint(edge[0], tileMean[0]);
+            float g = WorldMapMath.Tint(edge[1], tileMean[1]);
+            float b = WorldMapMath.Tint(edge[2], tileMean[2]);
+            var result = new Color32[tile.Length];
+            for (int i = 0; i < tile.Length; i++)
+            {
+                result[i] = new Color32((byte)Mathf.Min(255f, tile[i].r * r), (byte)Mathf.Min(255f, tile[i].g * g),
+                                        (byte)Mathf.Min(255f, tile[i].b * b), 255);
+            }
+            return result;
+        }
+
+        // The strip over the map edge: the grass tile mirrored at the edge, fading out into the map.
+        static Texture2D SoftEdge(Color32[] tile, int tileWidth, int tileHeight, int blend, bool left)
+        {
+            var pixels = new Color32[blend * tileHeight];
+            for (int y = 0; y < tileHeight; y++)
+            {
+                for (int d = 0; d < blend; d++) // d = pixels inside the map
+                {
+                    // The left tiles touch the map with their right side, the right tiles with their left side.
+                    Color32 c = tile[y * tileWidth + (left ? tileWidth - 1 - d : d)];
+                    c.a = (byte)(WorldMapMath.BlendAlpha(d, blend) * 255f);
+                    pixels[y * blend + (left ? d : blend - 1 - d)] = c;
+                }
+            }
+            return MakeTexture(pixels, blend, tileHeight, TextureFormat.RGBA32);
+        }
+
+        static Texture2D MakeTexture(Color32[] pixels, int width, int height, TextureFormat format)
+        {
+            var texture = new Texture2D(width, height, format, false);
+            texture.SetPixels32(pixels);
+            texture.filterMode = FilterMode.Bilinear;
+            texture.wrapMode = TextureWrapMode.Clamp;
+            texture.Apply(false, true);
+            return texture;
+        }
+
+        static void HideOldScenery(Transform world)
+        {
+            if (world == null) return;
+            foreach (string name in OldScenery)
+            {
+                Transform old = world.Find(name);
+                if (old != null) old.gameObject.SetActive(false);
+            }
+        }
+
+        // ---- village and camera ----
+
+        Vector3 MapPoint(Vector2 pixel)
+        {
+            float ppu = Config.mapPixelsPerUnit;
+            return new Vector3(WorldMapMath.WorldX(pixel.x, mapWidth, ppu), WorldMapMath.WorldY(pixel.y, mapHeight, ppu), 0f);
+        }
+
+        // The tree and the beaver beside it keep their distance from the baked scene.
+        void PlaceVillage(float ppu)
+        {
+            HousePosition = MapPoint(Config.houseFeet);
+            TreeChopper tree = FindAnyObjectByType<TreeChopper>();
+            if (tree == null) return;
+            Vector3 to = MapPoint(Config.treeFeet);
+            Vector3 move = to - tree.transform.position;
+            move.z = 0f;
+            BeaverAnimator beaver = FindAnyObjectByType<BeaverAnimator>();
+            tree.transform.position += move;
+            if (beaver != null) beaver.transform.position += move;
+        }
+
+        void SetupCamera(float ppu)
+        {
+            Camera cam = Camera.main;
+            if (cam == null) return;
+
+            Hud = new GameObject("HudAnchor").transform;
+            WoodCounterUI counter = FindAnyObjectByType<WoodCounterUI>();
+            if (counter != null) counter.transform.SetParent(Hud, false); // its position was measured from the screen middle
+
+            Vector3 start = MapPoint(Config.cameraStart);
+            WorldMapMath.Bounds(mapWidth, mapHeight, ppu, out float minX, out float maxX, out float minY, out float maxY);
+            gameObject.AddComponent<CameraPanner>().Init(cam, Config, Hud, start, new Rect(minX, minY, maxX - minX, maxY - minY));
+        }
+
+        // ---- bridges and dust ----
+
+        /// <summary>Where bridge number index lies: over the water found on the map at its row.</summary>
+        public BridgeSpot Bridge(int index)
+        {
+            int row = WorldMapMath.BridgeRow(Config.bridgeRows, index, mapHeight);
+            int left = 540, right = 920; // used only without a map picture
+            if (mapPixels != null && WorldMapMath.TryFindRiver(IsWater, mapWidth, mapHeight, row, WaterBand, out int a, out int b))
+            {
+                left = a;
+                right = b;
+            }
+            return WorldMapMath.PlaceBridge(left, right, row, Config.bridgeMargin, mapWidth, mapHeight, Config.mapPixelsPerUnit);
+        }
+
+        bool IsWater(int x, int yFromTop)
+        {
+            Color32 c = mapPixels[(mapHeight - 1 - yFromTop) * mapWidth + x];
+            return WorldMapMath.IsWater(c.r, c.g, c.b);
+        }
+
+        /// <summary>The picture of a bridge level, cut to what is visible (null if missing). Higher levels use the last one.</summary>
+        public Sprite BridgeSprite(int level)
+        {
+            int i = Mathf.Clamp(level, 1, BridgeLooks) - 1;
+            if (bridgeSprites[i] != null) return bridgeSprites[i];
+
+            var texture = Load("bridge_" + (i + 1));
+            if (texture == null || !texture.isReadable) return null;
+            Color32[] pixels = texture.GetPixels32();
+            var alpha = new byte[pixels.Length];
+            for (int p = 0; p < pixels.Length; p++) alpha[p] = pixels[p].a;
+            if (!WorldMapMath.TryBoundingBox(alpha, texture.width, texture.height, BridgeAlpha, out PixelBox box)) return null;
+
+            bridgeSprites[i] = Sprite.Create(texture, new Rect(box.X, box.Y, box.Width, box.Height), new Vector2(0.5f, 0.5f),
+                                             100f, 0, SpriteMeshType.FullRect);
+            return bridgeSprites[i];
+        }
+
+        void LoadDust()
+        {
+            var texture = Load("dust");
+            if (texture == null) return;
+            dustSprites = new Sprite[DustCells];
+            for (int i = 0; i < DustCells; i++)
+            {
+                SheetCell cell = SpriteSheetMath.Cell(texture.width, texture.height, i, DustCells);
+                // One cell is one world unit at scale 1.
+                dustSprites[i] = Sprite.Create(texture, new Rect(cell.X, cell.Y, cell.Width, cell.Height), new Vector2(0.5f, 0.5f),
+                                               cell.Width, 0, SpriteMeshType.FullRect);
+            }
+        }
+    }
+}
