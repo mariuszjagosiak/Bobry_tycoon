@@ -214,28 +214,34 @@ namespace BeaverTown
         {
             int free = trips.FreeCount;
             if (free < 1) { Close(); return; }
-            count = Mathf.Clamp(count, 1, free);
+            int max = TaskSlotLogic.MaxBeavers(free, trips.MaxBeavers);
+            count = Mathf.Clamp(count, 1, max);
+            bool slot = trips.FreeSlots > 0;
 
             countText.text = count.ToString();
-            bodyText.text = "Free beavers: " + free + "\n" +
+            bodyText.text = "Free beavers: " + free + (trips.MaxBeavers > 0 ? "  (max " + trips.MaxBeavers + ")" : "") + "\n" +
                             "Load: " + NumberFormatter.Format(trips.PreviewLoad(count)) + " wood\n" +
-                            "Time: " + TimeFormatter.Format(trips.TripSeconds);
+                            "Time: " + TimeFormatter.Format(trips.TripSeconds) + (slot ? "" : "\nNo free task slot");
             minusButton.interactable = count > 1;
-            plusButton.interactable = count < free;
+            plusButton.interactable = count < max;
+            primaryButton.interactable = slot && !adRunning;
         }
 
         void RefreshBuild()
         {
             int free = dam.FreeBeavers;
             if (free < 1) { Close(); return; }
-            count = Mathf.Clamp(count, 1, free);
+            int max = TaskSlotLogic.MaxBeavers(free, dam.MaxBuilders);
+            count = Mathf.Clamp(count, 1, max);
+            bool slot = dam.FreeSlots > 0;
 
             countText.text = count.ToString();
-            bodyText.text = "Free beavers: " + free + "\n" +
+            bodyText.text = "Free beavers: " + free + "  (max " + dam.MaxBuilders + ")\n" +
                             "Cost: " + NumberFormatter.Format(dam.Cost) + " wood\n" +
-                            "Time: " + TimeFormatter.Format(dam.BuildSecondsFor(count));
+                            "Time: " + TimeFormatter.Format(dam.BuildSecondsFor(count)) + (slot ? "" : "\nNo free task slot");
             minusButton.interactable = count > 1;
-            plusButton.interactable = count < free;
+            plusButton.interactable = count < max;
+            primaryButton.interactable = slot && !adRunning;
         }
 
         void RefreshDamBoost()
@@ -296,6 +302,7 @@ namespace BeaverTown
                     {
                         if (error == "not enough wood") ShowMessage("Not enough wood");
                         else if (error == "all beavers are busy") ShowMessage("All beavers are busy.");
+                        else if (error == "No free task slot") ShowMessage("No free task slot");
                         else Debug.LogWarning("Dam: could not start building: " + error);
                     }
                     break;

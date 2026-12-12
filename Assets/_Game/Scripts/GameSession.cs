@@ -27,7 +27,9 @@ namespace BeaverTown
             dam = gameObject.AddComponent<DamManager>();
             dam.Init(balance, wallet, saveSystem, trips);
             progress = gameObject.AddComponent<ProgressManager>();
-            progress.Init(balance, wallet, saveSystem, dam);
+            progress.Init(balance, wallet, saveSystem, dam, trips);
+            trips.FreeSlotsProvider = () => progress.FreeSlots;
+            dam.FreeSlotsProvider = () => progress.FreeSlots;
             saveSystem.Init(wallet, Snapshot);
 
             // Everything that listens is created before the trips and the dam start.
@@ -43,6 +45,7 @@ namespace BeaverTown
 
             dam.Built += live => banner.Show("Twig Dam built!");
             progress.XpGained += xp => banner.Show("+" + NumberFormatter.Format(xp) + " XP");
+            progress.SlotUnlocked += () => banner.Show("New task slot unlocked!");
             progress.LevelUp += level => banner.Show("Level up! You reached level " + level);
             dam.TollSummary += (acorns, nuts) =>
                 banner.Show("Dam toll: +" + NumberFormatter.Format(acorns) + " acorns, +" + NumberFormatter.Format(nuts) + " nuts");

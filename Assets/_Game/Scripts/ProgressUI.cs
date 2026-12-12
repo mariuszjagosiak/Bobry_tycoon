@@ -29,6 +29,7 @@ namespace BeaverTown
         Transform canvas;
         Text levelText;
         Text xpText;
+        Text slotsText;
         RectTransform barFill;
         GameObject badge;
         Text badgeText;
@@ -61,11 +62,12 @@ namespace BeaverTown
         void BuildLevelIndicator()
         {
             var topLeft = new Vector2(0f, 1f);
-            UiKit.MakeImage("LevelBack", canvas, new Color(0f, 0f, 0f, 0.45f), new Vector2(420f, 120f), topLeft, new Vector2(24f, -24f), false);
+            UiKit.MakeImage("LevelBack", canvas, new Color(0f, 0f, 0f, 0.45f), new Vector2(420f, 170f), topLeft, new Vector2(24f, -24f), false);
             levelText = UiKit.MakeText("LevelText", canvas, "Level 1", 44, Color.white, new Vector2(380f, 56f), topLeft, new Vector2(44f, -32f), TextAnchor.MiddleLeft);
             UiKit.MakeImage("XpBarBack", canvas, new Color(0.15f, 0.1f, 0.05f, 1f), new Vector2(380f, 26f), topLeft, new Vector2(44f, -92f), false);
             barFill = UiKit.MakeImage("XpBarFill", canvas, new Color(0.35f, 0.8f, 0.35f, 1f), new Vector2(380f, 26f), topLeft, new Vector2(44f, -92f), false);
             xpText = UiKit.MakeText("XpText", canvas, "0 / 100", 24, Color.white, new Vector2(380f, 26f), topLeft, new Vector2(44f, -92f), TextAnchor.MiddleCenter);
+            slotsText = UiKit.MakeText("TaskSlotsText", canvas, "Task slots: 0/1", 32, new Color(1f, 0.93f, 0.7f), new Vector2(380f, 40f), topLeft, new Vector2(44f, -132f), TextAnchor.MiddleLeft);
             var outline = xpText.gameObject.AddComponent<Outline>();
             outline.effectColor = new Color(0f, 0f, 0f, 0.8f);
             outline.effectDistance = new Vector2(1.5f, -1.5f);
@@ -155,6 +157,8 @@ namespace BeaverTown
             levelText.text = "Level " + progress.Level;
             xpText.text = NumberFormatter.Format(progress.Xp) + " / " + NumberFormatter.Format(progress.NextLevelXp);
             barFill.sizeDelta = new Vector2(380f * (float)progress.LevelProgress, 26f);
+
+            slotsText.text = "Task slots: " + progress.UsedSlots + "/" + progress.TotalSlots;
 
             int ready = progress.ReadyCount;
             badge.SetActive(ready > 0);

@@ -195,14 +195,20 @@ namespace BeaverTown
             return load;
         }
 
-        /// <summary>Starts a trip with count free beavers (at least 1, at most the number of free beavers).</summary>
-        public bool TrySend(int count, long nowUtc, long durationSeconds, out Trip trip, out string error)
+        /// <summary>
+        /// Starts a trip with count free beavers (at least 1, at most the free ones and maxBeavers; 0 = no limit).
+        /// freeSlots = free task slots (0 = error "No free task slot"). On an error nothing changes.
+        /// </summary>
+        public bool TrySend(int count, long nowUtc, long durationSeconds, out Trip trip, out string error,
+                            int maxBeavers = 0, int freeSlots = int.MaxValue)
         {
             trip = null;
             error = null;
 
             if (durationSeconds <= 0) { error = "the trip time must be above 0"; return false; }
+            if (freeSlots < 1) { error = "No free task slot"; return false; }
             if (count < 1) { error = "send at least 1 beaver"; return false; }
+            if (maxBeavers > 0 && count > maxBeavers) { error = "max " + maxBeavers + " beavers"; return false; }
             int free = FreeCount;
             if (free < 1) { error = "all beavers are busy"; return false; }
             if (count > free) { error = "only " + free + " beavers are free"; return false; }

@@ -41,6 +41,11 @@ namespace BeaverTown
         public double SquirrelToll => balance.squirrelTollNuts;
         public float BoostFactor => balance.boostRemainingFactor;
         public int FreeBeavers => trips.Logic.FreeCount;
+        public int MaxBuilders => balance.twigDamMaxBuilders;
+
+        /// <summary>Gives the number of free task slots (set by the session). Null = no limit.</summary>
+        public System.Func<int> FreeSlotsProvider;
+        public int FreeSlots => FreeSlotsProvider == null ? int.MaxValue : FreeSlotsProvider();
 
         /// <summary>Progress of the construction 0..1 (1 when built).</summary>
         public double Progress => DamLogic.BuildProgress(dam, TripManager.NowSeconds());
@@ -59,7 +64,7 @@ namespace BeaverTown
         /// <summary>Time of the construction with this many builders (the first free beavers).</summary>
         public double BuildSecondsFor(int builders)
         {
-            return DamLogic.BuildSecondsFor(balance.twigDamBuildSeconds, trips.Logic.PreviewBuildPower(builders));
+            return DamLogic.BuildSecondsFor(balance.twigDamBuildSeconds, trips.Logic.PreviewBuildPower(builders), balance.buildPowerExponent);
         }
 
         /// <summary>A copy of the dam state for the save file.</summary>
@@ -92,7 +97,8 @@ namespace BeaverTown
         {
             long now = (long)Math.Floor(TripManager.NowSeconds());
             if (!DamLogic.TryStartBuild(dam, wallet.Store, trips.Logic, builders, balance.twigDamWoodCost, now,
-                                        balance.twigDamBuildSeconds, out error))
+                                        balance.twigDamBuildSeconds, out error,
+                                        balance.buildPowerExponent, balance.twigDamMaxBuilders, FreeSlots))
                 return false;
             saveSystem.SaveNow();
             BuildStarted?.Invoke();

@@ -16,6 +16,7 @@ namespace BeaverTown
         WoodWallet wallet;
         SaveSystem saveSystem;
         DamManager dam;
+        TripManager trips;
         OrderBoard board;
         System.Random random = new System.Random();
         double xp;
@@ -27,6 +28,8 @@ namespace BeaverTown
         public event Action<int> LevelUp;
         /// <summary>The player got xp (the amount).</summary>
         public event Action<double> XpGained;
+        /// <summary>A level up gave a new task slot.</summary>
+        public event Action SlotUnlocked;
 
         public double Xp => xp;
         public int Level => XpLogic.LevelFromXp(xp, balance.GetXpThresholds(), balance.xpGrowthAfterTable);
@@ -42,8 +45,14 @@ namespace BeaverTown
         public int ReadyCount => board == null ? 0 : board.ReadyCount(wallet.Store);
         public bool CanDeliver(int index) => board != null && board.CanDeliver(index, wallet.Store);
 
-        public void Init(GameBalanceData balanceData, WoodWallet woodWallet, SaveSystem save, DamManager damManager)
+        public int SlotsForLevel(int level) => TaskSlotLogic.SlotsForLevel(level, balance.taskSlotUnlockLevels);
+        public int TotalSlots => SlotsForLevel(Level);
+        public int UsedSlots => TaskSlotLogic.Used(trips.Logic == null ? 0 : trips.Logic.Trips.Count, dam.Phase == DamPhase.Building);
+        public int FreeSlots => TaskSlotLogic.Free(TotalSlots, UsedSlots);
+
+        public void Init(GameBalanceData balanceData, WoodWallet woodWallet, SaveSystem save, DamManager damManager, TripManager tripManager)
         {
+            trips = tripManager;
             balance = balanceData;
             wallet = woodWallet;
             saveSystem = save;
@@ -147,7 +156,11 @@ namespace BeaverTown
         {
             XpGained?.Invoke(amount);
             int after = Level;
-            if (after > levelBefore) LevelUp?.Invoke(after);
+            if (after > levelBefore)
+            {
+                LevelUp?.Invoke(after);
+                if (SlotsForLevel(after) > SlotsForLevel(levelBefore)) SlotUnlocked?.Invoke();
+            }
         }
 
         void OnDestroy()

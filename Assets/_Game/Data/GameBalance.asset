@@ -96,3 +96,12 @@ MonoBehaviour:
     xpReward: 45
     minLevel: 3
     requiresDam: 1
+  taskSlotUnlockLevels:
+  - 1
+  - 2
+  - 4
+  - 6
+  - 8
+  forestMaxBeavers: 0
+  twigDamMaxBuilders: 5
+  buildPowerExponent: 0.5

@@ -92,6 +92,19 @@ namespace BeaverTown
             return orderTemplates != null && orderTemplates.Count > 0 ? orderTemplates : OrderDefaults.Templates();
         }
 
+        [Header("Task slots and beaver limits")]
+        [Tooltip("The player level at which the next task slot unlocks. The first number is the first slot.")]
+        public List<int> taskSlotUnlockLevels = new List<int> { 1, 2, 4, 6, 8 };
+
+        [Tooltip("The most beavers in one forest trip. 0 = no limit.")]
+        [Min(0)] public int forestMaxBeavers = 0;
+
+        [Tooltip("The most builders at the Twig Dam.")]
+        [Min(1)] public int twigDamMaxBuilders = 5;
+
+        [Tooltip("Build speed = (sum of the builders' power) ^ this number. 1 = linear, 0.5 = square root.")]
+        [Min(0.1f)] public float buildPowerExponent = 0.5f;
+
         [Header("Beaver animation")]
         [Tooltip("How far the beaver rocks left and right (degrees).")]
         public float swayAngleDegrees = 10f;

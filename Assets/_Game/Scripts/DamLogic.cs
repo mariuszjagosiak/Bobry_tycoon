@@ -54,13 +54,15 @@ namespace BeaverTown
     public static class DamLogic
     {
         /// <summary>
-        /// Time of the construction: baseSeconds (for ONE beaver of power 1.0) divided by the total power
-        /// of the builders. Never below 1 second.
+        /// Time of the construction: baseSeconds (for ONE beaver of power 1.0) divided by the effective power
+        /// = (total power of the builders) ^ exponent. Never below 1 second.
         /// </summary>
-        public static double BuildSecondsFor(double baseSeconds, double totalPower)
+        public static double BuildSecondsFor(double baseSeconds, double totalPower, double exponent = 1.0)
         {
             if (double.IsNaN(baseSeconds) || double.IsNaN(totalPower) || baseSeconds <= 0.0 || totalPower <= 0.0) return baseSeconds > 0.0 ? baseSeconds : 1.0;
-            return Math.Max(1.0, baseSeconds / totalPower);
+            if (double.IsNaN(exponent) || exponent <= 0.0) exponent = 1.0;
+            double effective = Math.Pow(totalPower, exponent); // many beavers help less and less
+            return Math.Max(1.0, baseSeconds / effective);
         }
 
         /// <summary>
@@ -69,19 +71,22 @@ namespace BeaverTown
         /// "not enough wood".
         /// </summary>
         public static bool TryStartBuild(DamData dam, ResourceWallet wallet, TripLogic beavers, int count, double woodCost,
-                                         long nowUtc, double baseBuildSeconds, out string error)
+                                         long nowUtc, double baseBuildSeconds, out string error,
+                                         double buildPowerExponent = 1.0, int maxBuilders = 0, int freeSlots = int.MaxValue)
         {
             error = null;
             if (dam.phase != DamPhase.NotBuilt) { error = "the dam is already being built or built"; return false; }
+            if (freeSlots < 1) { error = "No free task slot"; return false; }
             if (baseBuildSeconds <= 0.0) { error = "the build time must be above 0"; return false; }
             int free = beavers.FreeCount;
             if (free < 1) { error = "all beavers are busy"; return false; }
             if (count < 1) { error = "send at least 1 beaver"; return false; }
+            if (maxBuilders > 0 && count > maxBuilders) { error = "max " + maxBuilders + " beavers"; return false; }
             if (count > free) { error = "only " + free + " beavers are free"; return false; }
             if (!wallet.CanAfford(ResourceType.Wood, woodCost)) { error = "not enough wood"; return false; }
 
             double power = beavers.PreviewBuildPower(count);
-            long total = (long)Math.Ceiling(BuildSecondsFor(baseBuildSeconds, power));
+            long total = (long)Math.Ceiling(BuildSecondsFor(baseBuildSeconds, power, buildPowerExponent));
 
             wallet.TrySpend(ResourceType.Wood, woodCost);
             dam.builderIds = beavers.TakeBuilders(count);

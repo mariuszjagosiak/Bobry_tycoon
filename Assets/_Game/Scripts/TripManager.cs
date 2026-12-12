@@ -38,6 +38,11 @@ namespace BeaverTown
         public float TripSeconds => Mathf.Max(1f, balance.tripDurationSeconds);
         public float BoostFactor => balance.boostRemainingFactor;
         public double PreviewLoad(int count) => logic.PreviewLoad(count);
+        public int MaxBeavers => balance.forestMaxBeavers;
+
+        /// <summary>Gives the number of free task slots (set by the session). Null = no limit.</summary>
+        public Func<int> FreeSlotsProvider;
+        public int FreeSlots => FreeSlotsProvider == null ? int.MaxValue : FreeSlotsProvider();
 
         public void Init(GameBalanceData balanceData, WoodWallet woodWallet, SaveSystem save)
         {
@@ -87,7 +92,8 @@ namespace BeaverTown
         public bool Send(int count)
         {
             long now = (long)Math.Floor(NowSeconds());
-            if (!logic.TrySend(count, now, (long)Math.Round(TripSeconds), out Trip trip, out string error))
+            if (!logic.TrySend(count, now, (long)Math.Round(TripSeconds), out Trip trip, out string error,
+                              balance.forestMaxBeavers, FreeSlots))
             {
                 Debug.LogWarning("Trip: could not send beavers: " + error);
                 return false;

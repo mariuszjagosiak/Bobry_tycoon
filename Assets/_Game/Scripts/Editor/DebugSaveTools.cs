@@ -65,6 +65,26 @@ namespace BeaverTown.EditorTools
             });
         }
 
+        [MenuItem("Tools/Debug/Set level 1")]
+        public static void SetLevel1() { SetLevel(1); }
+
+        [MenuItem("Tools/Debug/Set level 2")]
+        public static void SetLevel2() { SetLevel(2); }
+
+        [MenuItem("Tools/Debug/Set level 4")]
+        public static void SetLevel4() { SetLevel(4); }
+
+        static void SetLevel(int level)
+        {
+            ChangeSave("set the level to " + level, data =>
+            {
+                var balance = AssetDatabase.LoadAssetAtPath<GameBalanceData>("Assets/_Game/Data/GameBalance.asset");
+                if (balance == null) return "GameBalance.asset was not found";
+                data.xp = XpLogic.ThresholdForLevel(level, balance.GetXpThresholds(), balance.xpGrowthAfterTable);
+                return null;
+            });
+        }
+
         [MenuItem("Tools/Debug/Give 100 XP")]
         public static void GiveXp()
         {
