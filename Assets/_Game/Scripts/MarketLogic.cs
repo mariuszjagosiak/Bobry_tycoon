@@ -92,6 +92,14 @@ namespace BeaverTown
                    && wallet.CanAfford(offer.give, offer.giveAmount * times);
         }
 
+        /// <summary>The question of the confirmation window, with the amounts of all the trades together.</summary>
+        public static string ConfirmText(MarketOffer offer, double times)
+        {
+            if (!IsValid(offer) || !IsWholePositive(times)) return "";
+            return "Are you sure?\nTrade " + NumberFormatter.Format(offer.giveAmount * times) + " " + offer.give +
+                   " for " + NumberFormatter.Format(offer.receiveAmount * times) + " " + offer.receive + "?";
+        }
+
         /// <summary>
         /// Trades offers[index] several times at once. All or nothing: on an error the wallet is not changed.
         /// </summary>

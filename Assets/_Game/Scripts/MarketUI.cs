@@ -36,6 +36,14 @@ namespace BeaverTown
         Text ownedText;
         readonly List<Card> cards = new List<Card>();
 
+        // The "Are you sure?" window over the panel.
+        CanvasGroup panelGroup;
+        GameObject confirm;
+        Text confirmText;
+        Button yesButton;
+        int confirmIndex;
+        int confirmTimes;
+
         void Awake()
         {
             IsOpen = false; // static values can survive between Play sessions
@@ -76,6 +84,7 @@ namespace BeaverTown
             float cardHeight = Mathf.Min(270f, 600f / rows - 20f);
 
             RectTransform back = UiKit.MakeImage("MarketPanel", dim, new Color(0.12f, 0.2f, 0.26f), new Vector2(1560f, 960f), center, Vector2.zero, true);
+            panelGroup = back.gameObject.AddComponent<CanvasGroup>(); // switched off while the confirmation is open
             UiKit.MakeText("MarketTitle", back, "Riverside Market", 64, new Color(1f, 0.93f, 0.7f), new Vector2(900f, 90f), center, new Vector2(0f, 420f), TextAnchor.MiddleCenter);
 
             for (int i = 0; i < offers.Count; i++)
@@ -92,15 +101,64 @@ namespace BeaverTown
                 int index = i;
                 c.once = UiKit.MakeButton("TradeOne", card, "Trade x1", new Color(0.3f, 0.65f, 0.3f), buttonSize, center, new Vector2(-110f, buttonY), 34, out _);
                 c.tenTimes = UiKit.MakeButton("TradeTen", card, "Trade x" + Many, new Color(0.3f, 0.55f, 0.3f), buttonSize, center, new Vector2(110f, buttonY), 34, out _);
-                c.once.onClick.AddListener(() => Trade(index, 1));
-                c.tenTimes.onClick.AddListener(() => Trade(index, Many));
+                c.once.onClick.AddListener(() => Ask(index, 1));
+                c.tenTimes.onClick.AddListener(() => Ask(index, Many));
                 cards.Add(c);
             }
 
             ownedText = UiKit.MakeText("Owned", back, "", 40, new Color(1f, 0.85f, 0.3f), new Vector2(1400f, 60f), center, new Vector2(0f, -300f), TextAnchor.MiddleCenter);
             Button close = UiKit.MakeButton("CloseButton", back, "Close", new Color(0.55f, 0.35f, 0.2f), new Vector2(300f, 90f), center, new Vector2(0f, -400f), 40, out _);
             close.onClick.AddListener(Close);
+            BuildConfirm(dim);
             panel.SetActive(false);
+        }
+
+        // A child of the panel's dark background, drawn last: it covers the whole screen and catches all clicks.
+        void BuildConfirm(Transform parent)
+        {
+            var center = new Vector2(0.5f, 0.5f);
+            RectTransform shade = UiKit.MakeImage("ConfirmDim", parent, new Color(0f, 0f, 0f, 0.55f), Vector2.zero, center, Vector2.zero, true);
+            UiKit.Stretch(shade);
+            confirm = shade.gameObject;
+
+            RectTransform box = UiKit.MakeImage("ConfirmWindow", shade, new Color(0.96f, 0.9f, 0.75f), new Vector2(900f, 420f), center, Vector2.zero, true);
+            confirmText = UiKit.MakeText("ConfirmText", box, "", 46, new Color(0.25f, 0.15f, 0.07f), new Vector2(840f, 220f), center, new Vector2(0f, 70f), TextAnchor.MiddleCenter);
+            yesButton = UiKit.MakeButton("YesButton", box, "Yes, trade", new Color(0.3f, 0.65f, 0.3f), new Vector2(340f, 110f), center, new Vector2(-190f, -120f), 40, out _);
+            Button cancel = UiKit.MakeButton("CancelButton", box, "Cancel", new Color(0.65f, 0.4f, 0.25f), new Vector2(340f, 110f), center, new Vector2(190f, -120f), 40, out _);
+            yesButton.onClick.AddListener(Confirm);
+            cancel.onClick.AddListener(CloseConfirm);
+            confirm.SetActive(false);
+        }
+
+        void Ask(int index, int times)
+        {
+            confirmIndex = index;
+            confirmTimes = times;
+            confirm.SetActive(true);
+            panelGroup.interactable = false;
+            RefreshConfirm();
+        }
+
+        void Confirm()
+        {
+            if (!confirm.activeSelf) return;
+            CloseConfirm();
+            Trade(confirmIndex, confirmTimes);
+        }
+
+        void CloseConfirm()
+        {
+            confirm.SetActive(false);
+            panelGroup.interactable = true;
+        }
+
+        void RefreshConfirm()
+        {
+            MarketOffer offer = offers[confirmIndex];
+            bool can = MarketLogic.CanTrade(wallet.Store, offer, confirmTimes);
+            confirmText.text = MarketLogic.ConfirmText(offer, confirmTimes) +
+                               (can ? "" : "\n<color=#C0261A>Not enough resources</color>");
+            yesButton.interactable = can;
         }
 
         void Open()
@@ -113,6 +171,7 @@ namespace BeaverTown
 
         void Close()
         {
+            CloseConfirm();
             panel.SetActive(false);
             IsOpen = false;
         }
@@ -133,7 +192,9 @@ namespace BeaverTown
 
         void Update()
         {
-            if (IsOpen) Refresh(); // the dam toll and returning beavers change the amounts
+            if (!IsOpen) return;
+            Refresh(); // the dam toll and returning beavers change the amounts
+            if (confirm.activeSelf) RefreshConfirm();
         }
 
         void Refresh()
