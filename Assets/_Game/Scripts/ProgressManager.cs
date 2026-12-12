@@ -144,6 +144,13 @@ namespace BeaverTown
             saveSystem.SaveNow(); // the dam saves too, this one also keeps the xp and the "reward given" mark
         }
 
+        /// <summary>Debug: adds xp through the normal path (banners, save).</summary>
+        public void AddXpDebug(double amount)
+        {
+            GainXp(amount);
+            Debug.Log("Debug: added " + amount + " XP. Level " + Level + ", xp " + xp);
+        }
+
         void GainXp(double amount)
         {
             int before = Level;
@@ -154,13 +161,14 @@ namespace BeaverTown
 
         void AnnounceXp(double amount, int levelBefore)
         {
-            XpGained?.Invoke(amount);
+            // The level messages come first, so they are not hidden behind the "+XP" message in the banner queue.
             int after = Level;
             if (after > levelBefore)
             {
                 LevelUp?.Invoke(after);
                 if (SlotsForLevel(after) > SlotsForLevel(levelBefore)) SlotUnlocked?.Invoke();
             }
+            XpGained?.Invoke(amount);
         }
 
         void OnDestroy()

@@ -28,6 +28,12 @@ namespace BeaverTown
             return (runningTrips < 0 ? 0 : runningTrips) + (damBuilding ? 1 : 0);
         }
 
+        /// <summary>True when the beaver windows must show only "All task slots are busy".</summary>
+        public static bool SlotsFullMessage(int freeSlots)
+        {
+            return freeSlots < 1;
+        }
+
         public static int Free(int total, int used)
         {
             return used >= total ? 0 : total - used;

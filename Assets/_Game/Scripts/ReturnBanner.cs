@@ -48,7 +48,7 @@ namespace BeaverTown
             {
                 label.text = queue.Dequeue();
                 label.enabled = true;
-                hideAt = Time.unscaledTime + ShowSeconds;
+                hideAt = Time.unscaledTime + (queue.Count > 0 ? ShowSeconds * 0.7f : ShowSeconds);
             }
         }
 

@@ -65,6 +65,23 @@ namespace BeaverTown.EditorTools
             });
         }
 
+        [MenuItem("Tools/Debug/Add 100 XP now (Play only)")]
+        public static void AddXpNow()
+        {
+            if (!Application.isPlaying)
+            {
+                Debug.LogWarning("Debug: \"Add 100 XP now\" works only while the game is playing. Press Play first (outside Play use \"Give 100 XP\").");
+                return;
+            }
+            var progress = UnityEngine.Object.FindAnyObjectByType<BeaverTown.ProgressManager>();
+            if (progress == null)
+            {
+                Debug.LogWarning("Debug: the game is not ready yet (no ProgressManager).");
+                return;
+            }
+            progress.AddXpDebug(100);
+        }
+
         [MenuItem("Tools/Debug/Set level 1")]
         public static void SetLevel1() { SetLevel(1); }
 
