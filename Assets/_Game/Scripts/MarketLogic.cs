@@ -73,6 +73,60 @@ namespace BeaverTown
             return visible;
         }
 
+        /// <summary>A resource can be picked as the one to give: it has a source, or some of it is in store.</summary>
+        public static bool CanGive(ResourceType type, ResourceSources sources, ResourceWallet wallet)
+        {
+            return sources != null && wallet != null && IsType(type)
+                   && (sources.IsResourceAvailable(type) || wallet.Get(type) > 0.0);
+        }
+
+        /// <summary>The indexes of the available offers that take this resource.</summary>
+        public static List<int> GetOffersFor(IList<MarketOffer> offers, ResourceType giveType, ResourceSources sources, ResourceWallet wallet)
+        {
+            var found = VisibleOffers(offers, sources, wallet);
+            found.RemoveAll(i => offers[i].give != giveType);
+            return found;
+        }
+
+        /// <summary>The index of the first available offer for this pair, or -1.</summary>
+        public static int FindOffer(IList<MarketOffer> offers, ResourceType giveType, ResourceType getType, ResourceSources sources, ResourceWallet wallet)
+        {
+            foreach (int i in GetOffersFor(offers, giveType, sources, wallet))
+            {
+                if (offers[i].receive == getType) return i;
+            }
+            return -1;
+        }
+
+        /// <summary>The number of trades kept between 1 and max (1 also when nothing can be paid).</summary>
+        public static double ClampTimes(double times, double max)
+        {
+            if (!(times >= 1.0) || !(max >= 1.0)) return 1.0;
+            return Math.Floor(Math.Min(times, max));
+        }
+
+        /// <summary>The number of trades at this slider position (0..1 stands for 1..max).</summary>
+        public static double TimesFromSlider(double position, double max)
+        {
+            if (!(max > 1.0) || !(position > 0.0)) return 1.0;
+            return ClampTimes(Math.Round(1.0 + Math.Min(position, 1.0) * (max - 1.0)), max);
+        }
+
+        public static double SliderFromTimes(double times, double max)
+        {
+            if (!(max >= 1.0)) return 0.0;
+            if (max == 1.0) return 1.0;
+            return (ClampTimes(times, max) - 1.0) / (max - 1.0);
+        }
+
+        /// <summary>"Give 36 Wood, get 6 Acorns"</summary>
+        public static string PreviewText(MarketOffer offer, double times)
+        {
+            if (!IsValid(offer) || !IsWholePositive(times)) return "";
+            return "Give " + NumberFormatter.Format(offer.giveAmount * times) + " " + offer.give +
+                   ", get " + NumberFormatter.Format(offer.receiveAmount * times) + " " + offer.receive;
+        }
+
         public static bool IsValid(MarketOffer offer)
         {
             return offer != null && offer.give != offer.receive
