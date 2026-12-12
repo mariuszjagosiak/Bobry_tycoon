@@ -1,0 +1,95 @@
+using System.Collections.Generic;
+using System.Globalization;
+
+namespace BeaverTown
+{
+    /// <summary>The texts of the interface (key -> English), in one place for later translations.</summary>
+    public static class Texts
+    {
+        static readonly Dictionary<string, string> English = new Dictionary<string, string>
+        {
+            { "common.ok", "OK" },
+            { "common.close", "Close" },
+            { "common.cancel", "Cancel" },
+
+            { "hud.level", "Level {0}" },
+            { "hud.xp", "{0} / {1}" },
+            { "hud.slots", "Task slots: {0}/{1}" },
+
+            { "orders.button", "Orders" },
+            { "orders.title", "Orders" },
+            { "orders.card", "Order {0}" },
+            { "orders.wait", "New order in {0}" },
+            { "orders.reward", "+{0} XP" },
+            { "orders.deliver", "Deliver" },
+            { "orders.skip", "Skip" },
+
+            { "market.button", "Market" },
+            { "market.title", "Riverside Market" },
+            { "market.give", "You give" },
+            { "market.get", "You get" },
+            { "market.max", "Max" },
+            { "market.trade", "Trade" },
+            { "market.yes", "Yes, trade" },
+            { "market.locked", "Not available yet" },
+            { "market.none", "No trades yet. Build a dam to get new resources." },
+            { "market.select", "Select what to give and what to get" },
+            { "market.notEnough", "Not enough resources" },
+            { "market.rate", "{0} → {1}" },
+            { "market.done", "Traded: {0} {1} → {2} {3}" },
+
+            { "trip.title", "Send beavers to the forest" },
+            { "trip.send", "Send" },
+            { "trip.free", "Free beavers: {0}" },
+            { "trip.freeMax", "Free beavers: {0}  (max {1})" },
+            { "trip.load", "Load: {0} wood" },
+            { "trip.time", "Time: {0}" },
+            { "trip.boostTitle", "Boost trip" },
+            { "trip.boostLeft", "Remaining {0}, after boost {1}" },
+            { "trip.busy", "All beavers are busy." },
+            { "trip.line", "{0} beaver {1}" },
+            { "trip.lines", "{0} beavers {1}" },
+
+            { "boost.watch", "Boost (watch ad)" },
+            { "boost.no", "No thanks" },
+            { "boost.already", "Already boosted." },
+            { "ad.title", "Placeholder ad" },
+            { "ad.note", "(This is a fake ad. There is no real ad yet.)" },
+
+            { "slots.full", "All task slots are busy" },
+            { "slots.none", "No free task slot" },
+
+            { "bridge.boostTitle", "Boost construction" },
+            { "bridge.buildTitle", "Build {0}" },
+            { "bridge.upgradeTitle", "Upgrade {0}" },
+            { "bridge.build", "Build" },
+            { "bridge.upgrade", "Upgrade" },
+            { "bridge.maxTitle", "{0} - Level {1}" },
+            { "bridge.interval", "One animal every {0}." },
+            { "bridge.needLevel", "Player level {0} needed" },
+            { "bridge.levels", "Level {0} → {1}" },
+            { "bridge.freeBuilders", "Free beavers: {0}  (max {1})" },
+            { "bridge.cost", "Cost: {0} wood" },
+            { "bridge.noWood", "Not enough wood" },
+            { "bridge.builders", "Builders: {0}" },
+            { "bridge.progress", "Progress {0}%" },
+            { "bridge.pays", "A {0} pays {1}." },
+            { "bridge.and", " and " },
+
+            { "sign.level", "Level {0}" },
+            { "sign.cost", "{0} wood" },
+            { "sign.building", "Building" },
+            { "sign.upgrading", "Upgrading" },
+            { "sign.max", "Max level" }
+        };
+
+        public static bool Has(string key) => English.ContainsKey(key);
+
+        /// <summary>The text of a key with {0}, {1}, ... filled in. An unknown key shows itself.</summary>
+        public static string Get(string key, params object[] args)
+        {
+            if (!English.TryGetValue(key, out string text)) return key;
+            return args == null || args.Length == 0 ? text : string.Format(CultureInfo.InvariantCulture, text, args);
+        }
+    }
+}

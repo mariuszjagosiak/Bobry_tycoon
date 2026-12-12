@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -20,7 +21,7 @@ namespace BeaverTown
 
         public static ChopTimerText Instance { get; private set; }
 
-        readonly List<Text> lines = new List<Text>();
+        readonly List<TMP_Text> lines = new List<TMP_Text>();
         readonly Trip[] shown = new Trip[MaxLines];
         readonly List<Trip> sorted = new List<Trip>();
         TripManager trips;
@@ -45,19 +46,18 @@ namespace BeaverTown
         {
             if (label == null) return;
 
-            // In the editor the first text is visible (so you can move it); in the game it starts hidden.
+            // The text of the scene only says where the list is (so you can move it); it is not shown in the game.
             label.enabled = false;
-            lines.Add(label);
+            var outline = label.GetComponent<Outline>();
+            if (outline != null) outline.enabled = false;
             Transform parent = label.transform.parent;
-            for (int i = 1; i < MaxLines; i++)
+            for (int i = 0; i < MaxLines; i++)
             {
-                // Same style as the first line, one line lower each.
                 Vector3 p = label.transform.localPosition;
-                Text extra = WorldText.Create(parent, "TripLine" + (i + 1), new Vector2(p.x, p.y - i * LineSpacing),
+                TMP_Text line = WorldText.Create(parent, "TripLine" + (i + 1), new Vector2(p.x, p.y - i * LineSpacing),
                     label.rectTransform.sizeDelta, label.rectTransform.pivot, label.alignment, label.fontSize, "");
-                extra.enabled = false;
-                WorldText.Strengthen(extra);
-                lines.Add(extra);
+                line.enabled = false;
+                lines.Add(line);
             }
         }
 
@@ -83,12 +83,12 @@ namespace BeaverTown
                 if (!show) continue;
 
                 // The lines keep their size on the screen, so their distance does too.
-                Vector3 first = lines[0].transform.position;
-                if (i > 0) lines[i].transform.position = new Vector3(first.x, first.y - i * LineSpacing * KeepScreenSize.Factor, first.z);
+                Vector3 first = label.transform.position;
+                lines[i].transform.position = new Vector3(first.x, first.y - i * LineSpacing * KeepScreenSize.Factor, first.z);
 
                 Trip t = sorted[i];
                 int n = t.beaverIds.Count;
-                lines[i].text = n + (n == 1 ? " beaver " : " beavers ") + TimeFormatter.Format(trips.RemainingSeconds(t));
+                lines[i].text = Texts.Get(n == 1 ? "trip.line" : "trip.lines", n, TimeFormatter.Format(trips.RemainingSeconds(t)));
             }
         }
 

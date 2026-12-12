@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
@@ -8,16 +9,9 @@ namespace BeaverTown
     /// <summary>Small helpers to build uGUI (screen space) from code.</summary>
     public static class UiKit
     {
-        static Font font;
-
-        public static Font Font
-        {
-            get
-            {
-                if (font == null) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-                return font;
-            }
-        }
+        /// <summary>The colour of texts on the light parchment of the windows.</summary>
+        public static readonly Color Ink = new Color(0.27f, 0.13f, 0.03f, 1f);
+        public static readonly Color Cream = new Color(1f, 0.94f, 0.76f, 1f);
 
         /// <summary>A canvas over the game with the reference size 1920x1080.</summary>
         public static Transform MakeCanvas(string name, Transform parent, int sortingOrder)
@@ -60,6 +54,16 @@ namespace BeaverTown
             return rect;
         }
 
+        /// <summary>A picture of the skin, centred on position (from the middle of the parent).</summary>
+        public static Image MakePicture(string name, Transform parent, Sprite sprite, Vector2 size, Vector2 position,
+                                        float border = 0f, bool raycast = false)
+        {
+            var center = new Vector2(0.5f, 0.5f);
+            Image image = MakeImage(name, parent, Color.white, size, center, position, raycast).GetComponent<Image>();
+            UiSkin.Dress(image, sprite, border);
+            return image;
+        }
+
         public static void Stretch(RectTransform rect)
         {
             rect.anchorMin = Vector2.zero;
@@ -69,43 +73,72 @@ namespace BeaverTown
             rect.offsetMax = Vector2.zero;
         }
 
-        public static Text MakeText(string name, Transform parent, string content, int size, Color color, Vector2 rectSize,
-                                    Vector2 anchor, Vector2 position, TextAnchor alignment)
+        /// <summary>title = Lilita One (headings, numbers), otherwise Fredoka (descriptions).</summary>
+        public static TMP_Text MakeText(string name, Transform parent, string content, int size, Color color, Vector2 rectSize,
+                                        Vector2 anchor, Vector2 position, TextAnchor alignment, bool title = false)
         {
-            var go = new GameObject(name, typeof(RectTransform), typeof(Text));
+            var go = new GameObject(name, typeof(RectTransform));
             go.transform.SetParent(parent, false);
-            var rect = go.GetComponent<RectTransform>();
+            var text = go.AddComponent<TextMeshProUGUI>();
+            var rect = text.rectTransform;
             rect.anchorMin = anchor;
             rect.anchorMax = anchor;
             rect.pivot = anchor;
             rect.sizeDelta = rectSize;
             rect.anchoredPosition = position;
 
-            var text = go.GetComponent<Text>();
-            text.font = Font;
+            TMP_FontAsset font = title ? UiSkin.TitleFont : UiSkin.BodyFont;
+            if (font != null) text.font = font;
             text.fontSize = size;
-            text.fontStyle = FontStyle.Bold;
-            text.alignment = alignment;
-            text.horizontalOverflow = HorizontalWrapMode.Wrap;
-            text.verticalOverflow = VerticalWrapMode.Overflow;
-            text.supportRichText = true;
+            text.alignment = Alignment(alignment);
+            text.textWrappingMode = TextWrappingModes.Normal;
+            text.overflowMode = TextOverflowModes.Overflow;
+            text.richText = true;
             text.color = color;
             text.raycastTarget = false;
             text.text = content;
             return text;
         }
 
-        public static Button MakeButton(string name, Transform parent, string label, Color color, Vector2 size,
-                                        Vector2 anchor, Vector2 position, int fontSize, out Text labelText)
+        /// <summary>The text gets smaller (down to min) until it fits its rectangle.</summary>
+        public static void Shrink(TMP_Text text, float min)
         {
-            RectTransform rect = MakeImage(name, parent, color, size, anchor, position, true);
-            var button = rect.gameObject.AddComponent<Button>();
-            button.targetGraphic = rect.GetComponent<Image>();
+            text.enableAutoSizing = true;
+            text.fontSizeMax = text.fontSize;
+            text.fontSizeMin = min;
+        }
 
-            labelText = MakeText("Label", rect, label, fontSize, Color.white, size, new Vector2(0.5f, 0.5f), Vector2.zero, TextAnchor.MiddleCenter);
-            var outline = labelText.gameObject.AddComponent<Outline>();
-            outline.effectColor = new Color(0f, 0f, 0f, 0.6f);
-            outline.effectDistance = new Vector2(2f, -2f);
+        public static TextAlignmentOptions Alignment(TextAnchor anchor)
+        {
+            switch (anchor)
+            {
+                case TextAnchor.UpperLeft: return TextAlignmentOptions.TopLeft;
+                case TextAnchor.UpperCenter: return TextAlignmentOptions.Top;
+                case TextAnchor.UpperRight: return TextAlignmentOptions.TopRight;
+                case TextAnchor.MiddleLeft: return TextAlignmentOptions.Left;
+                case TextAnchor.MiddleRight: return TextAlignmentOptions.Right;
+                case TextAnchor.LowerLeft: return TextAlignmentOptions.BottomLeft;
+                case TextAnchor.LowerCenter: return TextAlignmentOptions.Bottom;
+                case TextAnchor.LowerRight: return TextAlignmentOptions.BottomRight;
+                default: return TextAlignmentOptions.Center;
+            }
+        }
+
+        /// <summary>A wooden button. While it cannot be pressed it is gray.</summary>
+        public static Button MakeButton(string name, Transform parent, string label, ButtonSkin skin, Vector2 size,
+                                        Vector2 anchor, Vector2 position, int fontSize, out TMP_Text labelText)
+        {
+            RectTransform rect = MakeImage(name, parent, Color.gray, size, anchor, position, true);
+            var image = rect.GetComponent<Image>();
+            UiSkin.Dress(image, UiSkin.Button(skin), size.y * 0.4f);
+            var button = rect.gameObject.AddComponent<Button>();
+            button.targetGraphic = image;
+            button.transition = Selectable.Transition.SpriteSwap;
+            button.spriteState = new SpriteState { disabledSprite = UiSkin.Button(ButtonSkin.Gray) };
+
+            labelText = MakeText("Label", rect, label, fontSize, Color.white, size - new Vector2(30f, 16f),
+                                 new Vector2(0.5f, 0.5f), new Vector2(0f, 3f), TextAnchor.MiddleCenter, true);
+            Shrink(labelText, 18f);
             return button;
         }
     }

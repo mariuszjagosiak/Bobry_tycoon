@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -17,17 +18,17 @@ namespace BeaverTown
             public ResourceType type;
             public Button button;
             public Image frame;
-            public Image square;
-            public Text name;
-            public Text amount;
-            public Text note; // "12 → 2" or "Not available yet"
+            public Image icon;
+            public TMP_Text name;
+            public TMP_Text amount;
+            public TMP_Text note; // "12 → 2" or "Not available yet"
         }
 
         const int Columns = 3;
-        const float CellWidth = 230f;
-        const float CellHeight = 185f;
-        const float GridTop = 320f;
-        const float GridHeight = 380f;
+        const float CellWidth = 170f;
+        const float CellStep = 190f;
+        const float FirstRow = 108f;
+        const float PanelSide = 292f; // the middle of the two inner panels of the window picture
         const float MessageSeconds = 3f;
 
         /// <summary>True while the market panel is open (taps in the world are ignored then).</summary>
@@ -52,16 +53,14 @@ namespace BeaverTown
         Button plusButton;
         Button maxButton;
         Button tradeButton;
-        static readonly Color TradeGreen = new Color(0.3f, 0.65f, 0.3f);
-        static readonly Color TradeGray = new Color(0.45f, 0.45f, 0.45f);
-        Text previewText;
-        Text messageText;
+        TMP_Text previewText;
         float messageHideAt;
+        string message;
 
         // The "Are you sure?" window over the panel.
         CanvasGroup panelGroup;
         GameObject confirm;
-        Text confirmText;
+        TMP_Text confirmText;
         Button yesButton;
         int confirmIndex;
         double confirmTimes;
@@ -87,8 +86,8 @@ namespace BeaverTown
             // The button is UNDER the order panel (900), so that panel covers it. The market panel is above it.
             Transform buttonCanvas = UiKit.MakeCanvas("MarketButtonCanvas", transform, 890);
             var bottomLeft = new Vector2(0f, 0f);
-            Button button = UiKit.MakeButton("MarketButton", buttonCanvas, "Market", new Color(0.25f, 0.5f, 0.65f),
-                new Vector2(280f, 100f), bottomLeft, new Vector2(370f, 50f), 44, out _);
+            Button button = UiKit.MakeButton("MarketButton", buttonCanvas, Texts.Get("market.button"), ButtonSkin.Blue,
+                new Vector2(280f, 110f), bottomLeft, new Vector2(370f, 45f), 46, out _);
             button.onClick.AddListener(Open);
 
             panelCanvas = UiKit.MakeCanvas("MarketPanelCanvas", transform, 950);
@@ -102,68 +101,56 @@ namespace BeaverTown
             UiKit.Stretch(dim);
             panel = dim.gameObject;
 
-            // Fits 1920x1080 and 2688x1242 (there the canvas is only about 979 units high).
-            RectTransform back = UiKit.MakeImage("MarketPanel", dim, new Color(0.12f, 0.2f, 0.26f), new Vector2(1600f, 940f), center, Vector2.zero, true);
+            // The window picture (3 : 2). Fits 1920x1080 and 2688x1242 (there the canvas is about 979 units high).
+            Transform back = UiKit.MakePicture("MarketPanel", dim, UiSkin.MarketWindow, new Vector2(1410f, 940f), Vector2.zero, 0f, true).transform;
             panelGroup = back.gameObject.AddComponent<CanvasGroup>(); // switched off while the confirmation is open
-            var gold = new Color(1f, 0.85f, 0.3f);
-            UiKit.MakeText("MarketTitle", back, "Riverside Market", 60, new Color(1f, 0.93f, 0.7f), new Vector2(900f, 80f), center, new Vector2(0f, 425f), TextAnchor.MiddleCenter);
-            UiKit.MakeText("GiveHeader", back, "You give", 44, gold, new Vector2(700f, 60f), center, new Vector2(-400f, 350f), TextAnchor.MiddleCenter);
-            UiKit.MakeText("GetHeader", back, "You get", 44, gold, new Vector2(700f, 60f), center, new Vector2(400f, 350f), TextAnchor.MiddleCenter);
-            UiKit.MakeImage("Divider", back, new Color(1f, 1f, 1f, 0.15f), new Vector2(4f, 440f), center, new Vector2(0f, 150f), false);
-            BuildGrid(back, -400f, giveCells, true);
-            BuildGrid(back, 400f, getCells, false);
+            UiKit.MakeText("MarketTitle", back, Texts.Get("market.title"), 46, Color.white, new Vector2(500f, 80f), center, new Vector2(0f, 383f), TextAnchor.MiddleCenter, true);
+            UiKit.MakeText("GiveHeader", back, Texts.Get("market.give"), 38, UiKit.Ink, new Vector2(500f, 44f), center, new Vector2(-PanelSide, 226f), TextAnchor.MiddleCenter, true);
+            UiKit.MakeText("GetHeader", back, Texts.Get("market.get"), 38, UiKit.Ink, new Vector2(500f, 44f), center, new Vector2(PanelSide, 226f), TextAnchor.MiddleCenter, true);
+            BuildGrid(back, -PanelSide, giveCells, true);
+            BuildGrid(back, PanelSide, getCells, false);
 
-            var stepColor = new Color(0.25f, 0.5f, 0.65f);
-            minusButton = UiKit.MakeButton("MinusButton", back, "-", stepColor, new Vector2(90f, 80f), center, new Vector2(-715f, -170f), 56, out _);
-            slider = BuildSlider(back, new Vector2(-410f, -170f), new Vector2(460f, 30f));
-            plusButton = UiKit.MakeButton("PlusButton", back, "+", stepColor, new Vector2(90f, 80f), center, new Vector2(-105f, -170f), 56, out _);
-            maxButton = UiKit.MakeButton("MaxButton", back, "Max", stepColor, new Vector2(140f, 80f), center, new Vector2(30f, -170f), 40, out _);
+            minusButton = UiKit.MakeButton("MinusButton", back, "-", ButtonSkin.Blue, new Vector2(72f, 68f), center, new Vector2(-515f, -226f), 48, out _);
+            slider = BuildSlider(back, new Vector2(-370f, -226f), new Vector2(180f, 30f));
+            plusButton = UiKit.MakeButton("PlusButton", back, "+", ButtonSkin.Blue, new Vector2(72f, 68f), center, new Vector2(-225f, -226f), 48, out _);
+            maxButton = UiKit.MakeButton("MaxButton", back, Texts.Get("market.max"), ButtonSkin.Blue, new Vector2(120f, 68f), center, new Vector2(-115f, -226f), 34, out _);
             minusButton.onClick.AddListener(() => SetTimes(times - 1));
             plusButton.onClick.AddListener(() => SetTimes(times + 1));
             maxButton.onClick.AddListener(() => SetTimes(double.MaxValue));
             slider.onValueChanged.AddListener(v => SetTimes(MarketLogic.TimesFromSlider(v, Max(Selected()))));
-            previewText = UiKit.MakeText("Preview", back, "", 36, Color.white, new Vector2(650f, 130f), center, new Vector2(445f, -170f), TextAnchor.MiddleCenter);
+            previewText = UiKit.MakeText("Preview", back, "", 30, UiKit.Ink, new Vector2(540f, 80f), center, new Vector2(PanelSide, -226f), TextAnchor.MiddleCenter);
+            UiKit.Shrink(previewText, 20f);
 
-            messageText = UiKit.MakeText("Message", back, "", 34, new Color(1f, 0.93f, 0.55f), new Vector2(1500f, 50f), center, new Vector2(0f, -285f), TextAnchor.MiddleCenter);
-            tradeButton = UiKit.MakeButton("TradeButton", back, "Trade", TradeGray, new Vector2(340f, 100f), center, new Vector2(-200f, -385f), 44, out _);
-            tradeButton.transition = Selectable.Transition.None; // gray or green, set in Refresh
+            tradeButton = UiKit.MakeButton("TradeButton", back, Texts.Get("market.trade"), ButtonSkin.Green, new Vector2(300f, 84f), center, new Vector2(-170f, -309f), 42, out _);
             tradeButton.onClick.AddListener(Ask);
-            Button close = UiKit.MakeButton("CloseButton", back, "Close", new Color(0.55f, 0.35f, 0.2f), new Vector2(340f, 100f), center, new Vector2(200f, -385f), 44, out _);
+            Button close = UiKit.MakeButton("CloseButton", back, Texts.Get("common.close"), ButtonSkin.Brown, new Vector2(300f, 84f), center, new Vector2(170f, -309f), 42, out _);
             close.onClick.AddListener(Close);
             BuildConfirm(dim);
             panel.SetActive(false);
         }
 
-        // One square for every resource, three in a row. More rows make the cells smaller.
+        // One slot for every resource, three in a row: the name over the icon, the amount under it.
         void BuildGrid(Transform parent, float centerX, List<Cell> cells, bool isGive)
         {
             var center = new Vector2(0.5f, 0.5f);
-            int rows = (ResourceWallet.TypeCount + Columns - 1) / Columns;
-            float step = Mathf.Min(CellHeight + 10f, GridHeight / rows);
-            float scale = step / (CellHeight + 10f);
-
             for (int i = 0; i < ResourceWallet.TypeCount; i++)
             {
                 var type = (ResourceType)i;
-                float x = centerX + (i % Columns - (Columns - 1) * 0.5f) * (CellWidth + 12f) * scale;
-                float y = GridTop - step * (i / Columns + 0.5f);
-                // The root is the frame of the selection, the cell lies on it.
-                RectTransform root = UiKit.MakeImage((isGive ? "Give" : "Get") + type, parent, Color.clear, new Vector2(CellWidth, CellHeight), center, new Vector2(x, y), true);
-                root.localScale = new Vector3(scale, scale, 1f);
-                RectTransform body = UiKit.MakeImage("Body", root, new Color(0.2f, 0.32f, 0.4f), new Vector2(CellWidth - 14f, CellHeight - 14f), center, Vector2.zero, false);
+                float x = centerX + (i % Columns - (Columns - 1) * 0.5f) * (CellWidth + 2f);
+                float y = FirstRow - CellStep * (i / Columns);
+                RectTransform root = UiKit.MakeImage((isGive ? "Give" : "Get") + type, parent, Color.clear, new Vector2(CellWidth, CellStep - 4f), center, new Vector2(x, y), true);
 
-                var cell = new Cell { type = type, frame = root.GetComponent<Image>() };
+                var cell = new Cell { type = type };
                 cell.button = root.gameObject.AddComponent<Button>();
-                cell.button.transition = Selectable.Transition.None; // the colors are set in Refresh
-                // The name over the square; the square is empty, a picture of the resource comes later.
-                cell.name = UiKit.MakeText("Name", body, type.ToString(), 26, Color.white, new Vector2(CellWidth - 18f, 30f), center, new Vector2(0f, 69f), TextAnchor.MiddleCenter);
-                cell.name.resizeTextForBestFit = true; // a long name gets smaller and stays on one line
-                cell.name.resizeTextMinSize = 12;
-                cell.name.resizeTextMaxSize = 26;
-                cell.name.verticalOverflow = VerticalWrapMode.Truncate;
-                cell.square = UiKit.MakeImage("Icon", body, Color.gray, new Vector2(86f, 86f), center, new Vector2(0f, 10f), false).GetComponent<Image>();
-                cell.amount = UiKit.MakeText("Amount", body, "", 30, Color.white, new Vector2(CellWidth - 20f, 32f), center, new Vector2(0f, -49f), TextAnchor.MiddleCenter);
-                cell.note = UiKit.MakeText("Note", body, "", 20, new Color(1f, 0.85f, 0.3f), new Vector2(CellWidth - 20f, 22f), center, new Vector2(0f, -73f), TextAnchor.MiddleCenter);
+                cell.button.transition = Selectable.Transition.None; // the looks are set in Refresh
+                cell.name = UiKit.MakeText("Name", root, type.ToString(), 24, UiKit.Ink, new Vector2(CellWidth - 4f, 28f), center, new Vector2(0f, 78f), TextAnchor.MiddleCenter, true);
+                UiKit.Shrink(cell.name, 14f);
+                cell.frame = UiKit.MakePicture("Slot", root, UiSkin.Slot(SlotSkin.Normal), new Vector2(122f, 122f), new Vector2(0f, 3f), 30f);
+                cell.icon = UiKit.MakePicture("Icon", cell.frame.transform, ResourceIcons.Get(type), new Vector2(80f, 80f), Vector2.zero);
+                cell.icon.preserveAspect = true;
+                cell.amount = UiKit.MakeText("Amount", root, "", 28, UiKit.Ink, new Vector2(CellWidth - 4f, 30f), center, new Vector2(0f, -70f), TextAnchor.MiddleCenter, true);
+                cell.note = UiKit.MakeText("Note", root, "", 17, UiKit.Ink, new Vector2(CellWidth - 4f, 20f), center, new Vector2(0f, -92f), TextAnchor.MiddleCenter);
+                UiKit.Shrink(cell.note, 12f);
                 if (isGive) cell.button.onClick.AddListener(() => PickGive(type));
                 else cell.button.onClick.AddListener(() => PickGet(type));
                 cells.Add(cell);
@@ -173,18 +160,19 @@ namespace BeaverTown
         static Slider BuildSlider(Transform parent, Vector2 position, Vector2 size)
         {
             var center = new Vector2(0.5f, 0.5f);
-            RectTransform root = UiKit.MakeImage("TimesSlider", parent, new Color(0f, 0f, 0f, 0.45f), size, center, position, true);
+            RectTransform root = UiKit.MakeImage("TimesSlider", parent, new Color(0.27f, 0.13f, 0.03f, 0.75f), size, center, position, true);
             RectTransform fillArea = UiKit.MakeImage("FillArea", root, Color.clear, Vector2.zero, center, Vector2.zero, false);
             UiKit.Stretch(fillArea);
-            RectTransform fill = UiKit.MakeImage("Fill", fillArea, new Color(0.3f, 0.65f, 0.3f), Vector2.zero, center, Vector2.zero, false);
+            RectTransform fill = UiKit.MakeImage("Fill", fillArea, new Color(0.45f, 0.75f, 0.05f), Vector2.zero, center, Vector2.zero, false);
             UiKit.Stretch(fill);
             RectTransform handleArea = UiKit.MakeImage("HandleArea", root, Color.clear, Vector2.zero, center, Vector2.zero, false);
             UiKit.Stretch(handleArea);
-            handleArea.offsetMin = new Vector2(25f, 0f);
-            handleArea.offsetMax = new Vector2(-25f, 0f);
+            handleArea.offsetMin = new Vector2(22f, 0f);
+            handleArea.offsetMax = new Vector2(-22f, 0f);
             RectTransform handle = UiKit.MakeImage("Handle", handleArea, new Color(0.96f, 0.9f, 0.75f), Vector2.zero, center, Vector2.zero, true);
             UiKit.Stretch(handle);
-            handle.sizeDelta = new Vector2(50f, 45f); // wider and higher than the track
+            handle.sizeDelta = new Vector2(48f, 30f); // wider and higher than the track
+            handle.GetComponent<Image>().sprite = UiSkin.Circle;
 
             var result = root.gameObject.AddComponent<Slider>();
             result.fillRect = fill;
@@ -195,20 +183,6 @@ namespace BeaverTown
             return result;
         }
 
-        static Color ColorOf(ResourceType type)
-        {
-            switch (type)
-            {
-                case ResourceType.Wood: return new Color(0.55f, 0.36f, 0.18f);
-                case ResourceType.Acorns: return new Color(0.72f, 0.55f, 0.15f);
-                case ResourceType.Nuts: return new Color(0.66f, 0.47f, 0.34f);
-                case ResourceType.Apples: return new Color(0.8f, 0.18f, 0.18f);
-                case ResourceType.Mushrooms: return new Color(0.55f, 0.35f, 0.62f);
-                case ResourceType.Carrots: return new Color(0.92f, 0.5f, 0.08f);
-                default: return new Color(0.25f, 0.55f, 0.55f);
-            }
-        }
-
         // A child of the panel's dark background, drawn last: it covers the whole screen and catches all clicks.
         void BuildConfirm(Transform parent)
         {
@@ -217,10 +191,11 @@ namespace BeaverTown
             UiKit.Stretch(shade);
             confirm = shade.gameObject;
 
-            RectTransform box = UiKit.MakeImage("ConfirmWindow", shade, new Color(0.96f, 0.9f, 0.75f), new Vector2(900f, 420f), center, Vector2.zero, true);
-            confirmText = UiKit.MakeText("ConfirmText", box, "", 46, new Color(0.25f, 0.15f, 0.07f), new Vector2(840f, 220f), center, new Vector2(0f, 70f), TextAnchor.MiddleCenter);
-            yesButton = UiKit.MakeButton("YesButton", box, "Yes, trade", new Color(0.3f, 0.65f, 0.3f), new Vector2(340f, 110f), center, new Vector2(-190f, -120f), 40, out _);
-            Button cancel = UiKit.MakeButton("CancelButton", box, "Cancel", new Color(0.65f, 0.4f, 0.25f), new Vector2(340f, 110f), center, new Vector2(190f, -120f), 40, out _);
+            Transform box = UiKit.MakePicture("ConfirmWindow", shade, UiSkin.PlainWindow, new Vector2(980f, 520f), Vector2.zero, 80f, true).transform;
+            confirmText = UiKit.MakeText("ConfirmText", box, "", 46, UiKit.Ink, new Vector2(780f, 220f), center, new Vector2(0f, 55f), TextAnchor.MiddleCenter);
+            UiKit.Shrink(confirmText, 28f);
+            yesButton = UiKit.MakeButton("YesButton", box, Texts.Get("market.yes"), ButtonSkin.Green, new Vector2(340f, 100f), center, new Vector2(-190f, -125f), 40, out _);
+            Button cancel = UiKit.MakeButton("CancelButton", box, Texts.Get("common.cancel"), ButtonSkin.Brown, new Vector2(340f, 100f), center, new Vector2(190f, -125f), 40, out _);
             yesButton.onClick.AddListener(Confirm);
             cancel.onClick.AddListener(CloseConfirm);
             confirm.SetActive(false);
@@ -294,7 +269,7 @@ namespace BeaverTown
             MarketOffer offer = offers[confirmIndex];
             bool can = MarketLogic.CanTrade(wallet.Store, offer, confirmTimes);
             confirmText.text = MarketLogic.ConfirmText(offer, confirmTimes) +
-                               (can ? "" : "\n<color=#C0261A>Not enough resources</color>");
+                               (can ? "" : "\n<color=#C0261A>" + Texts.Get("market.notEnough") + "</color>");
             yesButton.interactable = can;
         }
 
@@ -304,7 +279,7 @@ namespace BeaverTown
             give = null;
             get = null;
             times = 1;
-            messageText.text = "";
+            message = null;
             panel.SetActive(true);
             IsOpen = true;
             Refresh();
@@ -326,10 +301,10 @@ namespace BeaverTown
             }
             saveSystem.SaveNow();
             MarketOffer o = offers[index];
-            string text = "Traded: " + NumberFormatter.Format(o.giveAmount * amount) + " " + o.give +
-                          " → " + NumberFormatter.Format(o.receiveAmount * amount) + " " + o.receive;
+            string text = Texts.Get("market.done", NumberFormatter.Format(o.giveAmount * amount), o.give,
+                                    NumberFormatter.Format(o.receiveAmount * amount), o.receive);
             Traded?.Invoke(text);
-            messageText.text = text; // the banner of the game is hidden behind the panel
+            message = text; // the messages of the game are hidden behind the panel
             messageHideAt = Time.unscaledTime + MessageSeconds;
             times = 1;
             Refresh();
@@ -340,7 +315,7 @@ namespace BeaverTown
             if (!IsOpen) return;
             Refresh(); // the dam toll and returning beavers change the amounts
             if (confirm.activeSelf) RefreshConfirm();
-            if (Time.unscaledTime >= messageHideAt) messageText.text = "";
+            if (Time.unscaledTime >= messageHideAt) message = null;
         }
 
         void Refresh()
@@ -353,15 +328,15 @@ namespace BeaverTown
             foreach (Cell cell in giveCells)
             {
                 bool open = MarketLogic.CanGive(cell.type, sources, store);
-                Paint(cell, open, open, give == cell.type, open ? "" : "Not available yet");
+                Paint(cell, open, open, give == cell.type, open ? "" : Texts.Get("market.locked"));
             }
             foreach (Cell cell in getCells)
             {
                 bool open = sources.IsResourceAvailable(cell.type);
                 int offer = give == null ? -1 : MarketLogic.FindOffer(offers, give.Value, cell.type, sources, store);
-                string note = !open ? "Not available yet"
+                string note = !open ? Texts.Get("market.locked")
                     : offer < 0 ? ""
-                    : NumberFormatter.Format(offers[offer].giveAmount) + " → " + NumberFormatter.Format(offers[offer].receiveAmount);
+                    : Texts.Get("market.rate", NumberFormatter.Format(offers[offer].giveAmount), NumberFormatter.Format(offers[offer].receiveAmount));
                 Paint(cell, open, offer >= 0, get == cell.type, note);
             }
 
@@ -373,31 +348,34 @@ namespace BeaverTown
             minusButton.interactable = max >= 1 && times > 1;
             plusButton.interactable = times < max;
             maxButton.interactable = times < max;
-            bool canTrade = MarketLogic.CanPressTrade(store, offers, index, times);
-            tradeButton.interactable = canTrade;
-            tradeButton.image.color = canTrade ? TradeGreen : TradeGray;
+            // Gray while there is no source or not enough (the button swaps its picture itself).
+            tradeButton.interactable = MarketLogic.CanPressTrade(store, offers, index, times);
 
-            if (MarketLogic.VisibleOffers(offers, sources, store).Count == 0)
-                previewText.text = "No trades yet. Build a dam to get new resources.";
+            if (message != null)
+                previewText.text = message;
+            else if (MarketLogic.VisibleOffers(offers, sources, store).Count == 0)
+                previewText.text = Texts.Get("market.none");
             else if (index < 0)
-                previewText.text = "Select what to give and what to get";
+                previewText.text = Texts.Get("market.select");
             else
                 previewText.text = MarketLogic.PreviewText(offers[index], times) +
-                                   (max >= 1 ? "" : "\n<color=#FF7B6B>Not enough resources</color>");
+                                   (max >= 1 ? "" : "\n<color=#C0261A>" + Texts.Get("market.notEnough") + "</color>");
         }
 
         // known = the resource can be shown in color; active = it can be clicked now.
         void Paint(Cell cell, bool known, bool active, bool selected, string note)
         {
             cell.button.interactable = active;
-            cell.frame.color = selected ? new Color(1f, 0.9f, 0.2f) : Color.clear;
-            Color color = known ? ColorOf(cell.type) : new Color(0.35f, 0.35f, 0.35f);
-            float alpha = active || selected ? 1f : 0.45f;
-            color.a = alpha;
-            cell.square.color = color;
-            var white = new Color(1f, 1f, 1f, alpha);
-            cell.name.color = white;
-            cell.amount.color = white;
+            SlotSkin skin = selected ? SlotSkin.Selected : known && active ? SlotSkin.Normal : SlotSkin.Off;
+            Sprite frame = UiSkin.Slot(skin);
+            if (cell.frame.sprite != frame) cell.frame.sprite = frame;
+            float alpha = active || selected ? 1f : 0.5f;
+            cell.icon.color = known ? new Color(1f, 1f, 1f, alpha) : new Color(0.3f, 0.3f, 0.3f, alpha);
+            var ink = UiKit.Ink;
+            ink.a = active || selected ? 1f : 0.6f;
+            cell.name.color = ink;
+            cell.amount.color = ink;
+            cell.note.color = ink;
             cell.amount.text = NumberFormatter.Format(wallet.Store.Get(cell.type));
             cell.note.text = note;
         }

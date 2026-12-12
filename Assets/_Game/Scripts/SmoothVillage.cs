@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace BeaverTown
 {
@@ -46,8 +45,6 @@ namespace BeaverTown
             if (lines != null)
             {
                 lines.transform.localPosition = new Vector3(0f, height + 0.06f + 2f * ChopTimerText.LineSpacing, 0f);
-                Text first = lines.GetComponent<Text>();
-                if (first != null) WorldText.Strengthen(first);
             }
 
             // The trip list is a text: it must not be hidden behind nearer objects.

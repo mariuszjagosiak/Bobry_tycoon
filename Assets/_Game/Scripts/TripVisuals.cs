@@ -1,6 +1,6 @@
 using System.Collections;
+using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace BeaverTown
 {
@@ -23,7 +23,7 @@ namespace BeaverTown
         Transform world;
         Sprite beaverSprite;
         BeaverAnimator treeBeaver;
-        Text countLabel;
+        TMP_Text countLabel;
         bool treeBeaverShown;
         int walkersGoingToTree; // walkers that have not reached the tree yet
         Vector3 doorPosition;
@@ -61,7 +61,6 @@ namespace BeaverTown
                 countLabel = WorldText.Create(world, "WorkerCountText", Vector2.zero, new Vector2(40f, 14f),
                     new Vector2(0.5f, 0f), TextAnchor.LowerCenter, 12, "");
                 countLabel.enabled = false;
-                WorldText.Strengthen(countLabel); // readable on the bright tree
             }
             trips.TripStarted += OnTripStarted;
             trips.TripReturned += OnTripReturned;

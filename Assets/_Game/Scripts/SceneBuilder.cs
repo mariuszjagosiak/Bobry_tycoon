@@ -57,12 +57,12 @@ namespace BeaverTown
             tapInput.Init(gameCamera, chopper);
 
             // Trip list: the first line sits just above the highest point of the crown (more lines go below it). You can move it in the Scene view.
-            Text timerText = WorldText.Create(tree, "ChopTimerText", crownTop + new Vector2(0f, 0.06f),
+            Text timerText = WorldText.CreateLegacy(tree, "ChopTimerText", crownTop + new Vector2(0f, 0.06f),
                 new Vector2(64f, 14f), new Vector2(0.5f, 0f), TextAnchor.LowerCenter, 12, "3 beavers 4:12");
             timerText.gameObject.AddComponent<ChopTimerText>().Init(chopper, timerText);
 
             // Wood counter: top center of the view, same font, outline and color as the trip list.
-            Text woodText = WorldText.Create(world, "WoodText", WoodTextPosition,
+            Text woodText = WorldText.CreateLegacy(world, "WoodText", WoodTextPosition,
                 new Vector2(200f, 20f), new Vector2(0.5f, 1f), TextAnchor.UpperCenter, 16, "Wood: 0");
             woodText.gameObject.AddComponent<WoodCounterUI>().Init(wallet, woodText);
 

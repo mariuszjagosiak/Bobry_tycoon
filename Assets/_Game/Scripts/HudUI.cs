@@ -1,5 +1,5 @@
+using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace BeaverTown
 {
@@ -10,10 +10,7 @@ namespace BeaverTown
     public class HudUI : MonoBehaviour
     {
         const float CounterTop = 20f;
-        const float LineHeight = 48f;
-
-        Text counter;
-        Text message;
+        TMP_Text message;
         MessageQueue queue;
         float gap;
 
@@ -30,12 +27,10 @@ namespace BeaverTown
             UiKit.EnsureEventSystem();
             Transform canvas = UiKit.MakeCanvas("HudCanvas", transform, 800);
             var top = new Vector2(0.5f, 1f);
-            counter = UiKit.MakeText("ResourceCounter", canvas, "", 40, Color.white, new Vector2(900f, LineHeight), top,
-                                     new Vector2(0f, -CounterTop), TextAnchor.UpperCenter);
-            message = UiKit.MakeText("Message", canvas, "", 36, new Color(1f, 0.93f, 0.55f), new Vector2(1100f, LineHeight), top,
+            RectTransform counter = UiKit.MakeImage("ResourceCounter", canvas, Color.clear, new Vector2(900f, WoodCounterUI.LineHeight),
+                                                    top, new Vector2(0f, -CounterTop), false);
+            message = UiKit.MakeText("Message", canvas, "", 36, new Color(1f, 0.93f, 0.55f), new Vector2(1100f, 48f), top,
                                      new Vector2(0f, -CounterTop - gap), TextAnchor.UpperCenter);
-            WorldText.Strengthen(counter);
-            WorldText.Strengthen(message);
             message.enabled = false;
             gameObject.AddComponent<WoodCounterUI>().Init(wallet, counter);
         }
@@ -57,7 +52,7 @@ namespace BeaverTown
             color.a = alpha;
             message.color = color;
             // Under the counter, also when that has more lines.
-            message.rectTransform.anchoredPosition = new Vector2(0f, -CounterTop - gap - (WoodCounterUI.Lines - 1) * LineHeight);
+            message.rectTransform.anchoredPosition = new Vector2(0f, -CounterTop - gap - (WoodCounterUI.Lines - 1) * WoodCounterUI.LineHeight);
         }
     }
 }

@@ -58,7 +58,7 @@ MonoBehaviour:
     rampDrop: 0.25
   - rampLength: 0.13
     rampDrop: 0.36
-  cameraStart: {x: 390, y: 650}
+  cameraStart: {x: 450, y: 650}
   tapThreshold: 0.015
   glideDamping: 5
   maxGlideSpeed: 25

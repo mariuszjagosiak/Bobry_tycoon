@@ -1,6 +1,6 @@
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace BeaverTown
 {
@@ -25,7 +25,7 @@ namespace BeaverTown
         class Popup
         {
             public SpriteRenderer Icon;
-            public Text Label;
+            public TMP_Text Label;
             public Vector3 Start;
             public float Time;
             public bool Alive;

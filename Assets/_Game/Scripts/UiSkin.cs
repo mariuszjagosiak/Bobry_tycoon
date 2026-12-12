@@ -1,0 +1,175 @@
+using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+using UnityEngine.TextCore.LowLevel;
+using UnityEngine.UI;
+
+namespace BeaverTown
+{
+    public enum ButtonSkin { Green, Brown, Blue, Gray }
+
+    public enum SlotSkin { Normal, Selected, Off }
+
+    /// <summary>
+    /// The fonts (TextMeshPro assets made at Play from the ttf files, dynamic atlas) and the pictures of the
+    /// interface (Resources/Art/Smooth/UI). Rects below are in picture pixels, counted from the bottom left.
+    /// </summary>
+    public static class UiSkin
+    {
+        const string Folder = "Art/Smooth/UI/";
+        static readonly Color Outline = new Color(0.24f, 0.11f, 0.02f, 1f);
+
+        // ---- fonts ----
+
+        static TMP_FontAsset titleFont, bodyFont;
+
+        /// <summary>Lilita One: headings and numbers.</summary>
+        public static TMP_FontAsset TitleFont
+        {
+            get
+            {
+                if (titleFont == null) Build();
+                return titleFont;
+            }
+        }
+
+        /// <summary>Fredoka: descriptions.</summary>
+        public static TMP_FontAsset BodyFont
+        {
+            get
+            {
+                if (bodyFont == null) Build();
+                return bodyFont;
+            }
+        }
+
+        static void Build()
+        {
+            titleFont = MakeFont("LilitaOne-Regular");
+            bodyFont = MakeFont("Fredoka-SemiBold");
+            // A letter missing in one font is taken from the other.
+            if (titleFont != null && bodyFont != null && titleFont != bodyFont)
+            {
+                titleFont.fallbackFontAssetTable = new List<TMP_FontAsset> { bodyFont };
+                bodyFont.fallbackFontAssetTable = new List<TMP_FontAsset> { titleFont };
+            }
+        }
+
+        static TMP_FontAsset MakeFont(string name)
+        {
+            var font = Resources.Load<Font>("Fonts/" + name);
+            TMP_FontAsset asset = font == null ? null
+                : TMP_FontAsset.CreateFontAsset(font, 90, 9, GlyphRenderMode.SDFAA, 1024, 1024, AtlasPopulationMode.Dynamic, true);
+            if (asset == null)
+            {
+                Debug.LogWarning("Font " + name + " could not be used, the default one is shown.");
+                return TMP_Settings.defaultFontAsset;
+            }
+            asset.name = name;
+            asset.TryAddCharacters(Characters(), out _); // any other letter is added when it is first shown
+
+            Material material = asset.material;
+            Shader shader = Shader.Find("TextMeshPro/Distance Field"); // the outline always works with it
+            if (shader != null) material.shader = shader;
+            material.SetFloat(ShaderUtilities.ID_FaceDilate, 0.1f);
+            material.SetFloat(ShaderUtilities.ID_OutlineWidth, 0.2f);
+            material.SetColor(ShaderUtilities.ID_OutlineColor, Outline);
+            return asset;
+        }
+
+        // ASCII and the extended Latin letters (Polish, German, French, Spanish, ...), and a few signs.
+        static string Characters()
+        {
+            var text = new System.Text.StringBuilder();
+            for (int c = 0x20; c <= 0x7E; c++) text.Append((char)c);
+            for (int c = 0xA0; c <= 0x24F; c++) text.Append((char)c);
+            text.Append("→–—‘’‚“”„…€");
+            return text.ToString();
+        }
+
+        // ---- pictures ----
+
+        static readonly Dictionary<string, Sprite> sprites = new Dictionary<string, Sprite>();
+
+        static Sprite Get(string name, float x, float y, float width, float height, Vector4 border, Vector2 pivot)
+        {
+            string key = name + x + "," + y;
+            if (sprites.TryGetValue(key, out Sprite sprite) && sprite != null) return sprite;
+
+            var texture = Resources.Load<Texture2D>(Folder + name);
+            if (texture == null)
+            {
+                Debug.LogWarning("Smooth art: " + Folder + name + " is missing.");
+                return null;
+            }
+            sprite = Sprite.Create(texture, new Rect(x, y, width, height), pivot, 100f, 0, SpriteMeshType.FullRect, border);
+            sprites[key] = sprite;
+            return sprite;
+        }
+
+        static readonly Vector2 Middle = new Vector2(0.5f, 0.5f);
+
+        /// <summary>The whole market window (ribbon on top, two inner panels), 1536 x 1024.</summary>
+        public static Sprite MarketWindow => Get("ui_window", 0, 0, 1536, 1024, Vector4.zero, Middle);
+
+        /// <summary>The same wooden frame without ribbon and panels; it can be stretched (9 slices).</summary>
+        public static Sprite PlainWindow => Get("ui_window_plain", 0, 0, 1512, 956, new Vector4(180, 180, 180, 180), Middle);
+
+        public static Sprite Button(ButtonSkin skin) =>
+            Get("ui_buttons", 4 + 512 * (int)skin, 3, 504, 250, new Vector4(100, 100, 100, 100), Middle);
+
+        public static Sprite Slot(SlotSkin skin)
+        {
+            float x = skin == SlotSkin.Normal ? 65 : skin == SlotSkin.Selected ? 747 : 1430;
+            return Get("ui_slot", x, 13, skin == SlotSkin.Off ? 677 : 680, 698, new Vector4(190, 190, 190, 190), Middle);
+        }
+
+        /// <summary>The wooden frame of a bar (2058 x 308).</summary>
+        public static Sprite BarFrame => Get("ui_bar", 57, 307, 2058, 308, Vector4.zero, Middle);
+        public static Sprite BarFill => Get("ui_bar", 78, 87, 2016, 111, Vector4.zero, Middle);
+
+        /// <summary>The empty wooden sign; the pivot is the foot of its post.</summary>
+        public static Sprite Sign => Get("ui_sign", 11, 76, 1230, 1100, Vector4.zero, new Vector2(0.5f, 0f));
+
+        static Sprite circle;
+
+        /// <summary>A white disc with a soft edge (for the number badge).</summary>
+        public static Sprite Circle
+        {
+            get
+            {
+                if (circle != null) return circle;
+                const int size = 64;
+                var texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+                for (int y = 0; y < size; y++)
+                {
+                    for (int x = 0; x < size; x++)
+                    {
+                        float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(size, size) * 0.5f);
+                        texture.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Clamp01(size * 0.5f - d)));
+                    }
+                }
+                texture.Apply();
+                circle = Sprite.Create(texture, new Rect(0, 0, size, size), Middle, size);
+                return circle;
+            }
+        }
+
+        /// <summary>Puts a picture on an Image. border = how wide the sliced edge is shown (0 = not sliced).</summary>
+        public static void Dress(Image image, Sprite sprite, float border = 0f)
+        {
+            if (sprite == null) return; // the plain colour stays
+            image.sprite = sprite;
+            image.color = Color.white;
+            if (border > 0f && sprite.border.x > 0f)
+            {
+                image.type = Image.Type.Sliced;
+                image.pixelsPerUnitMultiplier = sprite.border.x / border;
+            }
+            else
+            {
+                image.type = Image.Type.Simple;
+            }
+        }
+    }
+}

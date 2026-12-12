@@ -1,8 +1,7 @@
 using System;
 using System.Collections;
+using TMPro;
 using UnityEngine;
-using UnityEngine.EventSystems;
-using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 
 namespace BeaverTown
@@ -15,6 +14,8 @@ namespace BeaverTown
     public class TripWindows : MonoBehaviour
     {
         const float FakeAdSeconds = 2f;
+        const float ButtonSide = 225f;
+        const float ButtonRow = -205f;
 
         enum Mode { None, Send, Message, Boost, BuildBridge, BridgeBoost }
 
@@ -24,19 +25,18 @@ namespace BeaverTown
 
         TripManager trips;
         BridgeManager bridge;
-        Font font;
         GameObject root;
         GameObject adPanel;
         GameObject stepper;
-        Text titleText;
-        Text bodyText;
-        Text countText;
+        TMP_Text titleText;
+        TMP_Text bodyText;
+        TMP_Text countText;
         Button minusButton;
         Button plusButton;
         Button primaryButton;
         Button secondaryButton;
-        Text primaryLabel;
-        Text secondaryLabel;
+        TMP_Text primaryLabel;
+        TMP_Text secondaryLabel;
         RectTransform primaryRect;
         RectTransform secondaryRect;
 
@@ -72,14 +72,14 @@ namespace BeaverTown
 
             if (trips.FreeCount < 1)
             {
-                ShowMessage("All beavers are busy.");
+                ShowMessage(Texts.Get("trip.busy"));
                 return;
             }
 
             mode = Mode.Send;
             count = trips.FreeCount; // the most natural start: send everybody
-            titleText.text = "Send beavers to the forest";
-            SetButtons("Send", "Cancel");
+            titleText.text = Texts.Get("trip.title");
+            SetButtons(Texts.Get("trip.send"), Texts.Get("common.cancel"));
             stepper.SetActive(true);
             OpenRoot();
             RefreshSend();
@@ -93,14 +93,14 @@ namespace BeaverTown
 
             if (trip.boosted)
             {
-                ShowMessage("Already boosted.");
+                ShowMessage(Texts.Get("boost.already"));
                 return;
             }
 
             mode = Mode.Boost;
             boostTrip = trip;
-            titleText.text = "Boost trip";
-            SetButtons("Boost (watch ad)", "No thanks");
+            titleText.text = Texts.Get("trip.boostTitle");
+            SetButtons(Texts.Get("boost.watch"), Texts.Get("boost.no"));
             stepper.SetActive(false);
             OpenRoot();
             RefreshBoost();
@@ -117,32 +117,32 @@ namespace BeaverTown
             {
                 if (bridge.Boosted)
                 {
-                    ShowMessage("Already boosted.", bridge.Name);
+                    ShowMessage(Texts.Get("boost.already"), bridge.Name);
                     return;
                 }
                 mode = Mode.BridgeBoost;
-                titleText.text = "Boost construction";
-                SetButtons("Boost (watch ad)", "No thanks");
+                titleText.text = Texts.Get("bridge.boostTitle");
+                SetButtons(Texts.Get("boost.watch"), Texts.Get("boost.no"));
                 stepper.SetActive(false);
                 OpenRoot();
                 RefreshBridgeBoost();
             }
             else if (bridge.Next == null)
             {
-                ShowMessage(TollText(bridge) + "One animal every " + TimeFormatter.Format(bridge.CrossingInterval) + ".",
-                            bridge.Name + " - Level " + bridge.Level);
+                ShowMessage(TollText(bridge) + Texts.Get("bridge.interval", TimeFormatter.Format(bridge.CrossingInterval)),
+                            Texts.Get("bridge.maxTitle", bridge.Name, bridge.Level));
             }
             else
             {
                 if (bridge.FreeBeavers < 1)
                 {
-                    ShowMessage("All beavers are busy.");
+                    ShowMessage(Texts.Get("trip.busy"));
                     return;
                 }
                 mode = Mode.BuildBridge;
                 count = 1; // one beaver to start with, the player adds more with +
-                titleText.text = (bridge.Level == 0 ? "Build " : "Upgrade ") + bridge.Name;
-                SetButtons(bridge.Level == 0 ? "Build" : "Upgrade", "Cancel");
+                titleText.text = Texts.Get(bridge.Level == 0 ? "bridge.buildTitle" : "bridge.upgradeTitle", bridge.Name);
+                SetButtons(Texts.Get(bridge.Level == 0 ? "bridge.build" : "bridge.upgrade"), Texts.Get("common.cancel"));
                 stepper.SetActive(true);
                 OpenRoot();
                 RefreshBuild();
@@ -155,15 +155,15 @@ namespace BeaverTown
             var sb = new System.Text.StringBuilder();
             foreach (TollAnimal animal in bridge.Animals)
             {
-                sb.Append("A ").Append(animal.Name).Append(" pays ");
+                var pays = new System.Text.StringBuilder();
                 for (int i = 0; i < animal.Pays.Length; i++)
                 {
-                    if (i > 0) sb.Append(" and ");
+                    if (i > 0) pays.Append(Texts.Get("bridge.and"));
                     TollPart part = animal.Pays[i];
-                    sb.Append(NumberFormatter.Format(part.Amount)).Append(' ')
-                      .Append(ResourceNames.Word(part.Resource, part.Amount).ToLowerInvariant());
+                    pays.Append(NumberFormatter.Format(part.Amount)).Append(' ')
+                        .Append(ResourceNames.Word(part.Resource, part.Amount).ToLowerInvariant());
                 }
-                sb.Append(".\n");
+                sb.Append(Texts.Get("bridge.pays", animal.Name, pays.ToString())).Append('\n');
             }
             return sb.ToString();
         }
@@ -173,7 +173,7 @@ namespace BeaverTown
             mode = Mode.Message;
             titleText.text = title;
             bodyText.text = text;
-            SetButtons("OK", null);
+            SetButtons(Texts.Get("common.ok"), null);
             stepper.SetActive(false);
             OpenRoot();
         }
@@ -224,9 +224,9 @@ namespace BeaverTown
             full = TaskSlotLogic.SlotsFullMessage(full ? 0 : 1);
             stepper.SetActive(!full);
             primaryButton.gameObject.SetActive(!full);
-            secondaryLabel.text = full ? "Close" : "Cancel";
-            secondaryRect.anchoredPosition = new Vector2(full ? 0f : 250f, -215f);
-            if (full) bodyText.text = "All task slots are busy";
+            secondaryLabel.text = Texts.Get(full ? "common.close" : "common.cancel");
+            secondaryRect.anchoredPosition = new Vector2(full ? 0f : ButtonSide, ButtonRow);
+            if (full) bodyText.text = Texts.Get("slots.full");
             return full;
         }
 
@@ -240,9 +240,9 @@ namespace BeaverTown
             if (ApplySlotsFull(!slot)) return;
 
             countText.text = count.ToString();
-            bodyText.text = "Free beavers: " + free + (trips.MaxBeavers > 0 ? "  (max " + trips.MaxBeavers + ")" : "") + "\n" +
-                            "Load: " + NumberFormatter.Format(trips.PreviewLoad(count)) + " wood\n" +
-                            "Time: " + TimeFormatter.Format(trips.TripSeconds);
+            bodyText.text = (trips.MaxBeavers > 0 ? Texts.Get("trip.freeMax", free, trips.MaxBeavers) : Texts.Get("trip.free", free)) + "\n" +
+                            Texts.Get("trip.load", NumberFormatter.Format(trips.PreviewLoad(count))) + "\n" +
+                            Texts.Get("trip.time", TimeFormatter.Format(trips.TripSeconds));
             minusButton.interactable = count > 1;
             plusButton.interactable = count < max;
             primaryButton.interactable = !adRunning;
@@ -260,12 +260,12 @@ namespace BeaverTown
 
             countText.text = count.ToString();
             bool levelOk = bridge.PlayerLevel >= next.requiredPlayerLevel;
-            string required = "Player level " + next.requiredPlayerLevel + " needed";
-            bodyText.text = "Level " + bridge.Level + " → " + (bridge.Level + 1) + "   " +
+            string required = Texts.Get("bridge.needLevel", next.requiredPlayerLevel);
+            bodyText.text = Texts.Get("bridge.levels", bridge.Level, bridge.Level + 1) + "   " +
                             (levelOk ? required : "<color=#C0261A>" + required + "</color>") + "\n" +
-                            "Free beavers: " + free + "  (max " + next.maxBuilders + ")\n" +
-                            "Cost: " + NumberFormatter.Format(next.woodCost) + " wood\n" +
-                            "Time: " + TimeFormatter.Format(bridge.BuildSecondsFor(count));
+                            Texts.Get("bridge.freeBuilders", free, next.maxBuilders) + "\n" +
+                            Texts.Get("bridge.cost", NumberFormatter.Format(next.woodCost)) + "\n" +
+                            Texts.Get("trip.time", TimeFormatter.Format(bridge.BuildSecondsFor(count)));
             minusButton.interactable = count > 1;
             plusButton.interactable = count < max;
             primaryButton.interactable = levelOk && !adRunning;
@@ -275,16 +275,17 @@ namespace BeaverTown
         {
             double remaining = bridge.RemainingBuildSeconds();
             double after = remaining * Mathf.Clamp01(bridge.BoostFactor);
-            bodyText.text = "Builders: " + bridge.BuilderCount + "   Level " + bridge.Level + " → " + bridge.TargetLevel + "\n" +
-                            "Progress " + Mathf.FloorToInt((float)(bridge.Progress * 100.0)) + "%\n" +
-                            "Remaining " + TimeFormatter.Format(remaining) + ", after boost " + TimeFormatter.Format(after);
+            bodyText.text = Texts.Get("bridge.builders", bridge.BuilderCount) + "   " +
+                            Texts.Get("bridge.levels", bridge.Level, bridge.TargetLevel) + "\n" +
+                            Texts.Get("bridge.progress", Mathf.FloorToInt((float)(bridge.Progress * 100.0))) + "\n" +
+                            Texts.Get("trip.boostLeft", TimeFormatter.Format(remaining), TimeFormatter.Format(after));
         }
 
         void RefreshBoost()
         {
             double remaining = trips.RemainingSeconds(boostTrip);
             double after = remaining * Mathf.Clamp01(trips.BoostFactor);
-            bodyText.text = "Remaining " + TimeFormatter.Format(remaining) + ", after boost " + TimeFormatter.Format(after);
+            bodyText.text = Texts.Get("trip.boostLeft", TimeFormatter.Format(remaining), TimeFormatter.Format(after));
         }
 
         // ---- button actions ----
@@ -327,9 +328,9 @@ namespace BeaverTown
                     Close();
                     if (!bridge.TryBuild(builders, out string error))
                     {
-                        if (error == "not enough wood") ShowMessage("Not enough wood");
-                        else if (error == "all beavers are busy") ShowMessage("All beavers are busy.");
-                        else if (error == "No free task slot") ShowMessage("No free task slot");
+                        if (error == "not enough wood") ShowMessage(Texts.Get("bridge.noWood"));
+                        else if (error == "all beavers are busy") ShowMessage(Texts.Get("trip.busy"));
+                        else if (error == "No free task slot") ShowMessage(Texts.Get("slots.none"));
                         else Debug.LogWarning("Bridge: could not start building: " + error);
                     }
                     break;
@@ -366,142 +367,66 @@ namespace BeaverTown
             primaryLabel.text = primary;
             primaryButton.gameObject.SetActive(true);
             primaryButton.interactable = true;
-            primaryRect.anchoredPosition = new Vector2(secondary == null ? 0f : -250f, -215f);
+            primaryRect.anchoredPosition = new Vector2(secondary == null ? 0f : -ButtonSide, ButtonRow);
 
             secondaryButton.gameObject.SetActive(secondary != null);
             if (secondary != null)
             {
                 secondaryLabel.text = secondary;
                 secondaryButton.interactable = true;
-                secondaryRect.anchoredPosition = new Vector2(250f, -215f);
+                secondaryRect.anchoredPosition = new Vector2(ButtonSide, ButtonRow);
             }
         }
 
         void EnsureBuilt()
         {
             if (root != null) return;
-
-            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            EnsureEventSystem();
+            UiKit.EnsureEventSystem();
 
             // Canvas on top of everything, reference size 1920x1080.
-            root = new GameObject("WindowsCanvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
-            root.transform.SetParent(transform, false);
-            var canvas = root.GetComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 1000;
-            var scaler = root.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 0.5f;
+            root = UiKit.MakeCanvas("WindowsCanvas", transform, 1000).gameObject;
+            var center = new Vector2(0.5f, 0.5f);
 
             // Dark background over the whole screen (also blocks clicks behind the window).
-            Transform dim = MakeImage("Dim", root.transform, new Color(0f, 0f, 0f, 0.65f), Vector2.zero, Vector2.zero, true);
-            Stretch(dim);
+            RectTransform dim = UiKit.MakeImage("Dim", root.transform, new Color(0f, 0f, 0f, 0.65f), Vector2.zero, center, Vector2.zero, true);
+            UiKit.Stretch(dim);
 
-            Transform panel = MakeImage("Panel", dim, new Color(0.96f, 0.9f, 0.75f), new Vector2(1100f, 640f), Vector2.zero, true);
-            var darkBrown = new Color(0.25f, 0.15f, 0.07f);
-            titleText = MakeText("Title", panel, "", 64, darkBrown, new Vector2(1000f, 110f), new Vector2(0f, 235f));
-            bodyText = MakeText("Body", panel, "", 42, darkBrown, new Vector2(960f, 190f), new Vector2(0f, 95f));
+            Transform panel = UiKit.MakePicture("Panel", dim, UiSkin.PlainWindow, new Vector2(1180f, 720f), Vector2.zero, 85f, true).transform;
+            titleText = UiKit.MakeText("Title", panel, "", 60, UiKit.Ink, new Vector2(960f, 90f), center, new Vector2(0f, 220f), TextAnchor.MiddleCenter, true);
+            UiKit.Shrink(titleText, 34f);
+            bodyText = UiKit.MakeText("Body", panel, "", 40, UiKit.Ink, new Vector2(950f, 210f), center, new Vector2(0f, 70f), TextAnchor.MiddleCenter);
+            UiKit.Shrink(bodyText, 24f);
 
             // Row with "-", the number and "+" (only in the send window).
             stepper = new GameObject("Stepper", typeof(RectTransform));
             stepper.transform.SetParent(panel, false);
-            ((RectTransform)stepper.transform).anchoredPosition = new Vector2(0f, -45f);
-            minusButton = MakeButton("MinusButton", stepper.transform, "-", new Color(0.75f, 0.35f, 0.25f),
-                new Vector2(110f, 100f), new Vector2(-170f, 0f), 64, out _);
-            plusButton = MakeButton("PlusButton", stepper.transform, "+", new Color(0.3f, 0.65f, 0.3f),
-                new Vector2(110f, 100f), new Vector2(170f, 0f), 64, out _);
-            countText = MakeText("Count", stepper.transform, "1", 72, darkBrown, new Vector2(160f, 100f), Vector2.zero);
+            ((RectTransform)stepper.transform).anchoredPosition = new Vector2(0f, -85f);
+            minusButton = UiKit.MakeButton("MinusButton", stepper.transform, "-", ButtonSkin.Brown,
+                new Vector2(110f, 90f), center, new Vector2(-170f, 0f), 60, out _);
+            plusButton = UiKit.MakeButton("PlusButton", stepper.transform, "+", ButtonSkin.Green,
+                new Vector2(110f, 90f), center, new Vector2(170f, 0f), 60, out _);
+            countText = UiKit.MakeText("Count", stepper.transform, "1", 70, UiKit.Ink, new Vector2(160f, 90f), center, Vector2.zero, TextAnchor.MiddleCenter, true);
             minusButton.onClick.AddListener(OnMinus);
             plusButton.onClick.AddListener(OnPlus);
 
-            primaryButton = MakeButton("PrimaryButton", panel, "", new Color(0.3f, 0.65f, 0.3f),
-                new Vector2(460f, 120f), new Vector2(-250f, -215f), 38, out primaryLabel);
-            secondaryButton = MakeButton("SecondaryButton", panel, "", new Color(0.65f, 0.4f, 0.25f),
-                new Vector2(460f, 120f), new Vector2(250f, -215f), 38, out secondaryLabel);
+            primaryButton = UiKit.MakeButton("PrimaryButton", panel, "", ButtonSkin.Green,
+                new Vector2(420f, 110f), center, new Vector2(-ButtonSide, ButtonRow), 40, out primaryLabel);
+            secondaryButton = UiKit.MakeButton("SecondaryButton", panel, "", ButtonSkin.Brown,
+                new Vector2(420f, 110f), center, new Vector2(ButtonSide, ButtonRow), 40, out secondaryLabel);
             primaryRect = (RectTransform)primaryButton.transform;
             secondaryRect = (RectTransform)secondaryButton.transform;
             primaryButton.onClick.AddListener(OnPrimary);
             secondaryButton.onClick.AddListener(OnSecondary);
 
             // The fake ad: clearly marked as a placeholder.
-            Transform ad = MakeImage("PlaceholderAd", root.transform, new Color(0.1f, 0.05f, 0.2f, 0.95f), Vector2.zero, Vector2.zero, true);
-            Stretch(ad);
-            MakeText("AdTitle", ad, "Placeholder ad", 96, Color.white, new Vector2(1400f, 140f), new Vector2(0f, 60f));
-            MakeText("AdNote", ad, "(This is a fake ad. There is no real ad yet.)", 44, new Color(1f, 0.85f, 0.3f),
-                new Vector2(1400f, 80f), new Vector2(0f, -60f));
+            RectTransform ad = UiKit.MakeImage("PlaceholderAd", root.transform, new Color(0.1f, 0.05f, 0.2f, 0.95f), Vector2.zero, center, Vector2.zero, true);
+            UiKit.Stretch(ad);
+            UiKit.MakeText("AdTitle", ad, Texts.Get("ad.title"), 96, Color.white, new Vector2(1400f, 140f), center, new Vector2(0f, 60f), TextAnchor.MiddleCenter, true);
+            UiKit.MakeText("AdNote", ad, Texts.Get("ad.note"), 44, new Color(1f, 0.85f, 0.3f), new Vector2(1400f, 80f), center, new Vector2(0f, -60f), TextAnchor.MiddleCenter);
             adPanel = ad.gameObject;
 
             adPanel.SetActive(false);
             root.SetActive(false);
-        }
-
-        // Buttons need an EventSystem. The project uses the new Input System, so use its UI module.
-        static void EnsureEventSystem()
-        {
-            if (FindAnyObjectByType<EventSystem>() != null) return;
-
-            var go = new GameObject("EventSystem", typeof(EventSystem));
-            var module = go.AddComponent<InputSystemUIInputModule>();
-            module.AssignDefaultActions();
-        }
-
-        static Transform MakeImage(string name, Transform parent, Color color, Vector2 size, Vector2 position, bool raycast)
-        {
-            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
-            go.transform.SetParent(parent, false);
-            var rect = go.GetComponent<RectTransform>();
-            rect.sizeDelta = size;
-            rect.anchoredPosition = position;
-            var image = go.GetComponent<Image>();
-            image.color = color;
-            image.raycastTarget = raycast;
-            return go.transform;
-        }
-
-        static void Stretch(Transform t)
-        {
-            var rect = (RectTransform)t;
-            rect.anchorMin = Vector2.zero;
-            rect.anchorMax = Vector2.one;
-            rect.offsetMin = Vector2.zero;
-            rect.offsetMax = Vector2.zero;
-        }
-
-        Text MakeText(string name, Transform parent, string content, int size, Color color, Vector2 rectSize, Vector2 position)
-        {
-            var go = new GameObject(name, typeof(RectTransform), typeof(Text));
-            go.transform.SetParent(parent, false);
-            var rect = go.GetComponent<RectTransform>();
-            rect.sizeDelta = rectSize;
-            rect.anchoredPosition = position;
-
-            var text = go.GetComponent<Text>();
-            text.font = font;
-            text.fontSize = size;
-            text.fontStyle = FontStyle.Bold;
-            text.alignment = TextAnchor.MiddleCenter;
-            text.horizontalOverflow = HorizontalWrapMode.Wrap;
-            text.verticalOverflow = VerticalWrapMode.Overflow;
-            text.color = color;
-            text.raycastTarget = false;
-            text.text = content;
-            return text;
-        }
-
-        Button MakeButton(string name, Transform parent, string label, Color color, Vector2 size, Vector2 position,
-                          int fontSize, out Text labelText)
-        {
-            Transform t = MakeImage(name, parent, color, size, position, true);
-            var button = t.gameObject.AddComponent<Button>();
-            button.targetGraphic = t.GetComponent<Image>();
-
-            labelText = MakeText("Label", t, label, fontSize, Color.white, size, Vector2.zero);
-            var outline = labelText.gameObject.AddComponent<Outline>();
-            outline.effectColor = new Color(0f, 0f, 0f, 0.6f);
-            outline.effectDistance = new Vector2(2f, -2f);
-            return button;
         }
     }
 }

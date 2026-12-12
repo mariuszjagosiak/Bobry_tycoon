@@ -1,7 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace BeaverTown
 {
@@ -14,12 +14,13 @@ namespace BeaverTown
     {
         const int BridgeOrder = 3;
         const float BuilderWalkSeconds = 1.5f;
-        const float SignGap = 0.2f;         // the sign stands this far right of the bridge
+        const float SignGap = 0.45f;        // the sign stands this far right of the bridge
+        const float SignHeight = 1.3f;      // the whole sign picture with its post
+        const float SignWidth = SignHeight * 1230f / 1100f;
+        // The free part of the board (between the nails), as parts of the picture: width, height, middle height.
+        const float BoardWidth = 0.76f, BoardHeight = 0.36f, BoardMiddle = 0.66f;
         const float BuilderFeetLift = 0.3f; // of the bridge height: where the ramp meets the land
         const float DefaultAspect = 0.167f; // height / width, when there is no picture
-
-        static readonly Color Peg = new Color(0.3f, 0.18f, 0.08f, 1f);
-        static readonly Color Plaque = new Color(0.82f, 0.68f, 0.42f, 1f);
 
         static readonly List<BridgeVisuals> all = new List<BridgeVisuals>();
 
@@ -31,14 +32,14 @@ namespace BeaverTown
         float rise; // how much higher the right end is than the left one
         SpriteRenderer picture;
         BridgeDust dust;
-        Text signLabel;
-        Text timerLabel;
+        TMP_Text signLabel;
+        TMP_Text timerLabel;
         TollAnimals animals;
         int shownLevel = -1;
 
         // The builder beaver at the bridge (the same picture as the beaver at the tree).
         BeaverAnimator builder;
-        Text builderCount;
+        TMP_Text builderCount;
         bool builderShown;
         int builderWalkersComing;
 
@@ -99,17 +100,24 @@ namespace BeaverTown
             all.Remove(this);
         }
 
-        // The sign on the right bank: a post with a plaque, and over it the name, the level and the next cost.
+        // The wooden sign on the right bank, with the name, the level and the next cost on its board.
         void BuildSign(Transform world)
         {
             var sign = new GameObject("Sign").transform;
             sign.SetParent(root, false);
             sign.localPosition = new Vector3(spot.Width * 0.5f + SignGap, -height * 0.5f + rise * 0.5f, 0f);
-            ShapeFactory.Create("SignPost", sign, ShapeFactory.Square, Peg, new Vector2(0f, 0.18f), new Vector2(0.07f, 0.36f), 3);
-            ShapeFactory.Create("SignPlaque", sign, ShapeFactory.Square, Plaque, new Vector2(0f, 0.43f), new Vector2(0.7f, 0.36f), 4);
-            Vector3 at = sign.position + new Vector3(0f, 0.66f, 0f);
-            signLabel = WorldText.Create(world, "SignLabel" + (bridge.Index + 1), new Vector2(at.x, at.y), new Vector2(110f, 42f),
-                new Vector2(0.5f, 0f), TextAnchor.LowerCenter, 12, "", false); // it belongs to the sign, so it zooms
+            Sprite board = UiSkin.Sign;
+            if (board != null)
+            {
+                float scale = SignHeight / board.bounds.size.y;
+                ShapeFactory.Create("SignPicture", sign, board, Color.white, Vector2.zero, new Vector2(scale, scale), 4);
+            }
+            Vector3 at = sign.position + new Vector3(0f, SignHeight * BoardMiddle, 0f);
+            var box = new Vector2(SignWidth * BoardWidth, SignHeight * BoardHeight) * 48f; // 48 text units = 1 world unit
+            signLabel = WorldText.Create(world, "SignLabel" + (bridge.Index + 1), new Vector2(at.x, at.y), box,
+                new Vector2(0.5f, 0.5f), TextAnchor.MiddleCenter, 10, "", false); // it belongs to the sign, so it zooms
+            signLabel.color = UiKit.Cream; // light letters with the dark outline, readable on the wood
+            signLabel.lineSpacing = -12f;
         }
 
         void BuildBuilder(Transform world)
@@ -166,7 +174,7 @@ namespace BeaverTown
         {
             float bottom = spot.CenterY - height * 0.5f;
             float signX = spot.Right + SignGap;
-            if (Mathf.Abs(point.x - signX) <= 0.5f && point.y >= bottom && point.y <= bottom + 1.6f) return true;
+            if (Mathf.Abs(point.x - signX) <= SignWidth * 0.5f && point.y >= bottom && point.y <= bottom + SignHeight + rise * 0.5f) return true;
 
             int level = Mathf.Clamp(Mathf.Max(1, bridge.Level), 1, SmoothWorld.BridgeLooks);
             Sprite sprite = SmoothWorld.Instance.BridgeSprite(level);
@@ -193,13 +201,23 @@ namespace BeaverTown
             else if (dust.Building) dust.Clear();
 
             BridgeLevel next = bridge.Next;
-            signLabel.text = bridge.Name + "\nLevel " + bridge.Level + "\n" +
-                             (building ? (bridge.Level == 0 ? "Building" : "Upgrading")
-                              : next == null ? "Max level" : NumberFormatter.Format(next.woodCost) + " wood");
+            SetSign(bridge.Name + "\n" + Texts.Get("sign.level", bridge.Level) + "\n" +
+                    (building ? Texts.Get(bridge.Level == 0 ? "sign.building" : "sign.upgrading")
+                     : next == null ? Texts.Get("sign.max") : Texts.Get("sign.cost", NumberFormatter.Format(next.woodCost))));
 
             timerLabel.enabled = building;
             if (building) timerLabel.text = TimeFormatter.Format(bridge.RemainingBuildSeconds());
             UpdateBuilder();
+        }
+
+        // The biggest letters with which the whole text stays on the board.
+        void SetSign(string text)
+        {
+            if (signLabel.text == text) return;
+            signLabel.text = text;
+            Vector2 box = signLabel.rectTransform.sizeDelta;
+            Vector2 needed = signLabel.GetPreferredValues(text);
+            signLabel.fontSize = TextFit.Size(signLabel.fontSize, needed.x, needed.y, box.x, box.y, 4f, 14f);
         }
 
         void ShowLevel(int level)
