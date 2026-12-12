@@ -29,8 +29,9 @@ namespace BeaverTown
             outline.effectDistance = new Vector2(1.4f, -1.4f);
         }
 
+        /// <summary>screenSize: the text keeps its size on the screen when the camera zooms.</summary>
         public static Text Create(Transform parent, string name, Vector2 localPosition, Vector2 sizeInPixels,
-                                  Vector2 pivot, TextAnchor alignment, int fontSize, string startText)
+                                  Vector2 pivot, TextAnchor alignment, int fontSize, string startText, bool screenSize = true)
         {
             var go = new GameObject(name, typeof(RectTransform), typeof(Canvas), typeof(Text), typeof(Outline));
             go.transform.SetParent(parent, false);
@@ -59,6 +60,7 @@ namespace BeaverTown
             text.text = startText;
 
             Sharpen(canvas);
+            if (screenSize) go.AddComponent<KeepScreenSize>();
 
             // Dark outline, one art pixel thick, so the text is readable on the green meadow.
             var outline = go.GetComponent<Outline>();

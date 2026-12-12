@@ -48,6 +48,7 @@ namespace BeaverTown
 
         void LateUpdate()
         {
+            if (GetComponent<CameraPanner>() != null) return; // it sets the size itself (with the zoom)
             if (view != null && (view.pixelWidth != width || view.pixelHeight != height)) Fit();
         }
 

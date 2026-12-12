@@ -23,10 +23,28 @@ MonoBehaviour:
   bridgeShift: 0.04
   bridgeStretchMax: 0.2
   bridgeMargin: 0.12
+  minZoom: 0.7
+  maxZoom: 2
+  startZoom: 0.75
+  wheelZoomStep: 1.15
+  zoomSmoothing: 12
+  forestTrees:
+  - {x: 10, y: 735}
+  - {x: -130, y: 640}
+  - {x: -250, y: 700}
+  - {x: -90, y: 540}
+  - {x: -230, y: 560}
+  - {x: -160, y: 790}
+  - {x: -190, y: 930}
+  - {x: -270, y: 860}
+  - {x: -420, y: 620}
+  - {x: -400, y: 780}
+  - {x: -330, y: 500}
+  treeWaterMargin: 60
   treeRow: 700
   treeBankGap: 40
-  houseRow: 655
-  houseBankGap: 310
+  houseRow: 640
+  houseBankGap: 225
   minTreeHouseGap: 0.15
   builderBankGap: 0.6
   ramps:
@@ -40,7 +58,7 @@ MonoBehaviour:
     rampDrop: 0.25
   - rampLength: 0.13
     rampDrop: 0.36
-  cameraStart: {x: 550, y: 632}
+  cameraStart: {x: 390, y: 650}
   tapThreshold: 0.015
   glideDamping: 5
   maxGlideSpeed: 25

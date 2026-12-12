@@ -1,0 +1,27 @@
+using UnityEngine;
+
+namespace BeaverTown
+{
+    /// <summary>A text in the world that stays the same size on the screen, however far the camera is zoomed.</summary>
+    public class KeepScreenSize : MonoBehaviour
+    {
+        /// <summary>1 / zoom, set by the camera.</summary>
+        public static float Factor = 1f;
+
+        Vector3 normal;
+        float used;
+
+        void Awake()
+        {
+            normal = transform.localScale;
+            used = 1f;
+        }
+
+        void LateUpdate()
+        {
+            if (used == Factor) return;
+            used = Factor;
+            transform.localScale = new Vector3(normal.x * used, normal.y * used, normal.z);
+        }
+    }
+}

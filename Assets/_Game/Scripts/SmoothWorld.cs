@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace BeaverTown
@@ -227,21 +228,36 @@ namespace BeaverTown
             HousePosition = MapPoint(LeftBankPoint(Config.houseRow, Config.houseBankGap));
             TreeChopper tree = FindAnyObjectByType<TreeChopper>();
             if (tree == null) return;
-            Vector3 to = MapPoint(LeftBankPoint(Config.treeRow, Config.treeBankGap));
+            PlantForest();
+            Vector3 to = MapPoint(WorkTree >= 0 ? new Vector2(Forest[WorkTree].X, Forest[WorkTree].Row)
+                                                : LeftBankPoint(Config.treeRow, Config.treeBankGap));
             Vector3 move = to - tree.transform.position;
             move.z = 0f;
             BeaverAnimator beaver = FindAnyObjectByType<BeaverAnimator>();
             tree.transform.position += move;
-            if (beaver == null) return;
-            beaver.transform.position += move;
-
-            // The tree stands near the water now, so its beaver stands on the land side and chops to the right.
-            Vector3 offset = beaver.transform.position - tree.transform.position;
-            offset.x = -Mathf.Abs(offset.x);
-            beaver.transform.position = tree.transform.position + offset;
-            var smooth = beaver.GetComponentInChildren<BeaverSpriteAnimator>(true);
-            if (smooth != null) beaver.UseSmooth(smooth, Vector2.right);
+            if (beaver != null) beaver.transform.position += move;
         }
+
+        /// <summary>The trees of the forest (map pixels) and which one the beavers work at (-1 = none).</summary>
+        public readonly List<ForestSpot> Forest = new List<ForestSpot>();
+        public int WorkTree { get; private set; } = -1;
+
+        void PlantForest()
+        {
+            Forest.Clear();
+            Vector2[] trees = Config.forestTrees ?? new Vector2[0];
+            for (int i = 0; i < trees.Length; i++)
+            {
+                int row = Mathf.RoundToInt(trees[i].y);
+                float bank = banks != null ? banks.LandX(false, row - 10, row + 5) : 540f;
+                Forest.Add(ForestMath.Variation(i, ForestMath.AwayFromWater(trees[i].x, bank, Config.treeWaterMargin), row));
+            }
+            Vector2 house = LeftBankPoint(Config.houseRow, Config.houseBankGap);
+            WorkTree = ForestMath.Nearest(Forest, house.x, house.y);
+        }
+
+        /// <summary>The world position of a point of the map (pixels from its top left corner).</summary>
+        public Vector3 WorldPoint(float x, float row) => MapPoint(new Vector2(x, row));
 
         void SetupCamera(float ppu)
         {

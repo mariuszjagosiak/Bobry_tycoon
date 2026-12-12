@@ -82,6 +82,10 @@ namespace BeaverTown
                 if (lines[i].enabled != show) lines[i].enabled = show;
                 if (!show) continue;
 
+                // The lines keep their size on the screen, so their distance does too.
+                Vector3 first = lines[0].transform.position;
+                if (i > 0) lines[i].transform.position = new Vector3(first.x, first.y - i * LineSpacing * KeepScreenSize.Factor, first.z);
+
                 Trip t = sorted[i];
                 int n = t.beaverIds.Count;
                 lines[i].text = n + (n == 1 ? " beaver " : " beavers ") + TimeFormatter.Format(trips.RemainingSeconds(t));

@@ -109,7 +109,7 @@ namespace BeaverTown
             ShapeFactory.Create("SignPlaque", sign, ShapeFactory.Square, Plaque, new Vector2(0f, 0.43f), new Vector2(0.7f, 0.36f), 4);
             Vector3 at = sign.position + new Vector3(0f, 0.66f, 0f);
             signLabel = WorldText.Create(world, "SignLabel" + (bridge.Index + 1), new Vector2(at.x, at.y), new Vector2(110f, 42f),
-                new Vector2(0.5f, 0f), TextAnchor.LowerCenter, 12, "");
+                new Vector2(0.5f, 0f), TextAnchor.LowerCenter, 12, "", false); // it belongs to the sign, so it zooms
         }
 
         void BuildBuilder(Transform world)

@@ -32,13 +32,33 @@ namespace BeaverTown
         [Tooltip("How far a bridge reaches onto each bank, as a part of the water width.")]
         [Range(0f, 0.5f)] public float bridgeMargin = 0.12f;
 
+        [Header("Zoom (1 = the view of 10 x 5.6 units; smaller shows more)")]
+        [Range(0.3f, 1f)] public float minZoom = 0.7f;
+        [Range(1f, 4f)] public float maxZoom = 2f;
+        [Range(0.3f, 4f)] public float startZoom = 0.75f;
+        [Tooltip("One notch of the mouse wheel changes the zoom this many times.")]
+        [Range(1.02f, 1.5f)] public float wheelZoomStep = 1.15f;
+        [Tooltip("How fast the zoom follows the wheel (bigger = sooner).")]
+        [Min(1f)] public float zoomSmoothing = 12f;
+
+        [Header("Forest (feet positions, map pixels; left of the map is negative)")]
+        [Tooltip("The tree nearest to the house is the one the beavers work at.")]
+        public Vector2[] forestTrees =
+        {
+            new Vector2(10f, 735f), new Vector2(-130f, 640f), new Vector2(-250f, 700f), new Vector2(-90f, 540f),
+            new Vector2(-230f, 560f), new Vector2(-160f, 790f), new Vector2(-190f, 930f), new Vector2(-270f, 860f),
+            new Vector2(-420f, 620f), new Vector2(-400f, 780f), new Vector2(-330f, 500f)
+        };
+        [Tooltip("No tree stands closer to the water than this (map pixels).")]
+        [Min(0f)] public float treeWaterMargin = 60f;
+
         [Header("Village on the left bank (map pixels)")]
-        [Tooltip("The row of the feet of the tree, and how far they are from the water edge at that row.")]
+        [Tooltip("Not used since the forest (forestTrees says where the trees are).")]
         public int treeRow = 700;
         [Min(0f)] public float treeBankGap = 40f;
-        public int houseRow = 655;
-        [Min(0f)] public float houseBankGap = 310f;
-        [Tooltip("The least space between the house and the crown of the tree (part of the tree width). The house moves left for it.")]
+        public int houseRow = 640;
+        [Min(0f)] public float houseBankGap = 225f;
+        [Tooltip("Not used since the forest.")]
         [Range(0f, 0.5f)] public float minTreeHouseGap = 0.15f;
         [Tooltip("How far the building beaver stands from the water edge (world units, to its middle).")]
         [Min(0f)] public float builderBankGap = 0.6f;
@@ -52,7 +72,7 @@ namespace BeaverTown
 
         [Header("Camera")]
         [Tooltip("The map pixel in the middle of the screen at the start.")]
-        public Vector2 cameraStart = new Vector2(550f, 632f);
+        public Vector2 cameraStart = new Vector2(390f, 650f);
         [Tooltip("A finger that moves farther than this part of the screen height drags and does not tap.")]
         [Range(0.002f, 0.1f)] public float tapThreshold = 0.015f;
         [Tooltip("How fast the gliding after a drag stops (bigger = sooner).")]
