@@ -91,8 +91,8 @@ namespace BeaverTown
             marker.SetParent(root, false);
             ShapeFactory.Create("SignPost", marker, ShapeFactory.Square, Peg, new Vector2(0f, -1.25f), new Vector2(0.07f, 0.8f), 3);
             ShapeFactory.Create("SignPlaque", marker, ShapeFactory.Square, Plaque, new Vector2(0f, -0.95f), new Vector2(0.8f, 0.5f), 4);
-            markerLabel = WorldText.Create(marker, "SiteLabel", new Vector2(0f, -0.95f), new Vector2(110f, 28f),
-                new Vector2(0.5f, 0.5f), TextAnchor.MiddleCenter, 12, "Twig Dam\n" + NumberFormatter.Format(dam.Cost) + " wood");
+            markerLabel = WorldText.Create(marker, "SiteLabel", new Vector2(0f, -0.64f), new Vector2(110f, 28f),
+                new Vector2(0.5f, 0f), TextAnchor.LowerCenter, 12, "Twig Dam\n" + NumberFormatter.Format(dam.Cost) + " wood");
         }
 
         // The dam is a ladder of twigs across the river, from one bank to the other: one twig (with two pegs) per stage.
@@ -144,7 +144,7 @@ namespace BeaverTown
         /// <summary>True if the world point is on the dam or its sign.</summary>
         public bool Contains(Vector2 point)
         {
-            return Mathf.Abs(point.x - DamX) <= 0.75f && point.y >= RiverBottom && point.y <= -0.6f;
+            return Mathf.Abs(point.x - DamX) <= 0.75f && point.y >= RiverBottom && point.y <= (dam.Phase == DamPhase.NotBuilt ? -0.1f : -0.6f);
         }
 
         void Update()

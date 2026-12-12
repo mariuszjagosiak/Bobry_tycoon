@@ -43,6 +43,10 @@ namespace BeaverTown
 
             gameObject.AddComponent<ProgressUI>().Init(progress);
 
+            var market = gameObject.AddComponent<MarketUI>();
+            market.Init(balance, wallet, saveSystem);
+            market.Traded += text => banner.Show(text);
+
             dam.Built += live => banner.Show("Twig Dam built!");
             progress.XpGained += xp => banner.Show("+" + NumberFormatter.Format(xp) + " XP");
             progress.SlotUnlocked += () => banner.Show("New task slot unlocked!");

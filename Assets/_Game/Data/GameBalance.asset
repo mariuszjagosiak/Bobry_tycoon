@@ -105,3 +105,28 @@ MonoBehaviour:
   forestMaxBeavers: 0
   twigDamMaxBuilders: 5
   buildPowerExponent: 0.5
+  marketOffers:
+  - give: 0
+    giveAmount: 12
+    receive: 1
+    receiveAmount: 2
+  - give: 0
+    giveAmount: 12
+    receive: 2
+    receiveAmount: 2
+  - give: 1
+    giveAmount: 3
+    receive: 0
+    receiveAmount: 10
+  - give: 2
+    giveAmount: 3
+    receive: 0
+    receiveAmount: 10
+  - give: 1
+    giveAmount: 3
+    receive: 2
+    receiveAmount: 2
+  - give: 2
+    giveAmount: 3
+    receive: 1
+    receiveAmount: 2

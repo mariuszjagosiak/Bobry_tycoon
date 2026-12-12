@@ -78,8 +78,8 @@ namespace BeaverTown
         void BuildOrdersButton()
         {
             var bottomLeft = new Vector2(0f, 0f);
-            Button button = UiKit.MakeButton("OrdersButton", canvas, "Orders", new Color(0.65f, 0.4f, 0.2f), new Vector2(300f, 100f),
-                bottomLeft, new Vector2(30f, 30f), 44, out _);
+            Button button = UiKit.MakeButton("OrdersButton", canvas, "Orders", new Color(0.65f, 0.4f, 0.2f), new Vector2(280f, 100f),
+                bottomLeft, new Vector2(60f, 50f), 44, out _);
             button.onClick.AddListener(Open);
 
             // The red number: how many orders can be delivered now.
@@ -126,7 +126,7 @@ namespace BeaverTown
 
         void Open()
         {
-            if (IsOpen || TripWindows.IsOpen) return;
+            if (IsOpen || TripWindows.IsOpen || MarketUI.IsOpen) return;
             panel.SetActive(true);
             IsOpen = true;
             RefreshPanel();

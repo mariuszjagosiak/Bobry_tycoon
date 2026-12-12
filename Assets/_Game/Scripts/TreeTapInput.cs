@@ -1,4 +1,7 @@
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 
 namespace BeaverTown
 {
@@ -18,14 +21,27 @@ namespace BeaverTown
             chopper = treeChopper;
         }
 
+        // True if the pointer is on a clickable part of the screen interface.
+        static bool IsOverButton()
+        {
+            EventSystem events = EventSystem.current;
+            Pointer pointer = Pointer.current;
+            if (events == null || pointer == null) return false;
+            var data = new PointerEventData(events) { position = pointer.position.ReadValue() };
+            var hits = new List<RaycastResult>();
+            events.RaycastAll(data, hits);
+            return hits.Count > 0;
+        }
+
         void Update()
         {
             if (chopper == null) return;
             // While a window is open, taps do not reach the forest.
-            if (TripWindows.IsOpen || ProgressUI.IsOpen) return;
+            if (TripWindows.IsOpen || ProgressUI.IsOpen || MarketUI.IsOpen) return;
 
             Camera cam = gameCamera != null ? gameCamera : Camera.main;
             if (!TapInput.TryGetTap(cam, out Vector2 point)) return;
+            if (IsOverButton()) return; // "Orders" and "Market" lie over the dam area
 
             TripWindows windows = TripWindows.Instance;
             if (windows == null) return; // the game is not ready yet

@@ -105,6 +105,10 @@ namespace BeaverTown
         [Tooltip("Build speed = (sum of the builders' power) ^ this number. 1 = linear, 0.5 = square root.")]
         [Min(0.1f)] public float buildPowerExponent = 0.5f;
 
+        [Header("Riverside Market")]
+        [Tooltip("Barter offers. Empty = the built-in list. Wood offers for Acorns and Nuts are always there.")]
+        public List<MarketOffer> marketOffers = new List<MarketOffer>();
+
         [Header("Beaver animation")]
         [Tooltip("How far the beaver rocks left and right (degrees).")]
         public float swayAngleDegrees = 10f;
