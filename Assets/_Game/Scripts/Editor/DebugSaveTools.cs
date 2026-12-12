@@ -6,7 +6,7 @@ using UnityEngine;
 namespace BeaverTown.EditorTools
 {
     /// <summary>
-    /// Test helpers in the menu "Tools/Debug": change the save file (wood, times of the trips and of the dam), so you
+    /// Test helpers in the menu "Tools/Debug": change the save file (wood, times of the trips and of the bridges), so you
     /// can test coming back after the game was closed without waiting. Use them when the game is NOT running.
     /// </summary>
     public static class DebugSaveTools
@@ -182,98 +182,59 @@ namespace BeaverTown.EditorTools
             }
         }
 
-        [MenuItem("Tools/Debug/Finish dam construction now")]
-        public static void FinishDam()
+        [MenuItem("Tools/Debug/Finish bridge construction now")]
+        public static void FinishBridges()
         {
-            ChangeDam("construction finished", (dam, now) =>
+            ChangeSave("finished the bridge constructions", data =>
             {
-                if (dam.phase != DamPhase.Building) return "the dam is not being built (start building it first, then stop Play)";
-                dam.buildEndUtc = now - 10; // in the past: it is done when the game starts
-                dam.builderIds = new List<int>(); // the builders are free again
-                return null;
-            });
-        }
-
-        [MenuItem("Tools/Debug/Set dam construction to 50%")]
-        public static void HalfDam()
-        {
-            ChangeDam("construction set to 50%", (dam, now) =>
-            {
-                if (dam.phase != DamPhase.Building) return "the dam is not being built (start building it first, then stop Play)";
-                if (dam.buildTotalSeconds <= 0) return "this construction has no total time (start a new one)";
-                long remaining = (dam.buildTotalSeconds + 1) / 2;
-                dam.buildEndUtc = now + remaining;
-                dam.buildStartUtc = dam.buildEndUtc - dam.buildTotalSeconds;
-                return null;
-            });
-        }
-
-        [MenuItem("Tools/Debug/Rewind dam by 1 hour")]
-        public static void RewindDam()
-        {
-            ChangeDam("moved 1 hour back", (dam, now) =>
-            {
-                if (dam.phase == DamPhase.NotBuilt) return "the dam is not built yet";
-                dam.buildEndUtc -= 3600;
-                dam.buildStartUtc -= 3600;
-                dam.builtAtUtc -= 3600;
-                dam.lastCrossingUtc -= 3600;
-                return null;
-            });
-        }
-
-        [MenuItem("Tools/Debug/Finish Log Dam construction now")]
-        public static void FinishLogDam()
-        {
-            ChangeDam("construction finished", (dam, now) =>
-            {
-                if (dam.phase != DamPhase.Building) return "the Log Dam is not being built (start building it first, then stop Play)";
-                dam.buildEndUtc = now - 10;
-                dam.builderIds = new List<int>();
-                return null;
-            }, DamIds.Log);
-        }
-
-        [MenuItem("Tools/Debug/Rewind Log Dam by 1 hour")]
-        public static void RewindLogDam()
-        {
-            ChangeDam("moved 1 hour back", (dam, now) =>
-            {
-                if (dam.phase == DamPhase.NotBuilt) return "the Log Dam is not built yet";
-                dam.buildEndUtc -= 3600;
-                dam.buildStartUtc -= 3600;
-                dam.builtAtUtc -= 3600;
-                dam.lastCrossingUtc -= 3600;
-                return null;
-            }, DamIds.Log);
-        }
-
-        static void ChangeDam(string what, Func<DamData, long, string> change, string damId = DamIds.Twig)
-        {
-            if (IsPlaying()) return;
-            try
-            {
-                string dir = Application.persistentDataPath;
-                SaveData data = SaveFile.Read(dir, null);
-                if (data == null)
+                long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                int changed = 0;
+                foreach (BridgeData bridge in data.bridges)
                 {
-                    Debug.LogWarning("Debug: there is no save file yet (press Play once, then stop Play). Folder: " + dir);
-                    return;
+                    if (bridge.Phase != BridgePhase.Building) continue;
+                    bridge.buildEndUtc = now - 10; // in the past: it is done when the game starts
+                    bridge.builderIds = new List<int>(); // the builders are free again
+                    changed++;
                 }
+                return changed == 0 ? "no bridge is being built (start building first, then stop Play)" : null;
+            });
+        }
 
-                string problem = change(data.GetDam(damId), DateTimeOffset.UtcNow.ToUnixTimeSeconds());
-                if (problem != null)
-                {
-                    Debug.LogWarning("Debug: nothing changed, " + problem + ".");
-                    return;
-                }
-                SaveFile.Write(dir, data);
-                Debug.Log("Debug: " + damId + " dam " + what + ". Now press Play. File: " + dir);
-            }
-            catch (Exception e)
+        [MenuItem("Tools/Debug/Set bridge construction to 50%")]
+        public static void HalfBridges()
+        {
+            ChangeSave("set the bridge constructions to 50%", data =>
             {
-                Debug.LogError("Debug: could not change the save file: " + e.Message);
-            }
+                long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                int changed = 0;
+                foreach (BridgeData bridge in data.bridges)
+                {
+                    if (bridge.Phase != BridgePhase.Building || bridge.buildTotalSeconds <= 0) continue;
+                    bridge.buildEndUtc = now + (bridge.buildTotalSeconds + 1) / 2;
+                    bridge.buildStartUtc = bridge.buildEndUtc - bridge.buildTotalSeconds;
+                    changed++;
+                }
+                return changed == 0 ? "no bridge is being built (start building first, then stop Play)" : null;
+            });
+        }
+
+        [MenuItem("Tools/Debug/Rewind bridges by 1 hour")]
+        public static void RewindBridges()
+        {
+            ChangeSave("moved the bridges 1 hour back", data =>
+            {
+                int changed = 0;
+                foreach (BridgeData bridge in data.bridges)
+                {
+                    if (bridge.Phase == BridgePhase.NotBuilt) continue;
+                    bridge.buildStartUtc -= 3600;
+                    bridge.buildEndUtc -= 3600;
+                    bridge.builtAtUtc -= 3600;
+                    bridge.lastCrossingUtc -= 3600;
+                    changed++;
+                }
+                return changed == 0 ? "no bridge is built yet" : null;
+            });
         }
 
         [MenuItem("Tools/Debug/Delete save file")]

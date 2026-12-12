@@ -32,12 +32,15 @@ namespace BeaverTown
             return Mathf.Max(0, populationCap);
         }
 
-        [Header("Twig Dam")]
-        [Tooltip("How much wood the Twig Dam costs.")]
-        [Min(0f)] public double twigDamWoodCost = 50;
+        [Header("Bridges")]
+        [Tooltip("How many bridges there are. All of them are there from the start.")]
+        [Min(1)] public int bridgeCount = 2;
 
-        [Tooltip("Build time for ONE beaver of build power 1.0 (real seconds). With more beavers: this / total build power (at least 1 s). A boost uses Boost Remaining Factor above.")]
-        [Min(1f)] public float twigDamBuildSeconds = 240f;
+        [Tooltip("The levels of a bridge, in order. Add more here (no upper limit). Empty = the built-in list. An animal with two goods has two guest lines.")]
+        public List<BridgeLevel> bridgeLevels = BridgeDefaults.Levels();
+
+        [Tooltip("Tolls of each bridge count for at most this many hours of the game being closed.")]
+        [Min(0f)] public float bridgeOfflineCapHours = 8f;
 
         [Tooltip("Build power of a basic beaver. Better beavers can have more later.")]
         [Min(0f)] public double basicBeaverBuildPower = 1.0;
@@ -45,79 +48,10 @@ namespace BeaverTown
         [Tooltip("Into how many stages a construction is divided for its look (one new part appears per stage).")]
         [Min(1)] public int constructionStages = 6;
 
-        [Tooltip("Every this many seconds one animal crosses the dam (mouse, squirrel, mouse...).")]
-        [Min(1f)] public float crossingIntervalSeconds = 20f;
-
-        [Tooltip("Acorns the mouse pays.")]
-        [Min(0f)] public double mouseTollAcorns = 1;
-
-        [Tooltip("Nuts the squirrel pays.")]
-        [Min(0f)] public double squirrelTollNuts = 1;
-
-        [Tooltip("Tolls count for at most this many hours of the game being closed.")]
-        [Min(0f)] public float damOfflineCapHours = 8f;
-
-        [Header("Log Dam")]
-        [Tooltip("The Log Dam building site shows up from this player level on.")]
-        [Min(1)] public int logDamUnlockLevel = 3;
-
-        [Tooltip("How much wood the Log Dam costs.")]
-        [Min(0f)] public double logDamWoodCost = 200;
-
-        [Tooltip("Build time for ONE beaver of build power 1.0 (real seconds). Same formula as the Twig Dam.")]
-        [Min(1f)] public float logDamBuildSeconds = 900f;
-
-        [Tooltip("The most builders at the Log Dam.")]
-        [Min(1)] public int logDamMaxBuilders = 8;
-
-        [Tooltip("The one-time xp for building the Log Dam.")]
-        [Min(0f)] public double logDamBuiltXp = 80;
-
-        [Tooltip("Every this many seconds one animal crosses the Log Dam (hedgehog, hare, hedgehog...).")]
-        [Min(1f)] public float logDamCrossingIntervalSeconds = 30f;
-
-        [Tooltip("Apples the hedgehog pays.")]
-        [Min(0f)] public double hedgehogTollApples = 1;
-
-        [Tooltip("Mushrooms the hedgehog pays.")]
-        [Min(0f)] public double hedgehogTollMushrooms = 1;
-
-        [Tooltip("Carrots the hare pays.")]
-        [Min(0f)] public double hareTollCarrots = 1;
-
-        [Tooltip("Tolls of the Log Dam count for at most this many hours of the game being closed.")]
-        [Min(0f)] public float logDamOfflineCapHours = 8f;
-
-        /// <summary>The numbers of the dam with this id (DamIds).</summary>
-        public DamSpec GetDamSpec(string id)
+        /// <summary>The bridge levels (the built-in ones if the list is empty).</summary>
+        public IList<BridgeLevel> GetBridgeLevels()
         {
-            if (id == DamIds.Log)
-            {
-                return new DamSpec
-                {
-                    Id = DamIds.Log, Name = "Log Dam", UnlockLevel = logDamUnlockLevel, WoodCost = logDamWoodCost,
-                    BuildSeconds = logDamBuildSeconds, MaxBuilders = logDamMaxBuilders, BuiltXp = logDamBuiltXp,
-                    CrossingInterval = logDamCrossingIntervalSeconds, CapHours = logDamOfflineCapHours,
-                    Animals = new[]
-                    {
-                        new TollAnimal("hedgehog", new TollPart(ResourceType.Apples, hedgehogTollApples),
-                                                   new TollPart(ResourceType.Mushrooms, hedgehogTollMushrooms)),
-                        new TollAnimal("hare", new TollPart(ResourceType.Carrots, hareTollCarrots))
-                    }
-                };
-            }
-            if (id != DamIds.Twig) throw new System.ArgumentException("unknown dam id: " + id);
-            return new DamSpec
-            {
-                Id = DamIds.Twig, Name = "Twig Dam", UnlockLevel = 1, WoodCost = twigDamWoodCost,
-                BuildSeconds = twigDamBuildSeconds, MaxBuilders = twigDamMaxBuilders, BuiltXp = twigDamBuiltXp,
-                CrossingInterval = crossingIntervalSeconds, CapHours = damOfflineCapHours,
-                Animals = new[]
-                {
-                    new TollAnimal("mouse", new TollPart(ResourceType.Acorns, mouseTollAcorns)),
-                    new TollAnimal("squirrel", new TollPart(ResourceType.Nuts, squirrelTollNuts))
-                }
-            };
+            return bridgeLevels != null && bridgeLevels.Count > 0 ? bridgeLevels : BridgeDefaults.Levels();
         }
 
         [Header("Experience and levels")]
@@ -126,9 +60,6 @@ namespace BeaverTown
 
         [Tooltip("After the table every next level needs this many times the xp of the one before. There is no top level.")]
         [Min(1.01f)] public float xpGrowthAfterTable = 1.8f;
-
-        [Tooltip("The one-time xp for building the Twig Dam.")]
-        [Min(0f)] public double twigDamBuiltXp = 30;
 
         [Header("Orders")]
         [Tooltip("How many orders are on the board at once.")]
@@ -161,9 +92,6 @@ namespace BeaverTown
 
         [Tooltip("The most beavers in one forest trip. 0 = no limit.")]
         [Min(0)] public int forestMaxBeavers = 0;
-
-        [Tooltip("The most builders at the Twig Dam.")]
-        [Min(1)] public int twigDamMaxBuilders = 5;
 
         [Tooltip("Build speed = (sum of the builders' power) ^ this number. 1 = linear, 0.5 = square root.")]
         [Min(0.1f)] public float buildPowerExponent = 0.5f;

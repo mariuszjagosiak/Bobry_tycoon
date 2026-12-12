@@ -1,9 +1,10 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace BeaverTown
 {
     /// <summary>
-    /// Starts the game logic: saving, trips, the dams, windows, visuals and the messages.
+    /// Starts the game logic: saving, trips, the bridges, windows, visuals and the messages.
     /// Everything here is created by code when you press Play (nothing is stored in the scene).
     /// </summary>
     public class GameSession : MonoBehaviour
@@ -11,8 +12,8 @@ namespace BeaverTown
         WoodWallet wallet;
         SaveSystem saveSystem;
         TripManager trips;
-        DamManager dam;
-        DamManager logDam;
+        readonly List<BridgeManager> bridges = new List<BridgeManager>();
+        readonly List<BridgeData> extraBridges = new List<BridgeData>(); // saved, but above bridgeCount: kept as they are
         ProgressManager progress;
         ResourceSources sources;
         ReturnBanner banner;
@@ -29,27 +30,30 @@ namespace BeaverTown
             saveSystem = gameObject.AddComponent<SaveSystem>();
             trips = gameObject.AddComponent<TripManager>();
             trips.Init(balance, wallet, saveSystem);
-            dam = gameObject.AddComponent<DamManager>();
-            dam.Init(balance, wallet, saveSystem, trips, DamIds.Twig);
-            logDam = gameObject.AddComponent<DamManager>();
-            logDam.Init(balance, wallet, saveSystem, trips, DamIds.Log);
+            int count = Mathf.Max(1, balance.bridgeCount);
+            for (int i = 0; i < count; i++)
+            {
+                var bridge = gameObject.AddComponent<BridgeManager>();
+                bridge.Init(balance, wallet, saveSystem, trips, i);
+                bridges.Add(bridge);
+            }
             progress = gameObject.AddComponent<ProgressManager>();
-            progress.Init(balance, wallet, saveSystem, dam, logDam, trips);
+            progress.Init(balance, wallet, saveSystem, bridges, trips);
             trips.FreeSlotsProvider = () => progress.FreeSlots;
-            dam.FreeSlotsProvider = () => progress.FreeSlots;
-            logDam.FreeSlotsProvider = () => progress.FreeSlots;
-            dam.LevelProvider = () => progress.Level;
-            logDam.LevelProvider = () => progress.Level;
+            foreach (BridgeManager b in bridges)
+            {
+                b.FreeSlotsProvider = () => progress.FreeSlots;
+                b.LevelProvider = () => progress.Level;
+            }
             saveSystem.Init(wallet, Snapshot);
 
-            // Everything that listens is created before the trips and the dam start.
+            // Everything that listens is created before the trips and the bridges start.
             var windows = gameObject.AddComponent<TripWindows>();
             windows.Init(trips);
             gameObject.AddComponent<TripVisuals>().Init(trips, world);
             banner = gameObject.AddComponent<ReturnBanner>();
             banner.Init(trips, world);
-            gameObject.AddComponent<DamVisuals>().Init(dam, world, balance);
-            gameObject.AddComponent<DamVisuals>().Init(logDam, world, balance);
+            foreach (BridgeManager b in bridges) gameObject.AddComponent<BridgeVisuals>().Init(b, world, balance);
 
             gameObject.AddComponent<ProgressUI>().Init(progress);
 
@@ -58,21 +62,29 @@ namespace BeaverTown
             market.Init(balance, wallet, saveSystem, sources);
             market.Traded += text => banner.Show(text);
 
-            dam.Built += live => banner.Show(dam.Name + " built!");
-            logDam.Built += live => banner.Show(logDam.Name + " built!");
+            foreach (BridgeManager b in bridges)
+            {
+                BridgeManager bridge = b;
+                bridge.Built += live => banner.Show(bridge.Name + " reached level " + bridge.Level + "!");
+                bridge.TollSummary += AddPendingToll;
+            }
             progress.XpGained += xp => banner.Show("+" + NumberFormatter.Format(xp) + " XP");
             progress.SlotUnlocked += () => banner.Show("New task slot unlocked!");
             progress.LevelUp += level => banner.Show("Level up! You reached level " + level);
-            dam.TollSummary += AddPendingToll;
-            logDam.TollSummary += AddPendingToll;
-
-            // A built dam is a resource source; every new source is saved at once.
+            // A built bridge gives resource sources; every new source is saved at once.
             sources.Unlocked += id => saveSystem.SaveNow();
-            dam.Built += live => sources.Unlock(SourceIds.TwigDam);
-            logDam.Built += live => sources.Unlock(SourceIds.LogDam);
+            foreach (BridgeManager b in bridges)
+            {
+                BridgeManager bridge = b;
+                bridge.Built += live => UnlockSources(bridge);
+            }
 
             SaveData data = saveSystem.Load();
-            sources.Load(data);
+            sources.Load(data, balance.GetBridgeLevels());
+            if (data != null)
+            {
+                for (int i = bridges.Count; i < data.bridges.Count; i++) extraBridges.Add(data.bridges[i]);
+            }
             ResourceWallet store = wallet.Store;
             store.Set(ResourceType.Wood, data != null ? data.wood : 0.0);
             store.Set(ResourceType.Acorns, data != null ? data.acorns : 0.0);
@@ -81,24 +93,31 @@ namespace BeaverTown
             store.Set(ResourceType.Mushrooms, data != null ? data.mushrooms : 0.0);
             store.Set(ResourceType.Carrots, data != null ? data.carrots : 0.0);
 
-            // The trips first (the dam builders are beavers of the trips), then the dams.
+            // The trips first (the builders are beavers of the trips), then the bridges.
             // Nothing is saved before all have started (Snapshot gives null until then).
-            // The progress loads before the dams start (it listens for them being built) and draws orders after them.
+            // The progress loads before the bridges start (it listens for them being built) and draws orders after them.
             trips.Begin(data);
             progress.Load(data);
-            dam.Begin(data);
-            logDam.Begin(data);
+            foreach (BridgeManager b in bridges)
+            {
+                b.Begin(data);
+                UnlockSources(b);
+            }
             progress.Begin();
             ready = true;
             saveSystem.SaveNow();
 
             saveSystem.Resumed += trips.OnResumed;
-            saveSystem.Resumed += dam.OnResumed;
-            saveSystem.Resumed += logDam.OnResumed;
+            foreach (BridgeManager b in bridges) saveSystem.Resumed += b.OnResumed;
             saveSystem.Resumed += progress.OnResumed;
         }
 
-        // The tolls of all dams collected in one frame become one message.
+        void UnlockSources(BridgeManager bridge)
+        {
+            foreach (string id in bridge.Sources()) sources.Unlock(id);
+        }
+
+        // The tolls of all bridges collected in one frame become one message.
         void AddPendingToll(double[] amounts)
         {
             for (int i = 0; i < pendingToll.Length; i++) pendingToll[i] += amounts[i];
@@ -108,7 +127,7 @@ namespace BeaverTown
         void LateUpdate()
         {
             if (!tollPending) return;
-            var text = new System.Text.StringBuilder("Dam toll:");
+            var text = new System.Text.StringBuilder("Bridge toll:");
             int parts = 0;
             for (int i = 0; i < pendingToll.Length; i++)
             {
@@ -135,8 +154,9 @@ namespace BeaverTown
             data.mushrooms = store.Get(ResourceType.Mushrooms);
             data.carrots = store.Get(ResourceType.Carrots);
             data.sources = sources.Snapshot();
-            data.dam = dam.Snapshot();
-            data.logDam = logDam.Snapshot();
+            data.bridges = new List<BridgeData>();
+            foreach (BridgeManager b in bridges) data.bridges.Add(b.Snapshot());
+            data.bridges.AddRange(extraBridges);
             progress.WriteTo(data);
             return data;
         }
@@ -145,8 +165,10 @@ namespace BeaverTown
         {
             if (saveSystem == null) return;
             if (trips != null) saveSystem.Resumed -= trips.OnResumed;
-            if (dam != null) saveSystem.Resumed -= dam.OnResumed;
-            if (logDam != null) saveSystem.Resumed -= logDam.OnResumed;
+            foreach (BridgeManager b in bridges)
+            {
+                if (b != null) saveSystem.Resumed -= b.OnResumed;
+            }
             if (progress != null) saveSystem.Resumed -= progress.OnResumed;
         }
     }

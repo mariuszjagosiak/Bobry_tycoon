@@ -1,0 +1,177 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace BeaverTown
+{
+    /// <summary>
+    /// Connects the rules of one bridge (BridgeLogic) with the game: wood, the toll resources, beavers, saving and the
+    /// clock. There is one BridgeManager for each bridge; the numbers of its levels are in GameBalance.
+    /// A bridge is built and upgraded by beavers (the same beavers as the trips use) in real UTC time,
+    /// so it also builds and collects tolls while the game is closed. During an upgrade it works at the old level.
+    /// </summary>
+    public class BridgeManager : MonoBehaviour
+    {
+        const float CheckInterval = 0.2f;
+
+        GameBalanceData balance;
+        WoodWallet wallet;
+        SaveSystem saveSystem;
+        TripManager trips;
+        IList<BridgeLevel> levels;
+        int index;
+        BridgeData bridge = new BridgeData();
+        float nextCheck;
+        bool started;
+
+        /// <summary>The player started a construction (in the running game).</summary>
+        public event Action BuildStarted;
+        /// <summary>A construction is finished. live = false when it ended while the game was closed.</summary>
+        public event Action<bool> Built;
+        /// <summary>One animal paid the toll right now (in the running game): the animal and the amounts by ResourceType.</summary>
+        public event Action<string, double[]> TollPaid;
+        /// <summary>Several tolls at once (after the game was closed or paused): the amounts by ResourceType.</summary>
+        public event Action<double[]> TollSummary;
+
+        /// <summary>Gives the player level (set by the session). Null = no requirement.</summary>
+        public Func<int> LevelProvider;
+        public int PlayerLevel => LevelProvider == null ? int.MaxValue : LevelProvider();
+
+        /// <summary>Gives the number of free task slots (set by the session). Null = no limit.</summary>
+        public Func<int> FreeSlotsProvider;
+        public int FreeSlots => FreeSlotsProvider == null ? int.MaxValue : FreeSlotsProvider();
+
+        public int Index => index;
+        public string Name => "Bridge " + (index + 1);
+        /// <summary>The finished level (0 = not built).</summary>
+        public int Level => bridge.level;
+        public int TargetLevel => bridge.targetLevel;
+        public BridgePhase Phase => bridge.Phase;
+        public bool Boosted => bridge.boosted;
+        public int BuilderCount => bridge.builderIds.Count;
+        public long CrossingCount => bridge.crossings;
+        public long LastCrossingUtc => bridge.lastCrossingUtc;
+        /// <summary>The level that can be built next, or null.</summary>
+        public BridgeLevel Next => BridgeLogic.NextLevel(levels, bridge);
+        /// <summary>The level the bridge works at, or null while not built.</summary>
+        public BridgeLevel Current => BridgeLogic.ForLevel(levels, bridge.level);
+        public TollAnimal[] Animals => BridgeLogic.Animals(Current);
+        public int Stages => Mathf.Max(1, balance.constructionStages);
+        public float CrossingInterval => Current == null ? 1f : Mathf.Max(1f, Current.tollIntervalSeconds);
+        public float BoostFactor => balance.boostRemainingFactor;
+        public int FreeBeavers => trips.Logic.FreeCount;
+
+        /// <summary>Progress of the construction 0..1 (1 when built).</summary>
+        public double Progress => BridgeLogic.BuildProgress(bridge, TripManager.NowSeconds());
+
+        /// <summary>How many stages of the construction are done (0..Stages).</summary>
+        public int Stage => ConstructionMath.Stage(Progress, Stages, bridge.Phase == BridgePhase.Built);
+
+        public void Init(GameBalanceData balanceData, WoodWallet woodWallet, SaveSystem save, TripManager tripManager, int bridgeIndex)
+        {
+            balance = balanceData;
+            levels = balanceData.GetBridgeLevels();
+            wallet = woodWallet;
+            saveSystem = save;
+            trips = tripManager;
+            index = bridgeIndex;
+        }
+
+        /// <summary>Time of the next level with this many builders (the first free beavers).</summary>
+        public double BuildSecondsFor(int builders)
+        {
+            BridgeLevel next = Next;
+            return next == null ? 0.0 : BridgeLogic.BuildSecondsFor(next.buildSeconds, trips.Logic.PreviewBuildPower(builders), balance.buildPowerExponent);
+        }
+
+        /// <summary>A copy of the bridge state for the save file.</summary>
+        public BridgeData Snapshot()
+        {
+            return bridge.Copy();
+        }
+
+        /// <summary>Gives the xp of the reached levels that was not given yet (only once).</summary>
+        public double ClaimXp()
+        {
+            return BridgeLogic.ClaimXp(bridge, levels);
+        }
+
+        /// <summary>The resource sources this bridge has given.</summary>
+        public List<string> Sources()
+        {
+            return BridgeLogic.Sources(bridge, levels);
+        }
+
+        /// <summary>Starts from a save (null = new game). The trips must have started already.</summary>
+        public void Begin(SaveData data)
+        {
+            bool saved = data != null && data.bridges != null && index < data.bridges.Count && data.bridges[index] != null;
+            bridge = saved ? data.bridges[index].Copy() : new BridgeData();
+            BridgeLogic.Reconcile(bridge, trips.Logic, levels);
+            started = true;
+            Tick(false);
+        }
+
+        public void OnResumed()
+        {
+            if (started) Tick(false);
+        }
+
+        public double RemainingBuildSeconds()
+        {
+            return BridgeLogic.BuildRemaining(bridge, TripManager.NowSeconds());
+        }
+
+        /// <summary>Sends builders, pays the wood and builds the next level. False and the reason if it is not possible.</summary>
+        public bool TryBuild(int builders, out string error)
+        {
+            if (started) Tick(true); // the tolls up to now are counted first
+            long now = (long)Math.Floor(TripManager.NowSeconds());
+            if (!BridgeLogic.TryStartBuild(bridge, wallet.Store, trips.Logic, levels, builders, PlayerLevel, now, out error,
+                                           balance.buildPowerExponent, FreeSlots))
+                return false;
+            saveSystem.SaveNow();
+            BuildStarted?.Invoke();
+            return true;
+        }
+
+        public bool Boost()
+        {
+            if (!BridgeLogic.TryBoost(bridge, TripManager.NowSeconds(), balance.boostRemainingFactor, out string error))
+            {
+                Debug.LogWarning("Bridge: could not boost: " + error);
+                return false;
+            }
+            saveSystem.SaveNow();
+            return true;
+        }
+
+        void Update()
+        {
+            if (!started || Time.unscaledTime < nextCheck) return;
+            nextCheck = Time.unscaledTime + CheckInterval;
+            Tick(true);
+        }
+
+        // live = the game is running normally (a single crossing is shown as an animal).
+        void Tick(bool live)
+        {
+            double now = TripManager.NowSeconds();
+            BridgeLogic.NormalizeClock(bridge, now);
+            BridgeAdvance result = BridgeLogic.Advance(bridge, now, levels, balance.bridgeOfflineCapHours, trips.Logic);
+
+            double sum = 0.0;
+            for (int i = 0; i < result.Amounts.Length; i++)
+            {
+                wallet.Store.Add((ResourceType)i, result.Amounts[i]);
+                sum += result.Amounts[i];
+            }
+            if (result.Finished || result.Total > 0) saveSystem.SaveNow();
+            if (result.Finished) Built?.Invoke(live);
+
+            if (sum <= 0.0) return;
+            if (live && result.Total == 1) TollPaid?.Invoke(result.Animal, result.Amounts);
+            else TollSummary?.Invoke(result.Amounts);
+        }
+    }
+}

@@ -52,6 +52,8 @@ namespace BeaverTown
         Button plusButton;
         Button maxButton;
         Button tradeButton;
+        static readonly Color TradeGreen = new Color(0.3f, 0.65f, 0.3f);
+        static readonly Color TradeGray = new Color(0.45f, 0.45f, 0.45f);
         Text previewText;
         Text messageText;
         float messageHideAt;
@@ -123,7 +125,8 @@ namespace BeaverTown
             previewText = UiKit.MakeText("Preview", back, "", 36, Color.white, new Vector2(650f, 130f), center, new Vector2(445f, -170f), TextAnchor.MiddleCenter);
 
             messageText = UiKit.MakeText("Message", back, "", 34, new Color(1f, 0.93f, 0.55f), new Vector2(1500f, 50f), center, new Vector2(0f, -285f), TextAnchor.MiddleCenter);
-            tradeButton = UiKit.MakeButton("TradeButton", back, "Trade", new Color(0.3f, 0.65f, 0.3f), new Vector2(340f, 100f), center, new Vector2(-200f, -385f), 44, out _);
+            tradeButton = UiKit.MakeButton("TradeButton", back, "Trade", TradeGray, new Vector2(340f, 100f), center, new Vector2(-200f, -385f), 44, out _);
+            tradeButton.transition = Selectable.Transition.None; // gray or green, set in Refresh
             tradeButton.onClick.AddListener(Ask);
             Button close = UiKit.MakeButton("CloseButton", back, "Close", new Color(0.55f, 0.35f, 0.2f), new Vector2(340f, 100f), center, new Vector2(200f, -385f), 44, out _);
             close.onClick.AddListener(Close);
@@ -152,15 +155,15 @@ namespace BeaverTown
                 var cell = new Cell { type = type, frame = root.GetComponent<Image>() };
                 cell.button = root.gameObject.AddComponent<Button>();
                 cell.button.transition = Selectable.Transition.None; // the colors are set in Refresh
-                cell.square = UiKit.MakeImage("Icon", body, Color.gray, new Vector2(108f, 108f), center, new Vector2(0f, 27f), false).GetComponent<Image>();
-                cell.name = UiKit.MakeText("Name", cell.square.transform, type.ToString(), 24, Color.white, new Vector2(104f, 40f), center, Vector2.zero, TextAnchor.MiddleCenter);
-                cell.name.resizeTextForBestFit = true;
-                cell.name.resizeTextMinSize = 14;
-                cell.name.resizeTextMaxSize = 24;
+                // The name over the square; the square is empty, a picture of the resource comes later.
+                cell.name = UiKit.MakeText("Name", body, type.ToString(), 26, Color.white, new Vector2(CellWidth - 18f, 30f), center, new Vector2(0f, 69f), TextAnchor.MiddleCenter);
+                cell.name.resizeTextForBestFit = true; // a long name gets smaller and stays on one line
+                cell.name.resizeTextMinSize = 12;
+                cell.name.resizeTextMaxSize = 26;
                 cell.name.verticalOverflow = VerticalWrapMode.Truncate;
-                cell.name.gameObject.AddComponent<Outline>().effectColor = new Color(0f, 0f, 0f, 0.7f);
-                cell.amount = UiKit.MakeText("Amount", body, "", 30, Color.white, new Vector2(CellWidth - 20f, 34f), center, new Vector2(0f, -44f), TextAnchor.MiddleCenter);
-                cell.note = UiKit.MakeText("Note", body, "", 22, new Color(1f, 0.85f, 0.3f), new Vector2(CellWidth - 20f, 28f), center, new Vector2(0f, -71f), TextAnchor.MiddleCenter);
+                cell.square = UiKit.MakeImage("Icon", body, Color.gray, new Vector2(86f, 86f), center, new Vector2(0f, 10f), false).GetComponent<Image>();
+                cell.amount = UiKit.MakeText("Amount", body, "", 30, Color.white, new Vector2(CellWidth - 20f, 32f), center, new Vector2(0f, -49f), TextAnchor.MiddleCenter);
+                cell.note = UiKit.MakeText("Note", body, "", 20, new Color(1f, 0.85f, 0.3f), new Vector2(CellWidth - 20f, 22f), center, new Vector2(0f, -73f), TextAnchor.MiddleCenter);
                 if (isGive) cell.button.onClick.AddListener(() => PickGive(type));
                 else cell.button.onClick.AddListener(() => PickGet(type));
                 cells.Add(cell);
@@ -370,7 +373,9 @@ namespace BeaverTown
             minusButton.interactable = max >= 1 && times > 1;
             plusButton.interactable = times < max;
             maxButton.interactable = times < max;
-            tradeButton.interactable = max >= 1;
+            bool canTrade = MarketLogic.CanPressTrade(store, offers, index, times);
+            tradeButton.interactable = canTrade;
+            tradeButton.image.color = canTrade ? TradeGreen : TradeGray;
 
             if (MarketLogic.VisibleOffers(offers, sources, store).Count == 0)
                 previewText.text = "No trades yet. Build a dam to get new resources.";

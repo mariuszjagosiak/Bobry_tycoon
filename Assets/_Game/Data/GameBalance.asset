@@ -24,12 +24,6 @@ MonoBehaviour:
   basicBeaverCapacity: 10
   tripDurationSeconds: 300
   boostRemainingFactor: 0.5
-  twigDamWoodCost: 50
-  twigDamBuildSeconds: 240
-  crossingIntervalSeconds: 20
-  mouseTollAcorns: 1
-  squirrelTollNuts: 1
-  damOfflineCapHours: 8
   basicBeaverBuildPower: 1
   constructionStages: 6
   xpThresholds:
@@ -38,7 +32,6 @@ MonoBehaviour:
   - 700
   - 1400
   xpGrowthAfterTable: 1.8
-  twigDamBuiltXp: 30
   orderSlots: 3
   orderRefillSeconds: 30
   orderSkipCooldownSeconds: 300
@@ -145,7 +138,6 @@ MonoBehaviour:
   - 6
   - 8
   forestMaxBeavers: 0
-  twigDamMaxBuilders: 5
   buildPowerExponent: 0.5
   marketOffers:
   - give: 0
@@ -204,16 +196,6 @@ MonoBehaviour:
     giveAmount: 3
     receive: 3
     receiveAmount: 2
-  logDamUnlockLevel: 3
-  logDamWoodCost: 200
-  logDamBuildSeconds: 900
-  logDamMaxBuilders: 8
-  logDamBuiltXp: 80
-  logDamCrossingIntervalSeconds: 30
-  hedgehogTollApples: 1
-  hedgehogTollMushrooms: 1
-  hareTollCarrots: 1
-  logDamOfflineCapHours: 8
   resourceUnlockRules:
   - resource: 1
     sources:
@@ -230,3 +212,57 @@ MonoBehaviour:
   - resource: 5
     sources:
     - dam_log
+  bridgeCount: 2
+  bridgeLevels:
+  - woodCost: 50
+    buildSeconds: 240
+    requiredPlayerLevel: 1
+    maxBuilders: 5
+    xpReward: 30
+    tollIntervalSeconds: 20
+    guests:
+    - animal: mouse
+      resource: 1
+      amount: 1
+    - animal: squirrel
+      resource: 2
+      amount: 1
+    sourceId: dam_twig
+  - woodCost: 120
+    buildSeconds: 480
+    requiredPlayerLevel: 2
+    maxBuilders: 5
+    xpReward: 50
+    tollIntervalSeconds: 15
+    guests:
+    - animal: mouse
+      resource: 1
+      amount: 1
+    - animal: squirrel
+      resource: 2
+      amount: 1
+    sourceId: dam_twig
+  - woodCost: 200
+    buildSeconds: 900
+    requiredPlayerLevel: 3
+    maxBuilders: 8
+    xpReward: 80
+    tollIntervalSeconds: 15
+    guests:
+    - animal: mouse
+      resource: 1
+      amount: 1
+    - animal: squirrel
+      resource: 2
+      amount: 1
+    - animal: hedgehog
+      resource: 3
+      amount: 1
+    - animal: hedgehog
+      resource: 4
+      amount: 1
+    - animal: hare
+      resource: 5
+      amount: 1
+    sourceId: dam_log
+  bridgeOfflineCapHours: 8

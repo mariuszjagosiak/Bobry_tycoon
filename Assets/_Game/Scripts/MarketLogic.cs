@@ -119,6 +119,12 @@ namespace BeaverTown
             return (ClampTimes(times, max) - 1.0) / (max - 1.0);
         }
 
+        /// <summary>The "Trade" button: both sides picked (index), at least 1 trade and enough to pay for it.</summary>
+        public static bool CanPressTrade(ResourceWallet wallet, IList<MarketOffer> offers, int index, double times)
+        {
+            return offers != null && index >= 0 && index < offers.Count && times >= 1.0 && CanTrade(wallet, offers[index], times);
+        }
+
         /// <summary>"Give 36 Wood, get 6 Acorns"</summary>
         public static string PreviewText(MarketOffer offer, double times)
         {

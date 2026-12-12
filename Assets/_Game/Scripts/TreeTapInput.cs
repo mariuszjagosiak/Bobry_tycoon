@@ -7,7 +7,7 @@ namespace BeaverTown
 {
     /// <summary>
     /// Reads taps in the forest. A tap on a trip line opens the boost window,
-    /// a tap on a dam opens the window of that dam, a tap on the tree opens the window for sending beavers. A tap speeds up nothing.
+    /// a tap on a bridge or its sign opens the window of that bridge, a tap on the tree opens the window for sending beavers. A tap speeds up nothing.
     /// </summary>
     public class TreeTapInput : MonoBehaviour
     {
@@ -50,8 +50,8 @@ namespace BeaverTown
             ChopTimerText lines = ChopTimerText.Instance;
             if (lines != null && lines.TryGetTripAt(point, out Trip trip))
                 windows.ShowBoost(trip);
-            else if (DamVisuals.DamAt(point) is DamManager dam && dam != null)
-                windows.ShowDam(dam);
+            else if (BridgeVisuals.BridgeAt(point) is BridgeManager bridge && bridge != null)
+                windows.ShowBridge(bridge);
             else if (chopper.Contains(point))
                 windows.ShowSend();
         }

@@ -16,14 +16,14 @@ namespace BeaverTown
     {
         const float FakeAdSeconds = 2f;
 
-        enum Mode { None, Send, Message, Boost, BuildDam, DamBoost }
+        enum Mode { None, Send, Message, Boost, BuildBridge, BridgeBoost }
 
         /// <summary>True while a window is open (taps on the forest are ignored then).</summary>
         public static bool IsOpen { get; private set; }
         public static TripWindows Instance { get; private set; }
 
         TripManager trips;
-        DamManager dam;
+        BridgeManager bridge;
         Font font;
         GameObject root;
         GameObject adPanel;
@@ -106,53 +106,54 @@ namespace BeaverTown
             RefreshBoost();
         }
 
-        /// <summary>The window of a dam (build, boost or info). What it shows depends on the state of the dam.</summary>
-        public void ShowDam(DamManager target)
+        /// <summary>The window of a bridge: build or upgrade, boost, or (at the highest level) its information.</summary>
+        public void ShowBridge(BridgeManager target)
         {
             if (IsOpen || target == null) return;
-            dam = target; // the dam this window is about
+            bridge = target; // the bridge this window is about
             EnsureBuilt();
 
-            switch (dam.Phase)
+            if (bridge.Phase == BridgePhase.Building)
             {
-                case DamPhase.NotBuilt:
-                    if (dam.FreeBeavers < 1)
-                    {
-                        ShowMessage("All beavers are busy.");
-                        return;
-                    }
-                    mode = Mode.BuildDam;
-                    count = 1; // one beaver to start with, the player adds more with +
-                    titleText.text = "Build " + dam.Name;
-                    SetButtons("Build", "Cancel");
-                    stepper.SetActive(true);
-                    OpenRoot();
-                    RefreshBuild();
-                    break;
-                case DamPhase.Building:
-                    if (dam.Boosted)
-                    {
-                        ShowMessage("Already boosted.");
-                        return;
-                    }
-                    mode = Mode.DamBoost;
-                    titleText.text = "Boost construction";
-                    SetButtons("Boost (watch ad)", "No thanks");
-                    stepper.SetActive(false);
-                    OpenRoot();
-                    RefreshDamBoost();
-                    break;
-                default:
-                    ShowMessage(TollText(dam) + "One animal crosses every " + TimeFormatter.Format(dam.CrossingInterval) + ".", dam.Name);
-                    break;
+                if (bridge.Boosted)
+                {
+                    ShowMessage("Already boosted.", bridge.Name);
+                    return;
+                }
+                mode = Mode.BridgeBoost;
+                titleText.text = "Boost construction";
+                SetButtons("Boost (watch ad)", "No thanks");
+                stepper.SetActive(false);
+                OpenRoot();
+                RefreshBridgeBoost();
+            }
+            else if (bridge.Next == null)
+            {
+                ShowMessage(TollText(bridge) + "One animal every " + TimeFormatter.Format(bridge.CrossingInterval) + ".",
+                            bridge.Name + " - Level " + bridge.Level);
+            }
+            else
+            {
+                if (bridge.FreeBeavers < 1)
+                {
+                    ShowMessage("All beavers are busy.");
+                    return;
+                }
+                mode = Mode.BuildBridge;
+                count = 1; // one beaver to start with, the player adds more with +
+                titleText.text = (bridge.Level == 0 ? "Build " : "Upgrade ") + bridge.Name;
+                SetButtons(bridge.Level == 0 ? "Build" : "Upgrade", "Cancel");
+                stepper.SetActive(true);
+                OpenRoot();
+                RefreshBuild();
             }
         }
 
         // One line for each animal, for example "A hare pays 1 carrot."
-        static string TollText(DamManager dam)
+        static string TollText(BridgeManager bridge)
         {
             var sb = new System.Text.StringBuilder();
-            foreach (TollAnimal animal in dam.Spec.Animals)
+            foreach (TollAnimal animal in bridge.Animals)
             {
                 sb.Append("A ").Append(animal.Name).Append(" pays ");
                 for (int i = 0; i < animal.Pays.Length; i++)
@@ -200,15 +201,15 @@ namespace BeaverTown
             if (!IsOpen || trips == null) return;
 
             if (mode == Mode.Send) RefreshSend();
-            else if (mode == Mode.BuildDam)
+            else if (mode == Mode.BuildBridge)
             {
-                if (dam.Phase != DamPhase.NotBuilt) Close();
+                if (bridge.Phase == BridgePhase.Building || bridge.Next == null) Close();
                 else RefreshBuild();
             }
-            else if (mode == Mode.DamBoost && !adRunning)
+            else if (mode == Mode.BridgeBoost && !adRunning)
             {
-                if (dam.Phase != DamPhase.Building) Close(); // the construction ended while the window was open
-                else RefreshDamBoost();
+                if (bridge.Phase != BridgePhase.Building) Close(); // the construction ended while the window was open
+                else RefreshBridgeBoost();
             }
             else if (mode == Mode.Boost && !adRunning)
             {
@@ -249,28 +250,33 @@ namespace BeaverTown
 
         void RefreshBuild()
         {
-            int free = dam.FreeBeavers;
-            if (free < 1) { Close(); return; }
-            int max = TaskSlotLogic.MaxBeavers(free, dam.MaxBuilders);
+            int free = bridge.FreeBeavers;
+            BridgeLevel next = bridge.Next;
+            if (free < 1 || next == null) { Close(); return; }
+            int max = TaskSlotLogic.MaxBeavers(free, next.maxBuilders);
             count = Mathf.Clamp(count, 1, max);
-            bool slot = dam.FreeSlots > 0;
+            bool slot = bridge.FreeSlots > 0;
             if (ApplySlotsFull(!slot)) return;
 
             countText.text = count.ToString();
-            bodyText.text = "Free beavers: " + free + "  (max " + dam.MaxBuilders + ")\n" +
-                            "Cost: " + NumberFormatter.Format(dam.Cost) + " wood\n" +
-                            "Time: " + TimeFormatter.Format(dam.BuildSecondsFor(count));
+            bool levelOk = bridge.PlayerLevel >= next.requiredPlayerLevel;
+            string required = "Player level " + next.requiredPlayerLevel + " needed";
+            bodyText.text = "Level " + bridge.Level + " → " + (bridge.Level + 1) + "   " +
+                            (levelOk ? required : "<color=#C0261A>" + required + "</color>") + "\n" +
+                            "Free beavers: " + free + "  (max " + next.maxBuilders + ")\n" +
+                            "Cost: " + NumberFormatter.Format(next.woodCost) + " wood\n" +
+                            "Time: " + TimeFormatter.Format(bridge.BuildSecondsFor(count));
             minusButton.interactable = count > 1;
             plusButton.interactable = count < max;
-            primaryButton.interactable = !adRunning;
+            primaryButton.interactable = levelOk && !adRunning;
         }
 
-        void RefreshDamBoost()
+        void RefreshBridgeBoost()
         {
-            double remaining = dam.RemainingBuildSeconds();
-            double after = remaining * Mathf.Clamp01(dam.BoostFactor);
-            bodyText.text = "Builders: " + dam.BuilderCount + "\n" +
-                            "Progress " + Mathf.FloorToInt((float)(dam.Progress * 100.0)) + "%\n" +
+            double remaining = bridge.RemainingBuildSeconds();
+            double after = remaining * Mathf.Clamp01(bridge.BoostFactor);
+            bodyText.text = "Builders: " + bridge.BuilderCount + "   Level " + bridge.Level + " → " + bridge.TargetLevel + "\n" +
+                            "Progress " + Mathf.FloorToInt((float)(bridge.Progress * 100.0)) + "%\n" +
                             "Remaining " + TimeFormatter.Format(remaining) + ", after boost " + TimeFormatter.Format(after);
         }
 
@@ -288,7 +294,7 @@ namespace BeaverTown
 
         void RefreshCounter()
         {
-            if (mode == Mode.BuildDam) RefreshBuild();
+            if (mode == Mode.BuildBridge) RefreshBuild();
             else RefreshSend();
         }
 
@@ -310,21 +316,21 @@ namespace BeaverTown
                         if (tripToBoost != null && trips.IsRunning(tripToBoost)) trips.Boost(tripToBoost);
                     }));
                     break;
-                case Mode.DamBoost:
+                case Mode.BridgeBoost:
                     StartCoroutine(FakeAdRoutine(() =>
                     {
-                        if (dam.Phase == DamPhase.Building) dam.Boost();
+                        if (bridge.Phase == BridgePhase.Building) bridge.Boost();
                     }));
                     break;
-                case Mode.BuildDam:
+                case Mode.BuildBridge:
                     int builders = count;
                     Close();
-                    if (!dam.TryBuild(builders, out string error))
+                    if (!bridge.TryBuild(builders, out string error))
                     {
                         if (error == "not enough wood") ShowMessage("Not enough wood");
                         else if (error == "all beavers are busy") ShowMessage("All beavers are busy.");
                         else if (error == "No free task slot") ShowMessage("No free task slot");
-                        else Debug.LogWarning("Dam: could not start building: " + error);
+                        else Debug.LogWarning("Bridge: could not start building: " + error);
                     }
                     break;
                 default:

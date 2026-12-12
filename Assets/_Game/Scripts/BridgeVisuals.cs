@@ -6,17 +6,17 @@ using UnityEngine.UI;
 namespace BeaverTown
 {
     /// <summary>
-    /// Placeholder look of one dam (colored shapes made by code) across the river, and the animals
-    /// that cross it. NotBuilt: only a small sign (the building site), from the unlock level on. Building: the dam
-    /// grows stage by stage with a countdown, and the builders work at it. Built: the full dam; the animals cross
-    /// in turns every few seconds and pay the toll. There is one DamVisuals for each dam.
+    /// Placeholder look of one bridge (colored shapes made by code) across the river, its sign, and the animals
+    /// that cross it. Every level has its own look. While building or upgrading, the new level grows stage by stage
+    /// over the old one, with a countdown and the builders. There is one BridgeVisuals for each bridge.
     /// </summary>
-    public class DamVisuals : MonoBehaviour
+    public class BridgeVisuals : MonoBehaviour
     {
-        // Twig Dam: on the left of the river, far from the house (right) and the tree crown (x from -1.8 to 0.2).
-        const float TwigDamX = -3.2f;
-        // Log Dam: between the tree and the house, so the buttons at the bottom left do not cover it.
-        const float LogDamX = 0.8f;
+        // Bridge 1 on the left of the river, bridge 2 between the tree and the house (the buttons at the bottom left
+        // do not cover it). More bridges continue to the right.
+        static readonly float[] Positions = { -3.2f, 0.8f, 2.6f, 4.2f };
+        const float HalfWidth = 0.7f;      // of the tap area
+        const float SignTop = 0.35f;
         const float RiverTop = -1.62f;     // where the animals come from (the river bank)
         const float RiverBottom = -2.85f;  // the other side (below the bottom edge of the view)
         const float MaxWalkSeconds = 3f;
@@ -26,126 +26,143 @@ namespace BeaverTown
         static readonly Color TwigLight = new Color(0.55f, 0.36f, 0.16f, 1f);
         static readonly Color Peg = new Color(0.3f, 0.18f, 0.08f, 1f);
         static readonly Color Plaque = new Color(0.82f, 0.68f, 0.42f, 1f);
+        static readonly Color Plank = new Color(0.78f, 0.6f, 0.35f, 1f);
+        static readonly Color PlankLight = new Color(0.86f, 0.7f, 0.45f, 1f);
         static readonly Color Log = new Color(0.4f, 0.24f, 0.1f, 1f);
         static readonly Color LogLight = new Color(0.5f, 0.31f, 0.13f, 1f);
-        static readonly Color LogEnd = new Color(0.78f, 0.6f, 0.35f, 1f);
+        static readonly Color Stone = new Color(0.55f, 0.56f, 0.6f, 1f);
+        static readonly Color StoneLight = new Color(0.68f, 0.69f, 0.72f, 1f);
 
-        static readonly List<DamVisuals> all = new List<DamVisuals>();
+        static readonly List<BridgeVisuals> all = new List<BridgeVisuals>();
 
-        DamManager dam;
-        bool isLog;
-        float damX;
-        float halfWidth; // of the tap area
+        BridgeManager bridge;
+        float bridgeX;
         GameBalanceData balance;
         Transform root;
-        Transform marker;
-        StagedBuilding building;
-        Text markerLabel;
+        Text signLabel;
         Text timerLabel;
         Text popup;
-        DamPhase shownPhase = (DamPhase)(-1);
+        StagedBuilding current;      // the finished level (null while not built)
+        StagedBuilding construction; // the level being built (null otherwise)
+        int currentLevel = -1;
+        int constructionLevel = -1;
         int lastStage = -1;
         long animalStartedFor = -1;
         Coroutine popupRoutine;
 
-        // The builder beaver at the dam (the same picture and rocking as the beaver at the tree).
+        // The builder beaver at the bridge (the same picture and rocking as the beaver at the tree).
         BeaverAnimator builder;
         Text builderCount;
         bool builderShown;
         int builderWalkersComing;
 
-        public void Init(DamManager damManager, Transform world, GameBalanceData balanceData)
+        public void Init(BridgeManager bridgeManager, Transform world, GameBalanceData balanceData)
         {
-            dam = damManager;
+            bridge = bridgeManager;
             balance = balanceData;
             all.Add(this);
-            isLog = dam.Id == DamIds.Log;
-            damX = isLog ? LogDamX : TwigDamX;
-            halfWidth = isLog ? 0.65f : 0.75f;
+            bridgeX = bridge.Index < Positions.Length ? Positions[bridge.Index] : Positions[Positions.Length - 1];
 
-            root = new GameObject(isLog ? "LogDam" : "TwigDam").transform;
+            root = new GameObject("Bridge" + (bridge.Index + 1)).transform;
             root.SetParent(world, false);
-            root.localPosition = new Vector3(damX, 0f, 0f);
+            root.localPosition = new Vector3(bridgeX, 0f, 0f);
 
-            BuildMarker();
-            BuildStages();
+            BuildSign();
             BuildBuilder(world);
 
-            timerLabel = WorldText.Create(root, "DamTimer", new Vector2(0f, -1.5f), new Vector2(120f, 16f),
+            timerLabel = WorldText.Create(root, "BridgeTimer", new Vector2(0f, -1.56f), new Vector2(120f, 16f),
                 new Vector2(0.5f, 0f), TextAnchor.LowerCenter, 12, "");
-            popup = WorldText.Create(root, "TollText", new Vector2(0f, -1.5f), new Vector2(120f, 16f),
+            popup = WorldText.Create(root, "TollText", new Vector2(0f, -1.56f), new Vector2(120f, 16f),
                 new Vector2(0.5f, 0f), TextAnchor.LowerCenter, 12, "");
             popup.color = new Color(1f, 0.93f, 0.55f);
             popup.enabled = false;
 
-            dam.TollPaid += OnTollPaid;
-            dam.BuildStarted += OnBuildStarted;
-            dam.Built += OnBuilt;
+            bridge.TollPaid += OnTollPaid;
+            bridge.BuildStarted += OnBuildStarted;
+            bridge.Built += OnBuilt;
         }
 
         void OnDestroy()
         {
-            if (dam != null)
+            if (bridge != null)
             {
-                dam.TollPaid -= OnTollPaid;
-                dam.BuildStarted -= OnBuildStarted;
-                dam.Built -= OnBuilt;
+                bridge.TollPaid -= OnTollPaid;
+                bridge.BuildStarted -= OnBuildStarted;
+                bridge.Built -= OnBuilt;
             }
             all.Remove(this);
         }
 
-        // The sign of the building site: a post with a plaque. It is the only thing before the construction.
-        void BuildMarker()
+        // The sign: a post with a plaque, and over it the name, the level and the cost of the next level.
+        void BuildSign()
         {
-            marker = new GameObject("BuildingSite").transform;
-            marker.SetParent(root, false);
-            ShapeFactory.Create("SignPost", marker, ShapeFactory.Square, Peg, new Vector2(0f, -1.25f), new Vector2(0.07f, 0.8f), 3);
-            ShapeFactory.Create("SignPlaque", marker, ShapeFactory.Square, Plaque, new Vector2(0f, -0.95f), new Vector2(0.8f, 0.5f), 4);
-            markerLabel = WorldText.Create(marker, "SiteLabel", new Vector2(0f, -0.64f), new Vector2(110f, 28f),
-                new Vector2(0.5f, 0f), TextAnchor.LowerCenter, 12, dam.Name + "\n" + NumberFormatter.Format(dam.Cost) + " wood");
+            var sign = new GameObject("Sign").transform;
+            sign.SetParent(root, false);
+            ShapeFactory.Create("SignPost", sign, ShapeFactory.Square, Peg, new Vector2(0f, -1.05f), new Vector2(0.07f, 0.36f), 3);
+            ShapeFactory.Create("SignPlaque", sign, ShapeFactory.Square, Plaque, new Vector2(0f, -0.8f), new Vector2(0.7f, 0.36f), 4);
+            signLabel = WorldText.Create(sign, "SignLabel", new Vector2(0f, -0.56f), new Vector2(110f, 42f),
+                new Vector2(0.5f, 0f), TextAnchor.LowerCenter, 12, "");
         }
 
-        // The dam is a ladder of twigs across the river, from one bank to the other: one twig (with two pegs) per stage.
-        // To use pictures later, replace the shapes inside each stage object.
-        void BuildStages()
+        // The look of one level: a ladder across the river, one rung per stage. Levels 1..4 look different,
+        // then the looks repeat. To use pictures later, replace the shapes inside each stage object.
+        StagedBuilding BuildLook(int level, int order)
         {
-            int count = dam.Stages;
+            int count = bridge.Stages;
+            var holder = new GameObject("Level" + level).transform;
+            holder.SetParent(root, false);
             var stages = new List<Transform>();
+            int look = (level - 1) % 4;
             for (int k = 0; k < count; k++)
             {
                 float y = count == 1 ? -2.25f : -1.78f - k * (0.96f / (count - 1));
                 var stage = new GameObject("Stage" + (k + 1)).transform;
-                stage.SetParent(root, false);
+                stage.SetParent(holder, false);
                 stage.localPosition = new Vector3(0f, y, 0f);
-                stage.localRotation = Quaternion.Euler(0f, 0f, k % 2 == 0 ? 2f : -2f);
-
+                stage.localRotation = Quaternion.Euler(0f, 0f, look == 0 ? (k % 2 == 0 ? 2f : -2f) : 0f);
                 stages.Add(stage);
-                if (isLog)
-                {
-                    // A thick log with its two cut ends.
-                    ShapeFactory.Create("Log", stage, ShapeFactory.Square, k % 2 == 0 ? Log : LogLight,
-                        Vector2.zero, new Vector2(1.0f, 0.17f), 3);
-                    ShapeFactory.Create("EndLeft", stage, ShapeFactory.Circle, LogEnd, new Vector2(-0.5f, 0f), new Vector2(0.13f, 0.18f), 4);
-                    ShapeFactory.Create("EndRight", stage, ShapeFactory.Circle, LogEnd, new Vector2(0.5f, 0f), new Vector2(0.13f, 0.18f), 4);
-                    continue;
-                }
 
-                ShapeFactory.Create("Twig", stage, ShapeFactory.Square, k % 2 == 0 ? Twig : TwigLight,
-                    new Vector2(k % 2 == 0 ? -0.03f : 0.04f, 0f), new Vector2(0.95f + (k % 3) * 0.05f, 0.1f), 3);
-                ShapeFactory.Create("PegLeft", stage, ShapeFactory.Square, Peg, new Vector2(-0.5f, 0f), new Vector2(0.09f, 0.2f), 4);
-                ShapeFactory.Create("PegRight", stage, ShapeFactory.Square, Peg, new Vector2(0.5f, 0f), new Vector2(0.09f, 0.2f), 4);
+                bool odd = k % 2 == 0;
+                if (look == 0) // twigs with pegs
+                {
+                    Shape(stage, odd ? Twig : TwigLight, new Vector2(odd ? -0.03f : 0.04f, 0f), new Vector2(0.95f + (k % 3) * 0.05f, 0.1f), order);
+                    Shape(stage, Peg, new Vector2(-0.5f, 0f), new Vector2(0.09f, 0.2f), order + 1);
+                    Shape(stage, Peg, new Vector2(0.5f, 0f), new Vector2(0.09f, 0.2f), order + 1);
+                }
+                else if (look == 1) // light planks
+                {
+                    Shape(stage, odd ? Plank : PlankLight, Vector2.zero, new Vector2(1.05f, 0.17f), order);
+                    Shape(stage, Peg, new Vector2(-0.55f, 0f), new Vector2(0.08f, 0.2f), order + 1);
+                    Shape(stage, Peg, new Vector2(0.55f, 0f), new Vector2(0.08f, 0.2f), order + 1);
+                }
+                else if (look == 2) // thick logs with cut ends
+                {
+                    Shape(stage, odd ? Log : LogLight, Vector2.zero, new Vector2(1.05f, 0.19f), order);
+                    ShapeFactory.Create("EndLeft", stage, ShapeFactory.Circle, Plank, new Vector2(-0.53f, 0f), new Vector2(0.13f, 0.2f), order + 1);
+                    ShapeFactory.Create("EndRight", stage, ShapeFactory.Circle, Plank, new Vector2(0.53f, 0f), new Vector2(0.13f, 0.2f), order + 1);
+                }
+                else // stone slabs
+                {
+                    Shape(stage, odd ? Stone : StoneLight, Vector2.zero, new Vector2(1.1f, 0.2f), order);
+                }
             }
 
-            building = root.gameObject.AddComponent<StagedBuilding>();
+            StagedBuilding building = holder.gameObject.AddComponent<StagedBuilding>();
             building.SetStages(stages);
+            return building;
+        }
+
+        static void Shape(Transform parent, Color color, Vector2 position, Vector2 size, int order)
+        {
+            ShapeFactory.Create("Part", parent, ShapeFactory.Square, color, position, size, order);
         }
 
         void BuildBuilder(Transform world)
         {
             Sprite sprite = TripVisuals.Instance != null ? TripVisuals.Instance.BeaverSprite : null;
-            var go = new GameObject("DamBuilder");
+            var go = new GameObject("BridgeBuilder");
             go.transform.SetParent(world, false);
-            go.transform.localPosition = new Vector3(damX + (isLog ? 0.7f : 0.85f), -1.66f, 0f);
+            go.transform.localPosition = new Vector3(bridgeX + 0.8f, -1.66f, 0f);
             if (sprite != null)
                 ShapeFactory.Create("BeaverSprite", go.transform, sprite, Color.white, Vector2.zero, Vector2.one, 7);
             else
@@ -156,78 +173,77 @@ namespace BeaverTown
             builder.Init(balance);
             builder.SetWorking(false);
 
-            builderCount = WorldText.Create(world, "DamWorkerCountText", Vector2.zero, new Vector2(40f, 14f),
+            builderCount = WorldText.Create(world, "BridgeWorkerCountText", Vector2.zero, new Vector2(40f, 14f),
                 new Vector2(0.5f, 0f), TextAnchor.LowerCenter, 12, "");
             builderCount.enabled = false;
         }
 
-        /// <summary>The dam (or its sign) at this world point, or null.</summary>
-        public static DamManager DamAt(Vector2 point)
+        /// <summary>The bridge (or its sign) at this world point, or null.</summary>
+        public static BridgeManager BridgeAt(Vector2 point)
         {
-            foreach (DamVisuals v in all)
+            foreach (BridgeVisuals v in all)
             {
-                if (v.Contains(point)) return v.dam;
+                if (Mathf.Abs(point.x - v.bridgeX) <= HalfWidth && point.y >= RiverBottom && point.y <= SignTop) return v.bridge;
             }
             return null;
         }
 
-        bool Contains(Vector2 point)
-        {
-            return dam.IsUnlocked && Mathf.Abs(point.x - damX) <= halfWidth && point.y >= RiverBottom
-                   && point.y <= (dam.Phase == DamPhase.NotBuilt ? -0.1f : -0.6f);
-        }
-
         void Update()
         {
-            if (dam == null) return;
+            if (bridge == null) return;
 
-            if (dam.Phase != shownPhase)
-            {
-                bool wasBuilding = shownPhase == DamPhase.Building;
-                shownPhase = dam.Phase;
-                ApplyPhase(wasBuilding);
-            }
+            UpdateLooks();
+            BridgeLevel next = bridge.Next;
+            signLabel.text = bridge.Name + "\nLevel " + bridge.Level + "\n" +
+                             (bridge.Phase == BridgePhase.Building ? (bridge.Level == 0 ? "Building" : "Upgrading")
+                              : next == null ? "Max level" : NumberFormatter.Format(next.woodCost) + " wood");
 
-            // The level can change at any time, so the building site is checked every frame.
-            bool showSite = shownPhase == DamPhase.NotBuilt && dam.IsUnlocked;
-            if (marker.gameObject.activeSelf != showSite) marker.gameObject.SetActive(showSite);
-
-            if (shownPhase == DamPhase.Building)
-            {
-                timerLabel.text = TimeFormatter.Format(dam.RemainingBuildSeconds());
-                int stage = dam.Stage;
-                if (stage != lastStage)
-                {
-                    building.SetStage(stage, true);
-                    lastStage = stage;
-                }
-            }
-            else if (shownPhase == DamPhase.Built)
-            {
-                UpdateAnimals();
-            }
+            timerLabel.enabled = bridge.Phase == BridgePhase.Building;
+            if (timerLabel.enabled) timerLabel.text = TimeFormatter.Format(bridge.RemainingBuildSeconds());
+            if (bridge.Level > 0) UpdateAnimals(); // also during an upgrade
 
             UpdateBuilder();
         }
 
-        void ApplyPhase(bool wasBuilding)
+        // Keeps the two looks in step with the state: the finished level, and the one growing over it.
+        void UpdateLooks()
         {
-            timerLabel.enabled = shownPhase == DamPhase.Building;
-
-            // At the start of the game (or after being away) the dam jumps to the right stage without the pop effect.
-            if (shownPhase == DamPhase.NotBuilt) building.SetStage(0, false);
-            else if (shownPhase == DamPhase.Built) building.SetStage(building.StageCount, wasBuilding);
-            else
+            int building = bridge.Phase == BridgePhase.Building ? bridge.TargetLevel : 0;
+            if (bridge.Level != currentLevel)
             {
-                lastStage = dam.Stage;
-                building.SetStage(lastStage, false);
+                bool finishedNow = currentLevel >= 0 && construction != null && bridge.Level == constructionLevel;
+                if (current != null) Destroy(current.gameObject);
+                current = bridge.Level > 0 ? BuildLook(bridge.Level, 3) : null;
+                currentLevel = bridge.Level;
+                // A level finished in front of the player gets its last parts with the pop effect.
+                if (current != null)
+                {
+                    current.SetStage(finishedNow ? construction.ShownStages : current.StageCount, false);
+                    current.SetStage(current.StageCount, finishedNow);
+                }
+            }
+            if (building != constructionLevel)
+            {
+                if (construction != null) Destroy(construction.gameObject);
+                construction = building > 0 ? BuildLook(building, 5) : null;
+                constructionLevel = building;
+                if (construction != null)
+                {
+                    lastStage = bridge.Stage;
+                    construction.SetStage(lastStage, false);
+                }
+            }
+            else if (construction != null && bridge.Stage != lastStage)
+            {
+                lastStage = bridge.Stage;
+                construction.SetStage(lastStage, true);
             }
         }
 
         // The builder is visible while the construction runs (and the walking beaver has arrived).
         void UpdateBuilder()
         {
-            bool shouldShow = shownPhase == DamPhase.Building && dam.BuilderCount > 0;
+            bool shouldShow = bridge.Phase == BridgePhase.Building && bridge.BuilderCount > 0;
             if (!builderShown && shouldShow && builderWalkersComing == 0)
             {
                 builderShown = true;
@@ -241,7 +257,7 @@ namespace BeaverTown
             if (builderShown)
             {
                 builderCount.enabled = true;
-                builderCount.text = dam.BuilderCount.ToString();
+                builderCount.text = bridge.BuilderCount.ToString();
                 Vector3 feet = builder.transform.position;
                 builderCount.transform.position = new Vector3(feet.x, feet.y + builder.HeadHeight + 0.03f, 0f);
             }
@@ -269,7 +285,7 @@ namespace BeaverTown
             StartCoroutine(Walk(builder.transform.position, TripVisuals.Instance.DoorPosition, false));
         }
 
-        // One beaver walks for the whole group. toSite = true: it joins the builder at the dam.
+        // One beaver walks for the whole group. toSite = true: it joins the builder at the bridge.
         IEnumerator Walk(Vector3 from, Vector3 to, bool toSite)
         {
             var go = new GameObject("WalkingBuilder");
@@ -298,14 +314,15 @@ namespace BeaverTown
         // on the other side just when the toll is paid.
         void UpdateAnimals()
         {
-            float walk = Mathf.Min(MaxWalkSeconds, dam.CrossingInterval);
-            long nextDue = dam.LastCrossingUtc + (long)Mathf.Round(dam.CrossingInterval);
+            float walk = Mathf.Min(MaxWalkSeconds, bridge.CrossingInterval);
+            long nextDue = bridge.LastCrossingUtc + (long)Mathf.Round(bridge.CrossingInterval);
             double now = TripManager.NowSeconds();
             if (animalStartedFor == nextDue || now >= nextDue || now < nextDue - walk) return;
 
             animalStartedFor = nextDue;
-            TollAnimal[] animals = dam.Spec.Animals;
-            StartCoroutine(Cross(animals[(int)(dam.CrossingCount % animals.Length)].Name, (float)(nextDue - now)));
+            TollAnimal[] animals = bridge.Animals;
+            if (animals.Length == 0) return;
+            StartCoroutine(Cross(animals[(int)(bridge.CrossingCount % animals.Length)].Name, (float)(nextDue - now)));
         }
 
         // A few circles for each kind of animal.
@@ -331,7 +348,7 @@ namespace BeaverTown
                     ShapeFactory.Create("EarRight", animal, ShapeFactory.Circle, new Color(0.74f, 0.66f, 0.55f),
                         new Vector2(0.06f, 0.3f), new Vector2(0.07f, 0.22f), 8);
                     break;
-                default: // squirrel
+                default: // the squirrel, and any new kind of animal
                     ShapeFactory.Create("Body", animal, ShapeFactory.Circle, new Color(0.9f, 0.5f, 0.12f),
                         new Vector2(0f, 0.12f), new Vector2(0.26f, 0.22f), 9);
                     ShapeFactory.Create("Tail", animal, ShapeFactory.Circle, new Color(0.75f, 0.38f, 0.08f),
@@ -359,7 +376,7 @@ namespace BeaverTown
             Destroy(animal.gameObject);
         }
 
-        void OnTollPaid(int animal, double[] amounts)
+        void OnTollPaid(string animal, double[] amounts)
         {
             var parts = new List<string>();
             for (int i = 0; i < amounts.Length; i++)
@@ -372,10 +389,10 @@ namespace BeaverTown
             popupRoutine = StartCoroutine(RiseText(string.Join(", ", parts)));
         }
 
-        // A short text over the dam: it floats up for 1.5 seconds.
+        // A short text over the bridge: it floats up for 1.5 seconds.
         IEnumerator RiseText(string text)
         {
-            Vector3 start = new Vector3(0f, -1.5f, 0f);
+            Vector3 start = new Vector3(0f, -1.56f, 0f);
             popup.transform.localPosition = start;
             popup.text = text;
             popup.enabled = true;

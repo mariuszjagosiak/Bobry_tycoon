@@ -7,11 +7,16 @@ namespace BeaverTown
 {
     /// <summary>
     /// Turns SaveData into JSON text and back (no Unity code, testable outside Unity).
-    /// Reads version 1 (wood and time only), 2 (also beavers and trips) 3 (also acorns, nuts and the dam) 4 (also the builders), 5 (also xp and orders) and 6 (also apples, mushrooms, carrots and the Log Dam). Writes version 6.
+    /// Reads version 1 (wood and time only), 2 (also beavers and trips) 3 (also acorns, nuts and the dam) 4 (also the builders), 5 (also xp and orders) and 6 (also apples, mushrooms, carrots and the Log Dam) and 7 (two upgradable bridges instead of the dams). Writes version 7.
     /// TryParse never throws: a bad text just returns false.
     /// </summary>
     public static class SaveCodec
     {
+        // What the two old dams are as bridges.
+        const int TwigBridgeLevel = 1;
+        const int LogBridgeLevel = 3;
+        const int MaxBridgeLevel = 100000;
+
         static string Num(double value)
         {
             if (double.IsNaN(value) || value < 0.0) value = 0.0;
@@ -47,15 +52,20 @@ namespace BeaverTown
             sb.Append("  \"lastSavedUtc\": ").Append(Int(data.lastSavedUtc)).Append(",\n");
             sb.Append("  \"acorns\": ").Append(Num(data.acorns)).Append(",\n");
             sb.Append("  \"nuts\": ").Append(Num(data.nuts)).Append(",\n");
-            AppendDam(sb, "dam", data.dam);
-            AppendDam(sb, "logDam", data.logDam);
+            sb.Append("  \"bridges\": [");
+            bool firstBridge = true;
+            foreach (BridgeData bridge in data.bridges ?? new List<BridgeData>())
+            {
+                sb.Append(firstBridge ? "\n" : ",\n");
+                firstBridge = false;
+                AppendBridge(sb, bridge);
+            }
+            sb.Append(firstBridge ? "],\n" : "\n  ],\n");
             sb.Append("  \"apples\": ").Append(Num(data.apples)).Append(",\n");
             sb.Append("  \"mushrooms\": ").Append(Num(data.mushrooms)).Append(",\n");
             sb.Append("  \"carrots\": ").Append(Num(data.carrots)).Append(",\n");
-            sb.Append("  \"logDamXpGranted\": ").Append(data.logDamXpGranted ? "true" : "false").Append(",\n");
             sb.Append("  \"sources\": [").Append(string.Join(", ", (data.sources ?? new List<string>()).ConvertAll(Str))).Append("],\n");
             sb.Append("  \"xp\": ").Append(Num(data.xp)).Append(",\n");
-            sb.Append("  \"damXpGranted\": ").Append(data.damXpGranted ? "true" : "false").Append(",\n");
             sb.Append("  \"orders\": [");
             bool firstOrder = true;
             foreach (OrderSlot o in data.orders ?? new List<OrderSlot>())
@@ -109,15 +119,17 @@ namespace BeaverTown
             return sb.ToString();
         }
 
-        static void AppendDam(StringBuilder sb, string key, DamData d)
+        static void AppendBridge(StringBuilder sb, BridgeData d)
         {
-            if (d == null) d = new DamData();
-            sb.Append("  \"").Append(key).Append("\": { \"state\": \"").Append(d.phase.ToString()).Append("\", \"builderIds\": [").Append(string.Join(", ", (d.builderIds ?? new List<int>()).ConvertAll(x => Int(x))));
+            if (d == null) d = new BridgeData();
+            sb.Append("    { \"level\": ").Append(Int(d.level)).Append(", \"targetLevel\": ").Append(Int(d.targetLevel));
+            sb.Append(", \"xpLevel\": ").Append(Int(d.xpLevel));
+            sb.Append(", \"builderIds\": [").Append(string.Join(", ", (d.builderIds ?? new List<int>()).ConvertAll(x => Int(x))));
             sb.Append("], \"buildStartUtc\": ").Append(Int(d.buildStartUtc)).Append(", \"buildTotalSeconds\": ").Append(Int(d.buildTotalSeconds));
             sb.Append(", \"buildEndUtc\": ").Append(Int(d.buildEndUtc));
             sb.Append(", \"boosted\": ").Append(d.boosted ? "true" : "false");
             sb.Append(", \"builtAtUtc\": ").Append(Int(d.builtAtUtc)).Append(", \"lastCrossingUtc\": ").Append(Int(d.lastCrossingUtc));
-            sb.Append(", \"crossings\": ").Append(Int(d.crossings)).Append(" },\n");
+            sb.Append(", \"crossings\": ").Append(Int(d.crossings)).Append(" }");
         }
 
         public static bool TryParse(string json, out SaveData data, out string error)
@@ -133,19 +145,22 @@ namespace BeaverTown
                 if (root == null) { error = "not a JSON object"; return false; }
 
                 if (!GetLong(root, "version", out long version)) { error = "missing or bad version"; return false; }
-                if (version < 1 || version > 6) { error = "unsupported save version " + version; return false; }
+                if (version < 1 || version > 7) { error = "unsupported save version " + version; return false; }
                 if (!GetNumber(root, "wood", out double wood) || wood < 0.0) { error = "missing or bad wood value"; return false; }
                 if (!GetLong(root, "lastSavedUtc", out long saved) || saved < 0) { error = "missing or bad lastSavedUtc value"; return false; }
 
                 var result = new SaveData { version = (int)version, wood = wood, lastSavedUtc = saved };
 
                 if (version >= 2 && !ReadVersion2(root, result, (int)version, out error)) return false;
-                if (version >= 3 && !ReadVersion3(root, result, (int)version, out error)) return false;
+                if (version >= 3 && !ReadVersion3(root, result, out error)) return false;
                 if (version >= 5 && !ReadVersion5(root, result, out error)) return false;
-                if (version >= 6 && !ReadVersion6(root, result, (int)version, out error)) return false;
+                if (version >= 6 && !ReadVersion6(root, result, out error)) return false;
+                if (version >= 7)
+                {
+                    if (!ReadBridges(root, result, out error)) return false;
+                }
+                else if (!ReadDams(root, result, (int)version, out error)) return false;
                 if (!ReadSources(root, result, out error)) return false;
-                // Older saves: a dam that is already built has been counted, so it gives no xp now.
-                if (version < 5) result.damXpGranted = result.dam.phase == DamPhase.Built;
 
                 data = result;
                 return true;
@@ -172,19 +187,62 @@ namespace BeaverTown
             return true;
         }
 
-        static bool ReadVersion6(Dictionary<string, object> root, SaveData result, int version, out string error)
+        static bool ReadVersion6(Dictionary<string, object> root, SaveData result, out string error)
         {
             error = null;
             if (!GetNumber(root, "apples", out double apples) || apples < 0.0) { error = "missing or bad apples value"; return false; }
             if (!GetNumber(root, "mushrooms", out double mushrooms) || mushrooms < 0.0) { error = "missing or bad mushrooms value"; return false; }
             if (!GetNumber(root, "carrots", out double carrots) || carrots < 0.0) { error = "missing or bad carrots value"; return false; }
-            if (!(Get(root, "logDamXpGranted") is bool granted)) { error = "missing logDamXpGranted"; return false; }
-            if (!ReadDam(root, "logDam", version, out DamData logDam, out error)) return false;
             result.apples = apples;
             result.mushrooms = mushrooms;
             result.carrots = carrots;
-            result.logDam = logDam;
-            result.logDamXpGranted = granted;
+            return true;
+        }
+
+        // Versions 1-6: the Twig Dam becomes bridge 1 at level 1, the Log Dam becomes bridge 2 at level 3.
+        static bool ReadDams(Dictionary<string, object> root, SaveData result, int version, out string error)
+        {
+            error = null;
+            var first = new BridgeData();
+            var second = new BridgeData();
+            if (version >= 3 && !ReadDam(root, "dam", version, TwigBridgeLevel, out first, out error)) return false;
+            if (version >= 6 && !ReadDam(root, "logDam", version, LogBridgeLevel, out second, out error)) return false;
+
+            // The xp of a dam was given once: it must not be given again.
+            if (version >= 5)
+            {
+                if (!(Get(root, "damXpGranted") is bool granted)) { error = "missing damXpGranted"; return false; }
+                first.xpLevel = granted ? TwigBridgeLevel : 0;
+            }
+            else first.xpLevel = first.level; // older saves: a built dam has been counted
+            if (version >= 6)
+            {
+                if (!(Get(root, "logDamXpGranted") is bool granted)) { error = "missing logDamXpGranted"; return false; }
+                // Without the xp yet, only the reward of level 3 (the old Log Dam) is still to come.
+                if (second.Phase != BridgePhase.NotBuilt) second.xpLevel = granted ? LogBridgeLevel : LogBridgeLevel - 1;
+            }
+            result.bridges = new List<BridgeData> { first, second };
+            return true;
+        }
+
+        static bool ReadBridges(Dictionary<string, object> root, SaveData result, out string error)
+        {
+            error = null;
+            if (!(Get(root, "bridges") is List<object> list)) { error = "missing bridges list"; return false; }
+            result.bridges = new List<BridgeData>();
+            foreach (object item in list)
+            {
+                var d = item as Dictionary<string, object>;
+                if (d == null || !GetLong(d, "level", out long level) || level < 0 || level > MaxBridgeLevel
+                    || !GetLong(d, "targetLevel", out long target) || target < 0 || target > MaxBridgeLevel
+                    || !GetLong(d, "xpLevel", out long xpLevel) || xpLevel < 0 || xpLevel > MaxBridgeLevel)
+                { error = "bad bridge level"; return false; }
+                if (!ReadBuild(d, true, out BridgeData bridge, out error)) return false;
+                bridge.level = (int)level;
+                bridge.targetLevel = (int)target;
+                bridge.xpLevel = (int)xpLevel;
+                result.bridges.Add(bridge);
+            }
             return true;
         }
 
@@ -192,10 +250,8 @@ namespace BeaverTown
         {
             error = null;
             if (!GetNumber(root, "xp", out double xp) || xp < 0.0) { error = "missing or bad xp value"; return false; }
-            if (!(Get(root, "damXpGranted") is bool granted)) { error = "missing damXpGranted"; return false; }
             if (!(Get(root, "orders") is List<object> orderList)) { error = "missing orders list"; return false; }
             result.xp = xp;
-            result.damXpGranted = granted;
 
             result.orders = new List<OrderSlot>();
             foreach (object item in orderList)
@@ -226,42 +282,51 @@ namespace BeaverTown
             return true;
         }
 
-        static bool ReadVersion3(Dictionary<string, object> root, SaveData result, int version, out string error)
+        static bool ReadVersion3(Dictionary<string, object> root, SaveData result, out string error)
         {
             error = null;
             if (!GetNumber(root, "acorns", out double acorns) || acorns < 0.0) { error = "missing or bad acorns value"; return false; }
             if (!GetNumber(root, "nuts", out double nuts) || nuts < 0.0) { error = "missing or bad nuts value"; return false; }
             result.acorns = acorns;
             result.nuts = nuts;
-
-            if (!ReadDam(root, "dam", version, out DamData dam, out error)) return false;
-            result.dam = dam;
             return true;
         }
 
-        static bool ReadDam(Dictionary<string, object> root, string key, int version, out DamData dam, out string error)
+        // One dam of an old save as a bridge (builtLevel = the level it stands for).
+        static bool ReadDam(Dictionary<string, object> root, string key, int version, int builtLevel, out BridgeData bridge, out string error)
         {
-            dam = null;
+            bridge = null;
             error = null;
             var d = Get(root, key) as Dictionary<string, object>;
             if (d == null) { error = "missing " + key; return false; }
-            if (!(Get(d, "state") is string state) || !Enum.TryParse(state, false, out DamPhase phase) || !Enum.IsDefined(typeof(DamPhase), phase))
+            if (!(Get(d, "state") is string state) || !Enum.TryParse(state, false, out BridgePhase phase) || !Enum.IsDefined(typeof(BridgePhase), phase))
             { error = "bad dam state"; return false; }
+            if (!ReadBuild(d, version >= 4, out bridge, out error)) return false;
+            if (phase == BridgePhase.Built) bridge.level = builtLevel;
+            else if (phase == BridgePhase.Building) bridge.targetLevel = builtLevel;
+            return true;
+        }
+
+        // The times, builders and crossings (the same fields for a bridge and for an old dam).
+        static bool ReadBuild(Dictionary<string, object> d, bool withBuilders, out BridgeData bridge, out string error)
+        {
+            bridge = null;
+            error = null;
             if (!GetLong(d, "buildEndUtc", out long buildEnd) || buildEnd < 0
                 || !(Get(d, "boosted") is bool boosted)
                 || !GetLong(d, "builtAtUtc", out long builtAt) || builtAt < 0
                 || !GetLong(d, "lastCrossingUtc", out long lastCrossing) || lastCrossing < 0
                 || !GetLong(d, "crossings", out long crossings) || crossings < 0)
-            { error = "bad dam data"; return false; }
+            { error = "bad construction data"; return false; }
 
             var builders = new List<int>();
             long buildStart = 0, buildTotal = 0;
-            if (version >= 4)
+            if (withBuilders)
             {
                 if (!(Get(d, "builderIds") is List<object> ids)
                     || !GetLong(d, "buildStartUtc", out buildStart) || buildStart < 0
                     || !GetLong(d, "buildTotalSeconds", out buildTotal) || buildTotal < 0)
-                { error = "bad dam builders"; return false; }
+                { error = "bad builders"; return false; }
                 foreach (object idItem in ids)
                 {
                     if (!(idItem is long builderId) || builderId < 1 || builderId > int.MaxValue) { error = "bad builder id"; return false; }
@@ -269,8 +334,8 @@ namespace BeaverTown
                 }
             }
 
-            dam = new DamData { builderIds = builders, buildStartUtc = buildStart, buildTotalSeconds = buildTotal, phase = phase, buildEndUtc = buildEnd, boosted = boosted, builtAtUtc = builtAt,
-                                       lastCrossingUtc = lastCrossing, crossings = crossings };
+            bridge = new BridgeData { builderIds = builders, buildStartUtc = buildStart, buildTotalSeconds = buildTotal, buildEndUtc = buildEnd,
+                                      boosted = boosted, builtAtUtc = builtAt, lastCrossingUtc = lastCrossing, crossings = crossings };
             return true;
         }
 

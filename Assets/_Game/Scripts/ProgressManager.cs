@@ -15,14 +15,11 @@ namespace BeaverTown
         GameBalanceData balance;
         WoodWallet wallet;
         SaveSystem saveSystem;
-        DamManager twigDam;
-        DamManager logDam;
+        readonly List<BridgeManager> bridges = new List<BridgeManager>();
         TripManager trips;
         OrderBoard board;
         System.Random random = new System.Random();
         double xp;
-        bool damXpGranted;
-        bool logDamXpGranted;
         float nextCheck;
         bool started;
 
@@ -49,36 +46,41 @@ namespace BeaverTown
 
         public int SlotsForLevel(int level) => TaskSlotLogic.SlotsForLevel(level, balance.taskSlotUnlockLevels);
         public int TotalSlots => SlotsForLevel(Level);
-        public int UsedSlots => TaskSlotLogic.Used(trips.Logic == null ? 0 : trips.Logic.Trips.Count, Building(twigDam) + Building(logDam));
-        static int Building(DamManager d) => d.Phase == DamPhase.Building ? 1 : 0;
+        public int UsedSlots => TaskSlotLogic.Used(trips.Logic == null ? 0 : trips.Logic.Trips.Count, BuildingCount());
+        int BuildingCount()
+        {
+            int count = 0;
+            foreach (BridgeManager b in bridges)
+            {
+                if (b.Phase == BridgePhase.Building) count++;
+            }
+            return count;
+        }
         public int FreeSlots => TaskSlotLogic.Free(TotalSlots, UsedSlots);
 
-        public void Init(GameBalanceData balanceData, WoodWallet woodWallet, SaveSystem save, DamManager twig, DamManager log, TripManager tripManager)
+        public void Init(GameBalanceData balanceData, WoodWallet woodWallet, SaveSystem save, IList<BridgeManager> bridgeManagers, TripManager tripManager)
         {
             trips = tripManager;
             balance = balanceData;
             wallet = woodWallet;
             saveSystem = save;
-            twigDam = twig;
-            logDam = log;
+            bridges.AddRange(bridgeManagers);
         }
 
-        /// <summary>Loads xp and the orders from the save. Subscribe to the events and the dam BEFORE the dam starts.</summary>
+        /// <summary>Loads xp and the orders from the save. Subscribe to the events BEFORE the bridges start.</summary>
         public void Load(SaveData data)
         {
             xp = data != null ? data.xp : 0.0;
-            damXpGranted = data != null && data.damXpGranted;
-            logDamXpGranted = data != null && data.logDamXpGranted;
             board = OrderBoard.FromSave(data?.orders, Mathf.Max(1, balance.orderSlots));
-            twigDam.Built += OnTwigDamBuilt;
-            logDam.Built += OnLogDamBuilt;
+            foreach (BridgeManager b in bridges) b.Built += OnBridgeBuilt;
         }
 
-        /// <summary>Gives orders to empty slots. Call it after the dam has started (the orders depend on it).</summary>
+        /// <summary>Gives orders to empty slots. Call it after the bridges have started (the orders depend on them).</summary>
         public void Begin()
         {
             started = true;
             board.NormalizeClock(TripManager.NowSeconds());
+            ClaimBridgeXp(); // only if a reward was not given before the game closed
             Refill();
         }
 
@@ -93,15 +95,20 @@ namespace BeaverTown
         public void WriteTo(SaveData data)
         {
             data.xp = xp;
-            data.damXpGranted = damXpGranted;
-            data.logDamXpGranted = logDamXpGranted;
             data.orders = board.ToSave();
         }
 
         OrderContext Context()
         {
-            return new OrderContext { Level = Level, DamBuilt = twigDam.Phase == DamPhase.Built,
-                                      LogDamBuilt = logDam.Phase == DamPhase.Built };
+            // Orders with a resource come only after a bridge gives that resource.
+            bool nuts = false, apples = false;
+            foreach (BridgeManager b in bridges)
+            {
+                List<string> sources = b.Sources();
+                nuts |= sources.Contains(SourceIds.TwigDam);
+                apples |= sources.Contains(SourceIds.LogDam);
+            }
+            return new OrderContext { Level = Level, DamBuilt = nuts, LogDamBuilt = apples };
         }
 
         static long NowUtc()
@@ -144,16 +151,19 @@ namespace BeaverTown
             return true;
         }
 
-        void OnTwigDamBuilt(bool live) => GrantDamXp(ref damXpGranted, twigDam.Spec.BuiltXp);
+        void OnBridgeBuilt(bool live) => ClaimBridgeXp();
 
-        void OnLogDamBuilt(bool live) => GrantDamXp(ref logDamXpGranted, logDam.Spec.BuiltXp);
-
-        void GrantDamXp(ref bool granted, double reward)
+        void ClaimBridgeXp()
         {
-            int before = Level;
-            double given = XpLogic.TryGrantDamXp(ref granted, ref xp, true, reward);
-            if (given > 0.0) AnnounceXp(given, before);
-            saveSystem.SaveNow(); // the dam saves too, this one also keeps the xp and the "reward given" mark
+            foreach (BridgeManager b in bridges)
+            {
+                int before = Level;
+                double reward = b.ClaimXp();
+                if (reward <= 0.0) continue;
+                xp = XpLogic.AddXp(xp, reward);
+                AnnounceXp(reward, before);
+                saveSystem.SaveNow(); // keeps the xp and the "reward given" mark together
+            }
         }
 
         /// <summary>Debug: adds xp through the normal path (banners, save).</summary>
@@ -185,8 +195,10 @@ namespace BeaverTown
 
         void OnDestroy()
         {
-            if (twigDam != null) twigDam.Built -= OnTwigDamBuilt;
-            if (logDam != null) logDam.Built -= OnLogDamBuilt;
+            foreach (BridgeManager b in bridges)
+            {
+                if (b != null) b.Built -= OnBridgeBuilt;
+            }
         }
     }
 }

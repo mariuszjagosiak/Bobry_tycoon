@@ -93,16 +93,18 @@ namespace BeaverTown
             return rules.TryGetValue(type, out List<string> ids) && ids.Exists(IsUnlocked);
         }
 
-        /// <summary>Adds the sources of a save: the stored ones and the ones of the dams that are built in it.</summary>
-        public void Load(SaveData data)
+        /// <summary>Adds the sources of a save: the stored ones and the ones of the bridges that are built in it.</summary>
+        public void Load(SaveData data, IList<BridgeLevel> levels)
         {
             if (data == null) return;
             if (data.sources != null)
             {
                 foreach (string id in data.sources) Unlock(id);
             }
-            if (data.dam != null && data.dam.phase == DamPhase.Built) Unlock(SourceIds.TwigDam);
-            if (data.logDam != null && data.logDam.phase == DamPhase.Built) Unlock(SourceIds.LogDam);
+            foreach (BridgeData bridge in data.bridges ?? new List<BridgeData>())
+            {
+                foreach (string id in BridgeLogic.Sources(bridge, levels)) Unlock(id);
+            }
         }
 
         /// <summary>A copy of the unlocked ids for the save file.</summary>

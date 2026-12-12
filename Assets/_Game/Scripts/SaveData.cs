@@ -3,13 +3,13 @@ using System.Collections.Generic;
 
 namespace BeaverTown
 {
-    /// <summary>What is stored in save.json (version 6). No Unity code here, so it can be tested outside Unity.</summary>
+    /// <summary>What is stored in save.json (version 7). No Unity code here, so it can be tested outside Unity.</summary>
     [Serializable]
     public class SaveData
     {
-        public const int CurrentVersion = 6;
+        public const int CurrentVersion = 7;
 
-        /// <summary>The version that was read from the file (1 = old save without beavers and trips, 2 = without acorns, nuts and the dam, 3 = without builders, 4 = without xp and orders, 5 = without apples, mushrooms, carrots and the Log Dam).</summary>
+        /// <summary>The version that was read from the file (1 = old save without beavers and trips, 2 = without acorns, nuts and the dam, 3 = without builders, 4 = without xp and orders, 5 = without apples, mushrooms, carrots and the Log Dam, 6 = with two different dams).</summary>
         public int version = CurrentVersion;
         /// <summary>Amount of wood.</summary>
         public double wood;
@@ -18,27 +18,16 @@ namespace BeaverTown
         /// <summary>Acorns and nuts (version 3).</summary>
         public double acorns;
         public double nuts;
-        /// <summary>The Twig Dam (version 3). A new DamData means NotBuilt.</summary>
-        public DamData dam = new DamData();
+        /// <summary>The bridges (version 7; older saves had two dams, which become these).</summary>
+        public List<BridgeData> bridges = new List<BridgeData>();
         /// <summary>Experience points (version 5).</summary>
         public double xp;
-        /// <summary>True after the one-time xp for building the dam was given.</summary>
-        public bool damXpGranted;
         /// <summary>The order board (version 5). Empty = new orders are drawn at the start.</summary>
         public List<OrderSlot> orders = new List<OrderSlot>();
-        /// <summary>Apples, mushrooms, carrots and the Log Dam (version 6).</summary>
+        /// <summary>Apples, mushrooms, carrots (version 6).</summary>
         public double apples;
         public double mushrooms;
         public double carrots;
-        public DamData logDam = new DamData();
-        /// <summary>True after the one-time xp for building the Log Dam was given.</summary>
-        public bool logDamXpGranted;
-
-        /// <summary>The state of the dam with this id (DamIds). "dam" is the Twig Dam (its old name in the file).</summary>
-        public DamData GetDam(string id)
-        {
-            return id == DamIds.Log ? logDam : dam;
-        }
 
         /// <summary>Unlocked resource sources (optional in the file, older saves do not have it).</summary>
         public List<string> sources = new List<string>();

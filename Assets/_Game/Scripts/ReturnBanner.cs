@@ -7,7 +7,7 @@ namespace BeaverTown
     /// <summary>
     /// A small message text at the top, under the resource counter. Each message shows for 3 seconds,
     /// several messages come one after another. It blocks nothing.
-    /// ("Beavers returned: +N wood", "Twig Dam built!", "Dam toll: +N acorns, +M nuts".)
+    /// ("Beavers returned: +N wood", "Bridge 1 reached level 2!", "Bridge toll: +N acorns, +M nuts".)
     /// </summary>
     public class ReturnBanner : MonoBehaviour
     {

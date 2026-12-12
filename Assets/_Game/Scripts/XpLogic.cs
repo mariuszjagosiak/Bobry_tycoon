@@ -70,18 +70,5 @@ namespace BeaverTown
             double sum = xp + amount;
             return double.IsInfinity(sum) ? double.MaxValue : sum;
         }
-
-        /// <summary>
-        /// The one-time xp for building the dam. Gives it only if the dam is built and it was not given before;
-        /// remembers that in granted. Returns the xp that was given (0 if none).
-        /// </summary>
-        public static double TryGrantDamXp(ref bool granted, ref double xp, bool damBuilt, double reward)
-        {
-            if (granted || !damBuilt) return 0.0;
-            granted = true;
-            double before = xp;
-            xp = AddXp(xp, reward);
-            return xp - before;
-        }
     }
 }
