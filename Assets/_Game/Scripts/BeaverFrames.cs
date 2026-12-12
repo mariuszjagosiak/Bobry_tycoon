@@ -1,0 +1,77 @@
+using System;
+
+namespace BeaverTown
+{
+    public enum BeaverState { Idle, Walk, Chop, Carry }
+
+    /// <summary>The sheets: from the side (facing right), from the front and from the back.</summary>
+    public enum BeaverSheet { Side = 0, Front = 1, Back = 2 }
+
+    /// <summary>What to draw now.</summary>
+    public struct BeaverFrame
+    {
+        public BeaverSheet Sheet;
+        /// <summary>Mirrored (only the side sheet, for going left).</summary>
+        public bool FlipX;
+        /// <summary>Cell of the sheet, 0 = left.</summary>
+        public int Cell;
+        /// <summary>Extra height in world units (the bobbing while carrying).</summary>
+        public float Lift;
+    }
+
+    /// <summary>Chooses the beaver picture (no Unity code, testable outside Unity).</summary>
+    public static class BeaverFrames
+    {
+        public const double WalkFps = 8.0;
+        public const double ChopFps = 3.0;
+        public const float CarryLift = 0.04f;
+
+        const int Stand = 1;
+        const int AxeUp = 3;
+        const int AxeDown = 4;
+        const int Logs = 5;
+        static readonly int[] WalkCells = { 0, 1, 2, 1 };
+
+        /// <summary>
+        /// state = what the beaver does; (x, y) = where it moves or looks (y up); time = seconds in this state.
+        /// Mostly sideways (or exactly diagonal) = side sheet, mirrored to the left. Down the screen = front,
+        /// up = back. No direction at all = front.
+        /// </summary>
+        public static BeaverFrame Choose(BeaverState state, float x, float y, double time)
+        {
+            var frame = new BeaverFrame { Sheet = BeaverSheet.Front };
+            if (float.IsNaN(x)) x = 0f;
+            if (float.IsNaN(y)) y = 0f;
+            if ((x != 0f || y != 0f) && Math.Abs(x) >= Math.Abs(y))
+            {
+                frame.Sheet = BeaverSheet.Side;
+                frame.FlipX = x < 0f;
+            }
+            else if (y > 0f) frame.Sheet = BeaverSheet.Back;
+
+            if (double.IsNaN(time) || double.IsInfinity(time) || time < 0.0) time = 0.0;
+            switch (state)
+            {
+                case BeaverState.Walk:
+                    frame.Cell = WalkCells[Step(time, WalkFps, WalkCells.Length)];
+                    break;
+                case BeaverState.Chop:
+                    frame.Cell = Step(time, ChopFps, 2) == 0 ? AxeUp : AxeDown;
+                    break;
+                case BeaverState.Carry:
+                    frame.Cell = Logs;
+                    frame.Lift = (float)Math.Abs(Math.Sin(time * Math.PI * 4.0)) * CarryLift;
+                    break;
+                default:
+                    frame.Cell = Stand;
+                    break;
+            }
+            return frame;
+        }
+
+        static int Step(double time, double fps, int count)
+        {
+            return (int)(Math.Floor(time * fps) % count);
+        }
+    }
+}

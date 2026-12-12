@@ -163,14 +163,16 @@ namespace BeaverTown
             var go = new GameObject("BridgeBuilder");
             go.transform.SetParent(world, false);
             go.transform.localPosition = new Vector3(bridgeX + 0.8f, -1.66f, 0f);
-            if (sprite != null)
+            BeaverSpriteAnimator smoothBuilder = BeaverSpriteAnimator.Create(go.transform, 7);
+            if (smoothBuilder == null && sprite != null)
                 ShapeFactory.Create("BeaverSprite", go.transform, sprite, Color.white, Vector2.zero, Vector2.one, 7);
-            else
+            else if (smoothBuilder == null)
                 ShapeFactory.Create("Body", go.transform, ShapeFactory.Circle, new Color(0.58f, 0.37f, 0.18f),
                     new Vector2(0f, 0.25f), new Vector2(0.5f, 0.4f), 7);
 
             builder = go.AddComponent<BeaverAnimator>();
             builder.Init(balance);
+            if (smoothBuilder != null) builder.UseSmooth(smoothBuilder, Vector2.left); // the bridge is left of the builder
             builder.SetWorking(false);
 
             builderCount = WorldText.Create(world, "BridgeWorkerCountText", Vector2.zero, new Vector2(40f, 14f),
@@ -290,7 +292,9 @@ namespace BeaverTown
         {
             var go = new GameObject("WalkingBuilder");
             Sprite sprite = TripVisuals.Instance != null ? TripVisuals.Instance.BeaverSprite : null;
-            if (sprite != null)
+            BeaverSpriteAnimator smooth = BeaverSpriteAnimator.Create(go.transform, 8);
+            if (smooth != null) smooth.Play(BeaverState.Walk, to - from);
+            else if (sprite != null)
                 ShapeFactory.Create("Sprite", go.transform, sprite, Color.white, Vector2.zero, Vector2.one, 8);
             else
                 ShapeFactory.Create("Body", go.transform, ShapeFactory.Circle, new Color(0.58f, 0.37f, 0.18f),
@@ -301,7 +305,7 @@ namespace BeaverTown
             {
                 time += Time.deltaTime;
                 float t = Mathf.Clamp01(time / BuilderWalkSeconds);
-                float hop = Mathf.Abs(Mathf.Sin(t * Mathf.PI * 6f)) * 0.06f;
+                float hop = smooth != null ? 0f : Mathf.Abs(Mathf.Sin(t * Mathf.PI * 6f)) * 0.06f;
                 go.transform.position = Vector3.Lerp(from, to, t) + new Vector3(0f, hop, 0f);
                 yield return null;
             }

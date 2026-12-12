@@ -12,6 +12,14 @@ namespace BeaverTown
         // 48 pixels per unit: one canvas unit is one art pixel.
         const float UnitsPerPixel = 1f / 48f;
 
+        /// <summary>Draws the letters with more pixels, so they are sharp without the Pixel Perfect Camera.</summary>
+        public static void Sharpen(Canvas canvas)
+        {
+            var scaler = canvas.GetComponent<CanvasScaler>();
+            if (scaler == null) scaler = canvas.gameObject.AddComponent<CanvasScaler>();
+            scaler.dynamicPixelsPerUnit = 6f;
+        }
+
         public static Text Create(Transform parent, string name, Vector2 localPosition, Vector2 sizeInPixels,
                                   Vector2 pivot, TextAnchor alignment, int fontSize, string startText)
         {
@@ -40,6 +48,8 @@ namespace BeaverTown
             text.color = Color.white;
             text.raycastTarget = false;
             text.text = startText;
+
+            Sharpen(canvas);
 
             // Dark outline, one art pixel thick, so the text is readable on the green meadow.
             var outline = go.GetComponent<Outline>();

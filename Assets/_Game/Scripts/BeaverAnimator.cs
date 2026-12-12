@@ -3,7 +3,8 @@ using UnityEngine;
 namespace BeaverTown
 {
     /// <summary>
-    /// The beaver at the tree. It is only visible while trips are running, and then it rocks left and right.
+    /// The beaver at the tree (and at a bridge). It is only visible while it works; then it chops with the smooth
+    /// pictures, or rocks left and right with the old picture.
     /// (The script keeps running while the beaver is hidden, only the pictures are switched off.)
     /// </summary>
     public class BeaverAnimator : MonoBehaviour
@@ -14,16 +15,27 @@ namespace BeaverTown
         SpriteRenderer[] renderers;
         float time;
         float angle;
+        BeaverSpriteAnimator smooth;
+        Vector2 facing = Vector2.left;
 
         public void Init(GameBalanceData balanceData)
         {
             balance = balanceData;
         }
 
+        /// <summary>Uses the smooth pictures; direction = where the work is.</summary>
+        public void UseSmooth(BeaverSpriteAnimator animator, Vector2 direction)
+        {
+            smooth = animator;
+            facing = direction;
+            transform.localRotation = Quaternion.identity;
+        }
+
         public void SetChopping(bool value)
         {
             chopping = value;
             if (value) time = 0f;
+            if (smooth != null) smooth.Play(value ? BeaverState.Chop : BeaverState.Idle, facing);
         }
 
         /// <summary>True while the beaver is shown (and rocking).</summary>
@@ -34,6 +46,7 @@ namespace BeaverTown
         {
             get
             {
+                if (smooth != null) return smooth.HeadHeight;
                 float top = 0f;
                 if (renderers == null) renderers = GetComponentsInChildren<SpriteRenderer>(true);
                 foreach (SpriteRenderer r in renderers)
@@ -57,7 +70,7 @@ namespace BeaverTown
 
         void Update()
         {
-            if (balance == null) return;
+            if (balance == null || smooth != null) return; // the smooth beaver is animated by its frames
 
             float target = 0f;
             if (chopping)

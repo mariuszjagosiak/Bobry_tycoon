@@ -40,6 +40,9 @@ namespace BeaverTown
                 return;
             }
 
+            // The smooth art, before the session makes its own beavers.
+            gameObject.AddComponent<SmoothArtSwapper>().Apply();
+
             // Awake runs before every Start, so the save is loaded before the other scripts start.
             gameObject.AddComponent<GameSession>().Init(balance, wallet);
         }

@@ -150,7 +150,10 @@ namespace BeaverTown
         {
             var go = new GameObject("WalkingBeaver");
             if (world != null) go.transform.SetParent(world, true);
-            if (beaverSprite != null)
+            // To the tree it walks, back home it carries the logs.
+            BeaverSpriteAnimator smooth = BeaverSpriteAnimator.Create(go.transform, 8);
+            if (smooth != null) smooth.Play(toTree ? BeaverState.Walk : BeaverState.Carry, to - from);
+            else if (beaverSprite != null)
                 ShapeFactory.Create("Sprite", go.transform, beaverSprite, Color.white, Vector2.zero, Vector2.one, 8);
             else
                 ShapeFactory.Create("Body", go.transform, ShapeFactory.Circle, new Color(0.58f, 0.37f, 0.18f),
@@ -161,7 +164,7 @@ namespace BeaverTown
             {
                 time += Time.deltaTime;
                 float t = Mathf.Clamp01(time / WalkSeconds);
-                float hop = Mathf.Abs(Mathf.Sin(t * Mathf.PI * 6f)) * 0.06f; // little steps
+                float hop = smooth != null ? 0f : Mathf.Abs(Mathf.Sin(t * Mathf.PI * 6f)) * 0.06f; // little steps of the old picture
                 go.transform.position = Vector3.Lerp(from, to, t) + new Vector3(0f, hop, 0f);
                 yield return null;
             }
