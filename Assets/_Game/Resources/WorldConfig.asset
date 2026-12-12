@@ -68,6 +68,8 @@ MonoBehaviour:
     smokeStartSize: 0.55
     smokeEndSize: 0.9
     smokeAlpha: 0.85
+  carryBob: 0
+  carryLift: 0.04
   animals:
     mouse: 0.35
     squirrel: 0.55

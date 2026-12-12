@@ -60,6 +60,12 @@ namespace BeaverTown
         public TreeEffectSettings tree = new TreeEffectSettings();
         public HouseSettings house = new HouseSettings();
 
+        [Header("Carrying beaver")]
+        [Tooltip("The extra bobbing while carrying logs. Off: the walk pictures are enough.")]
+        public bool carryBob = false;
+        [Tooltip("Height of that bobbing (world units).")]
+        [Min(0f)] public float carryLift = 0.04f;
+
         [Header("Toll animals")]
         public AnimalSettings animals = new AnimalSettings();
 

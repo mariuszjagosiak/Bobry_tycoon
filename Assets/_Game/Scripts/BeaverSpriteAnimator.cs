@@ -11,6 +11,7 @@ namespace BeaverTown
         static readonly string[] Files = { "beaver_side", "beaver_front", "beaver_back" }; // order of BeaverSheet
         static Sprite[][] sprites;
         static float[] heads;
+        static Sprite[][] carry; // null until loaded, empty if missing
         static bool failed;
 
         /// <summary>False if a picture is missing: the old beaver stays then.</summary>
@@ -60,6 +61,38 @@ namespace BeaverTown
         }
 
         public static Sprite Get(BeaverSheet sheet, int cell) => sprites[(int)sheet][cell];
+
+        /// <summary>A frame of the walk with logs, or null if those pictures are missing.</summary>
+        public static Sprite Carry(BeaverSheet sheet, int cell)
+        {
+            if (carry == null || (carry.Length > 0 && carry[0][0] == null)) LoadCarry();
+            return carry.Length > 0 ? carry[(int)sheet][cell] : null;
+        }
+
+        // Three cells a sheet, all cut to one box. The beaver is as tall as without logs, the logs may stick out.
+        static void LoadCarry()
+        {
+            carry = new Sprite[0][];
+            var loaded = new Sprite[Files.Length][];
+            for (int s = 0; s < Files.Length; s++)
+            {
+                Texture2D texture = SmoothSprites.Load(Files[s].Replace("beaver_", "beaver_carry_"));
+                byte[] alpha = SmoothSprites.Alpha(texture);
+                if (alpha == null) return;
+                int cell = texture.width / BeaverFrames.CarryCells;
+                var middle = new SheetCell { X = cell, Y = 0, Width = cell, Height = texture.height };
+                if (!SpriteSheetMath.TryMeasure(alpha, texture.width, middle, Threshold, out int feet, out int top)) return;
+                if (!SpriteCuts.TryCommonBox(alpha, texture.width, texture.height, BeaverFrames.CarryCells, 40, out PixelBox box)) return;
+
+                float ppu = SpriteSheetMath.PixelsPerUnitFor(feet, top, SpriteSheetMath.BeaverHeight);
+                // The middle of the cell stays the middle of the beaver, the feet stay on the ground.
+                var pivot = new Vector2((cell * 0.5f - box.X) / box.Width, (float)(feet - box.Y) / box.Height);
+                loaded[s] = new Sprite[BeaverFrames.CarryCells];
+                for (int c = 0; c < BeaverFrames.CarryCells; c++)
+                    loaded[s][c] = SmoothSprites.Cut(texture, new Rect(c * cell + box.X, box.Y, box.Width, box.Height), pivot, ppu);
+            }
+            carry = loaded;
+        }
 
         /// <summary>The highest point of any pose of this sheet, above the feet.</summary>
         public static float Head(BeaverSheet sheet) => heads[(int)sheet];
@@ -121,9 +154,22 @@ namespace BeaverTown
 
         void Show()
         {
-            BeaverFrame frame = BeaverFrames.Choose(state, facing.x, facing.y, time);
+            WorldConfig config = SmoothWorld.Instance != null ? SmoothWorld.Instance.Config : null;
+            float lift = config != null && config.carryBob ? config.carryLift : 0f;
+            BeaverFrame frame = BeaverFrames.Choose(state, facing.x, facing.y, time, lift);
             sheet = frame.Sheet;
-            picture.sprite = SmoothBeaverArt.Get(frame.Sheet, frame.Cell);
+            Sprite sprite = state == BeaverState.Carry ? SmoothBeaverArt.Carry(frame.Sheet, frame.Cell) : null;
+            if (sprite == null)
+            {
+                // Without the carry pictures: the standing beaver with logs, bobbing.
+                if (state == BeaverState.Carry)
+                {
+                    frame = BeaverFrames.Choose(state, facing.x, facing.y, time, BeaverFrames.CarryLift);
+                    frame.Cell = BeaverFrames.LogsCell;
+                }
+                sprite = SmoothBeaverArt.Get(frame.Sheet, frame.Cell);
+            }
+            picture.sprite = sprite;
             picture.flipX = frame.FlipX;
             picture.transform.localPosition = basePosition + new Vector3(0f, frame.Lift, 0f);
 

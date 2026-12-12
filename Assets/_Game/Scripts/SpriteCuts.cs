@@ -38,6 +38,28 @@ namespace BeaverTown
         }
 
         /// <summary>
+        /// One box for all cells of a sheet of equal cells (measured inside a cell): every frame is cut the same way,
+        /// so the figure does not jump between them.
+        /// </summary>
+        public static bool TryCommonBox(byte[] alpha, int width, int height, int count, int threshold, out PixelBox common)
+        {
+            common = default;
+            int cell = width / Math.Max(1, count);
+            int minX = int.MaxValue, minY = int.MaxValue, maxX = 0, maxY = 0;
+            for (int i = 0; i < count; i++)
+            {
+                if (!TryBox(alpha, width, height, i * cell, (i + 1) * cell, threshold, out PixelBox box)) continue;
+                minX = Math.Min(minX, box.X - i * cell);
+                maxX = Math.Max(maxX, box.X - i * cell + box.Width);
+                minY = Math.Min(minY, box.Y);
+                maxY = Math.Max(maxY, box.Y + box.Height);
+            }
+            if (maxX <= 0) return false;
+            common = new PixelBox { X = minX, Y = minY, Width = maxX - minX, Height = maxY - minY };
+            return true;
+        }
+
+        /// <summary>
         /// The count+1 borders of a sheet of equal parts. A border that runs through a figure moves to the nearest
         /// empty column (at most snap pixels), so no part of the neighbour is cut in.
         /// </summary>

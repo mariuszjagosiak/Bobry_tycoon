@@ -13,7 +13,7 @@ namespace BeaverTown
         public BeaverSheet Sheet;
         /// <summary>Mirrored (only the side sheet, for going left).</summary>
         public bool FlipX;
-        /// <summary>Cell of the sheet, 0 = left.</summary>
+        /// <summary>Cell of the sheet, 0 = left. While carrying: of the sheet with the logs.</summary>
         public int Cell;
         /// <summary>Extra height in world units (the bobbing while carrying).</summary>
         public float Lift;
@@ -31,7 +31,9 @@ namespace BeaverTown
         const int Stand = 1;
         const int AxeUp = 3;
         const int AxeDown = HitCell;
-        const int Logs = 5;
+        /// <summary>The standing beaver with logs on the normal sheet (used only without the carry sheets).</summary>
+        public const int LogsCell = 5;
+        public const int CarryCells = 3;
         static readonly int[] WalkCells = { 0, 1, 2, 1 };
 
         /// <summary>
@@ -39,7 +41,7 @@ namespace BeaverTown
         /// Mostly sideways (or exactly diagonal) = side sheet, mirrored to the left. Down the screen = front,
         /// up = back. No direction at all = front.
         /// </summary>
-        public static BeaverFrame Choose(BeaverState state, float x, float y, double time)
+        public static BeaverFrame Choose(BeaverState state, float x, float y, double time, float carryLift = 0f)
         {
             var frame = new BeaverFrame { Sheet = BeaverSheet.Front };
             if (float.IsNaN(x)) x = 0f;
@@ -61,8 +63,8 @@ namespace BeaverTown
                     frame.Cell = Step(time, ChopFps, 2) == 0 ? AxeUp : AxeDown;
                     break;
                 case BeaverState.Carry:
-                    frame.Cell = Logs;
-                    frame.Lift = (float)Math.Abs(Math.Sin(time * Math.PI * 4.0)) * CarryLift;
+                    frame.Cell = WalkCells[Step(time, WalkFps, WalkCells.Length)]; // step A, middle, step B, middle
+                    frame.Lift = (float)Math.Abs(Math.Sin(time * Math.PI * 4.0)) * carryLift;
                     break;
                 default:
                     frame.Cell = Stand;
