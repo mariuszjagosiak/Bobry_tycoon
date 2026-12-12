@@ -8,7 +8,7 @@ namespace BeaverTown.EditorTools
     {
         const string Folder = "Assets/_Game/Resources/Art/Smooth/";
 
-        public override uint GetVersion() => 2;
+        public override uint GetVersion() => 3;
 
         void OnPreprocessTexture()
         {
@@ -22,8 +22,9 @@ namespace BeaverTown.EditorTools
             importer.wrapMode = TextureWrapMode.Clamp;
             importer.maxTextureSize = 4096;
             importer.alphaIsTransparency = importer.DoesSourceTextureHaveAlpha();
-            // The game reads the pixels (feet lines, the river, the boxes of the bridges); the dust is only cut.
-            importer.isReadable = !assetPath.EndsWith("/dust.png");
+            // The game reads the pixels (feet lines, the river, the boxes of the figures); these are only cut into cells.
+            importer.isReadable = !assetPath.EndsWith("/dust.png") && !assetPath.EndsWith("/leaves.png")
+                                  && !assetPath.EndsWith("/smoke.png");
         }
     }
 }

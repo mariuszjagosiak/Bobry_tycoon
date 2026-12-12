@@ -13,7 +13,7 @@ namespace BeaverTown
     {
         const int MaxLines = 3;
         // Distance between the lines in world units (14 art pixels at 48 pixels per unit).
-        const float LineSpacing = 14f / 48f;
+        public const float LineSpacing = 14f / 48f;
 
         [SerializeField] TreeChopper chopper; // kept so the baked scene keeps its reference
         [SerializeField] Text label;
@@ -56,6 +56,7 @@ namespace BeaverTown
                 Text extra = WorldText.Create(parent, "TripLine" + (i + 1), new Vector2(p.x, p.y - i * LineSpacing),
                     label.rectTransform.sizeDelta, label.rectTransform.pivot, label.alignment, label.fontSize, "");
                 extra.enabled = false;
+                WorldText.Strengthen(extra);
                 lines.Add(extra);
             }
         }

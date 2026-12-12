@@ -61,6 +61,7 @@ namespace BeaverTown
                 countLabel = WorldText.Create(world, "WorkerCountText", Vector2.zero, new Vector2(40f, 14f),
                     new Vector2(0.5f, 0f), TextAnchor.LowerCenter, 12, "");
                 countLabel.enabled = false;
+                WorldText.Strengthen(countLabel); // readable on the bright tree
             }
             trips.TripStarted += OnTripStarted;
             trips.TripReturned += OnTripReturned;
@@ -77,6 +78,12 @@ namespace BeaverTown
         // A brown box with a red roof and a dark door. Sorting orders 4..6: behind the beavers (7+).
         void BuildHouse()
         {
+            if (BeaverHouse.Instance != null) // the smooth house is there already
+            {
+                doorPosition = BeaverHouse.Instance.DoorPosition;
+                return;
+            }
+
             var house = new GameObject("BeaverHouse").transform;
             house.SetParent(world, false);
             // On the left bank, right of the tree (WorldConfig says where).
@@ -157,10 +164,18 @@ namespace BeaverTown
                 ShapeFactory.Create("Body", go.transform, ShapeFactory.Circle, new Color(0.58f, 0.37f, 0.18f),
                     new Vector2(0f, 0.25f), new Vector2(0.5f, 0.4f), 8);
 
+            if (toTree) BeaverHouse.Pass(); // out of the door
+            bool knocked = toTree;
+
             float time = 0f;
             while (time < WalkSeconds)
             {
                 time += Time.deltaTime;
+                if (!knocked && time >= WalkSeconds - 0.3f) // the door opens just before it arrives
+                {
+                    knocked = true;
+                    BeaverHouse.Pass();
+                }
                 float t = Mathf.Clamp01(time / WalkSeconds);
                 float hop = smooth != null ? 0f : Mathf.Abs(Mathf.Sin(t * Mathf.PI * 6f)) * 0.06f; // little steps of the old picture
                 go.transform.position = Vector3.Lerp(from, to, t) + new Vector3(0f, hop, 0f);

@@ -24,6 +24,45 @@ MonoBehaviour:
   tapThreshold: 0.015
   glideDamping: 5
   maxGlideSpeed: 25
+  treeHeight: 2
+  houseHeightInBeavers: 2.2
+  tree:
+    shakeSeconds: 0.3
+    shakeAngle: 2
+    shakeFrequency: 9
+    shakeScale: 0.015
+    minLeaves: 2
+    maxLeaves: 3
+    maxActiveLeaves: 6
+    leafSize: 0.25
+    leafFall: 1.2
+    leafSeconds: 1.2
+    leafSway: 0.12
+    leafSpin: 140
+  house:
+    doorSeconds: 0.8
+    chimneyX: 0.7
+    chimneyY: 0.89
+    doorX: 0.355
+    smokePerSecond: 0.6
+    maxSmoke: 8
+    smokeSeconds: 3
+    smokeRise: 0.3
+    smokeWind: 0.25
+    smokeStartSize: 0.55
+    smokeEndSize: 0.9
+    smokeAlpha: 0.85
+  animals:
+    mouse: 0.35
+    squirrel: 0.55
+    hedgehog: 0.5
+    hare: 0.85
+    walkSpeed: 1.5
+    paySeconds: 0.8
+    feetDrop: 0.04
+    iconSize: 0.35
+    iconSeconds: 1
+    iconRise: 0.4
   dust:
     maxPuffs: 24
     startRate: 4

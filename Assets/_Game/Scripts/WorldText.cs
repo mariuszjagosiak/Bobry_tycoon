@@ -20,6 +20,15 @@ namespace BeaverTown
             scaler.dynamicPixelsPerUnit = 6f;
         }
 
+        /// <summary>A thicker dark outline, for texts over bright pictures.</summary>
+        public static void Strengthen(Text text)
+        {
+            var outline = text.GetComponent<Outline>();
+            if (outline == null) outline = text.gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color(0.12f, 0.06f, 0.02f, 1f);
+            outline.effectDistance = new Vector2(1.4f, -1.4f);
+        }
+
         public static Text Create(Transform parent, string name, Vector2 localPosition, Vector2 sizeInPixels,
                                   Vector2 pivot, TextAnchor alignment, int fontSize, string startText)
         {

@@ -77,6 +77,10 @@ namespace BeaverTown
         Vector3 basePosition;
         float time;
         BeaverSheet sheet = BeaverSheet.Front;
+        int shownCell = -1;
+
+        /// <summary>The axe comes down (the picture of the hit appears while the beaver is visible).</summary>
+        public event System.Action AxeHit;
 
         /// <summary>Top of the beaver in world units above its feet (for a text over its head).</summary>
         public float HeadHeight => SmoothBeaverArt.Head(sheet);
@@ -122,6 +126,10 @@ namespace BeaverTown
             picture.sprite = SmoothBeaverArt.Get(frame.Sheet, frame.Cell);
             picture.flipX = frame.FlipX;
             picture.transform.localPosition = basePosition + new Vector3(0f, frame.Lift, 0f);
+
+            bool hit = state == BeaverState.Chop && frame.Cell != shownCell && frame.Cell == BeaverFrames.HitCell && picture.enabled;
+            shownCell = frame.Cell;
+            if (hit) AxeHit?.Invoke();
         }
     }
 }

@@ -32,6 +32,8 @@ namespace BeaverTown
         public Vector3 HousePosition { get; private set; }
         /// <summary>A parent that stays in the middle of the screen, for the counters drawn as world texts.</summary>
         public Transform Hud { get; private set; }
+        /// <summary>The "World" object of the scene (may be null).</summary>
+        public Transform World { get; private set; }
 
         public Sprite[] DustSprites => dustSprites;
 
@@ -45,6 +47,7 @@ namespace BeaverTown
             Transform world = null;
             var worldObject = GameObject.Find(SceneBuilder.WorldName);
             if (worldObject != null) world = worldObject.transform;
+            World = world;
 
             root = new GameObject("SmoothBackground").transform;
             root.SetParent(world, false);

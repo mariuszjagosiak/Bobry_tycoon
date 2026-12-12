@@ -36,6 +36,17 @@ namespace BeaverTown
         [Tooltip("The fastest the camera glides (units per second).")]
         [Min(1f)] public float maxGlideSpeed = 25f;
 
+        [Header("Tree and house")]
+        [Tooltip("Height of the tree (world units).")]
+        [Min(0.5f)] public float treeHeight = 2f;
+        [Tooltip("Height of the house, as a number of standing beavers.")]
+        [Min(0.5f)] public float houseHeightInBeavers = 2.2f;
+        public TreeEffectSettings tree = new TreeEffectSettings();
+        public HouseSettings house = new HouseSettings();
+
+        [Header("Toll animals")]
+        public AnimalSettings animals = new AnimalSettings();
+
         [Header("Construction dust")]
         public DustSettings dust = new DustSettings();
     }

@@ -13,10 +13,9 @@ namespace BeaverTown
     public class BridgeVisuals : MonoBehaviour
     {
         const int BridgeOrder = 3;
-        const float MaxWalkSeconds = 3f;
         const float BuilderWalkSeconds = 1.5f;
         const float SignGap = 0.25f;        // the sign stands this far right of the bridge
-        const float BuilderGap = 0.25f;     // the builder stands this far left of it
+        const float BuilderInset = 0.45f;   // the builder stands this far in from the end (still on the bank)
         const float DefaultAspect = 0.167f; // height / width, when there is no picture
 
         static readonly Color Peg = new Color(0.3f, 0.18f, 0.08f, 1f);
@@ -33,10 +32,8 @@ namespace BeaverTown
         BridgeDust dust;
         Text signLabel;
         Text timerLabel;
-        Text popup;
+        TollAnimals animals;
         int shownLevel = -1;
-        long animalStartedFor = -1;
-        Coroutine popupRoutine;
 
         // The builder beaver at the bridge (the same picture as the beaver at the tree).
         BeaverAnimator builder;
@@ -73,10 +70,10 @@ namespace BeaverTown
 
             timerLabel = WorldText.Create(root, "BridgeTimer", new Vector2(0f, -height * 0.5f - 0.04f), new Vector2(120f, 16f),
                 new Vector2(0.5f, 1f), TextAnchor.UpperCenter, 12, "");
-            popup = WorldText.Create(root, "TollText", new Vector2(0f, height * 0.5f), new Vector2(120f, 16f),
-                new Vector2(0.5f, 0f), TextAnchor.LowerCenter, 12, "");
-            popup.color = new Color(1f, 0.93f, 0.55f);
-            popup.enabled = false;
+            var animalsObject = new GameObject("Animals");
+            animalsObject.transform.SetParent(root, false);
+            animals = animalsObject.AddComponent<TollAnimals>();
+            animals.Init(art.Config.animals, bridge, spot.Width, height);
 
             bridge.TollPaid += OnTollPaid;
             bridge.BuildStarted += OnBuildStarted;
@@ -112,10 +109,10 @@ namespace BeaverTown
             var go = new GameObject("BridgeBuilder");
             go.transform.SetParent(world, false);
 
-            // At the end of the bridge that is nearer to the house.
+            // At the start of the bridge, on the side of the house (the house itself is left of it).
             float door = TripVisuals.Instance != null ? TripVisuals.Instance.DoorPosition.x : spot.Left;
             bool atLeft = Mathf.Abs(door - spot.Left) <= Mathf.Abs(door - spot.Right);
-            go.transform.position = new Vector3(atLeft ? spot.Left - BuilderGap : spot.Right + BuilderGap,
+            go.transform.position = new Vector3(atLeft ? spot.Left + BuilderInset : spot.Right - BuilderInset,
                                                 spot.CenterY - height * 0.5f, 0f);
 
             BeaverSpriteAnimator smoothBuilder = BeaverSpriteAnimator.Create(go.transform, 7);
@@ -166,8 +163,6 @@ namespace BeaverTown
 
             timerLabel.enabled = building;
             if (building) timerLabel.text = TimeFormatter.Format(bridge.RemainingBuildSeconds());
-            if (bridge.Level > 0) UpdateAnimals(); // also during an upgrade
-
             UpdateBuilder();
         }
 
@@ -249,10 +244,18 @@ namespace BeaverTown
                 ShapeFactory.Create("Body", go.transform, ShapeFactory.Circle, new Color(0.58f, 0.37f, 0.18f),
                     new Vector2(0f, 0.25f), new Vector2(0.5f, 0.4f), 8);
 
+            if (toSite) BeaverHouse.Pass(); // out of the door
+            bool knocked = toSite;
+
             float time = 0f;
             while (time < BuilderWalkSeconds)
             {
                 time += Time.deltaTime;
+                if (!knocked && time >= BuilderWalkSeconds - 0.3f)
+                {
+                    knocked = true;
+                    BeaverHouse.Pass();
+                }
                 float t = Mathf.Clamp01(time / BuilderWalkSeconds);
                 float hop = smooth != null ? 0f : Mathf.Abs(Mathf.Sin(t * Mathf.PI * 6f)) * 0.06f;
                 go.transform.position = Vector3.Lerp(from, to, t) + new Vector3(0f, hop, 0f);
@@ -263,103 +266,10 @@ namespace BeaverTown
             if (toSite) builderWalkersComing--;
         }
 
-        // The animal starts to walk a few seconds BEFORE the crossing is counted, so it arrives
-        // on the other side just when the toll is paid.
-        void UpdateAnimals()
-        {
-            float walk = Mathf.Min(MaxWalkSeconds, bridge.CrossingInterval);
-            long nextDue = bridge.LastCrossingUtc + (long)Mathf.Round(bridge.CrossingInterval);
-            double now = TripManager.NowSeconds();
-            if (animalStartedFor == nextDue || now >= nextDue || now < nextDue - walk) return;
-
-            animalStartedFor = nextDue;
-            TollAnimal[] animals = bridge.Animals;
-            if (animals.Length == 0) return;
-            StartCoroutine(Cross(animals[(int)(bridge.CrossingCount % animals.Length)].Name, (float)(nextDue - now)));
-        }
-
-        // A few circles for each kind of animal.
-        static void BuildAnimal(Transform animal, string kind)
-        {
-            switch (kind)
-            {
-                case "mouse":
-                    ShapeFactory.Create("Body", animal, ShapeFactory.Circle, new Color(0.62f, 0.62f, 0.65f),
-                        new Vector2(0f, 0.1f), new Vector2(0.22f, 0.18f), 5);
-                    break;
-                case "hedgehog":
-                    ShapeFactory.Create("Spikes", animal, ShapeFactory.Circle, new Color(0.3f, 0.22f, 0.16f),
-                        new Vector2(0.03f, 0.13f), new Vector2(0.32f, 0.26f), 4);
-                    ShapeFactory.Create("Face", animal, ShapeFactory.Circle, new Color(0.82f, 0.66f, 0.45f),
-                        new Vector2(-0.1f, 0.08f), new Vector2(0.15f, 0.14f), 5);
-                    break;
-                case "hare":
-                    ShapeFactory.Create("Body", animal, ShapeFactory.Circle, new Color(0.74f, 0.66f, 0.55f),
-                        new Vector2(0f, 0.12f), new Vector2(0.26f, 0.22f), 5);
-                    ShapeFactory.Create("EarLeft", animal, ShapeFactory.Circle, new Color(0.74f, 0.66f, 0.55f),
-                        new Vector2(-0.06f, 0.3f), new Vector2(0.07f, 0.22f), 4);
-                    ShapeFactory.Create("EarRight", animal, ShapeFactory.Circle, new Color(0.74f, 0.66f, 0.55f),
-                        new Vector2(0.06f, 0.3f), new Vector2(0.07f, 0.22f), 4);
-                    break;
-                default: // the squirrel, and any new kind of animal
-                    ShapeFactory.Create("Body", animal, ShapeFactory.Circle, new Color(0.9f, 0.5f, 0.12f),
-                        new Vector2(0f, 0.12f), new Vector2(0.26f, 0.22f), 5);
-                    ShapeFactory.Create("Tail", animal, ShapeFactory.Circle, new Color(0.75f, 0.38f, 0.08f),
-                        new Vector2(0.15f, 0.2f), new Vector2(0.12f, 0.2f), 4);
-                    break;
-            }
-        }
-
-        // From the right bank to the village bank, on the walking line of the current level.
-        IEnumerator Cross(string kind, float seconds)
-        {
-            var animal = new GameObject(kind).transform;
-            animal.SetParent(root, false);
-            BuildAnimal(animal, kind);
-
-            float time = 0f;
-            while (time < seconds)
-            {
-                time += Time.deltaTime;
-                float t = Mathf.Clamp01(time / seconds);
-                BridgeLevel level = bridge.Current;
-                float line = level != null ? level.walkLine : 0.7f;
-                float x = Mathf.Lerp(spot.Width * 0.46f, -spot.Width * 0.46f, t);
-                float hop = Mathf.Abs(Mathf.Sin(t * Mathf.PI * 14f)) * 0.04f;
-                animal.localPosition = new Vector3(x, height * (Mathf.Clamp01(line) - 0.5f) + hop, 0f);
-                yield return null;
-            }
-            Destroy(animal.gameObject);
-        }
-
+        // Only tolls paid while the game runs get here (tolls of the time away come as one summary).
         void OnTollPaid(string animal, double[] amounts)
         {
-            var parts = new List<string>();
-            for (int i = 0; i < amounts.Length; i++)
-            {
-                if (amounts[i] > 0.0)
-                    parts.Add("+" + NumberFormatter.Format(amounts[i]) + " " + ResourceNames.Word((ResourceType)i, amounts[i]));
-            }
-            if (parts.Count == 0) return;
-            if (popupRoutine != null) StopCoroutine(popupRoutine);
-            popupRoutine = StartCoroutine(RiseText(string.Join(", ", parts)));
-        }
-
-        // A short text over the bridge: it floats up for 1.5 seconds.
-        IEnumerator RiseText(string text)
-        {
-            Vector3 start = new Vector3(0f, height * 0.5f, 0f);
-            popup.transform.localPosition = start;
-            popup.text = text;
-            popup.enabled = true;
-            float time = 0f;
-            while (time < 1.5f)
-            {
-                time += Time.deltaTime;
-                popup.transform.localPosition = start + new Vector3(0f, time * 0.25f, 0f);
-                yield return null;
-            }
-            popup.enabled = false;
+            animals.Show(animal, amounts);
         }
     }
 }

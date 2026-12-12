@@ -25,10 +25,12 @@ namespace BeaverTown
         public const double WalkFps = 8.0;
         public const double ChopFps = 3.0;
         public const float CarryLift = 0.04f;
+        /// <summary>The cell where the axe hits.</summary>
+        public const int HitCell = 4;
 
         const int Stand = 1;
         const int AxeUp = 3;
-        const int AxeDown = 4;
+        const int AxeDown = HitCell;
         const int Logs = 5;
         static readonly int[] WalkCells = { 0, 1, 2, 1 };
 
