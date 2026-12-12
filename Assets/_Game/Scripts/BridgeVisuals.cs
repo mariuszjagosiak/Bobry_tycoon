@@ -61,6 +61,7 @@ namespace BeaverTown
 
             picture = ShapeFactory.Create("Picture", root, first, Color.white, Vector2.zero, Vector2.one, BridgeOrder);
             picture.enabled = false;
+            LoadShape();
             picture.transform.localRotation = Quaternion.Euler(0f, 0f, spot.Tilt);
 
             var dustObject = new GameObject("Dust");
@@ -69,15 +70,18 @@ namespace BeaverTown
             dust.Init(art.Config.dust, art.DustSprites,
                       new Rect(spot.Left, spot.CenterY - height * 0.5f, spot.Width, height));
 
-            BuildSign();
+            BuildSign(world);
             BuildBuilder(world);
 
-            timerLabel = WorldText.Create(root, "BridgeTimer", new Vector2(0f, -height * 0.5f - 0.04f), new Vector2(120f, 16f),
+            timerLabel = WorldText.Create(world, "BridgeTimer", new Vector2(spot.CenterX, spot.CenterY - height * 0.5f - 0.04f), new Vector2(120f, 16f),
                 new Vector2(0.5f, 1f), TextAnchor.UpperCenter, 12, "");
             var animalsObject = new GameObject("Animals");
             animalsObject.transform.SetParent(root, false);
             animals = animalsObject.AddComponent<TollAnimals>();
             animals.Init(art.Config, bridge, spot.Width, height, spot.Tilt);
+
+            // One object in the drawing order: the deck, then the sign, the animals and the dust on it.
+            DepthSorted.Add(root.gameObject);
 
             bridge.TollPaid += OnTollPaid;
             bridge.BuildStarted += OnBuildStarted;
@@ -96,14 +100,15 @@ namespace BeaverTown
         }
 
         // The sign on the right bank: a post with a plaque, and over it the name, the level and the next cost.
-        void BuildSign()
+        void BuildSign(Transform world)
         {
             var sign = new GameObject("Sign").transform;
             sign.SetParent(root, false);
             sign.localPosition = new Vector3(spot.Width * 0.5f + SignGap, -height * 0.5f + rise * 0.5f, 0f);
             ShapeFactory.Create("SignPost", sign, ShapeFactory.Square, Peg, new Vector2(0f, 0.18f), new Vector2(0.07f, 0.36f), 3);
             ShapeFactory.Create("SignPlaque", sign, ShapeFactory.Square, Plaque, new Vector2(0f, 0.43f), new Vector2(0.7f, 0.36f), 4);
-            signLabel = WorldText.Create(sign, "SignLabel", new Vector2(0f, 0.66f), new Vector2(110f, 42f),
+            Vector3 at = sign.position + new Vector3(0f, 0.66f, 0f);
+            signLabel = WorldText.Create(world, "SignLabel" + (bridge.Index + 1), new Vector2(at.x, at.y), new Vector2(110f, 42f),
                 new Vector2(0.5f, 0f), TextAnchor.LowerCenter, 12, "");
         }
 
@@ -130,28 +135,52 @@ namespace BeaverTown
             builder.Init(balance);
             if (smoothBuilder != null) builder.UseSmooth(smoothBuilder, Vector2.right); // faces the bridge
             builder.SetWorking(false);
+            DepthSorted.Add(go);
 
             builderCount = WorldText.Create(world, "BridgeWorkerCountText", Vector2.zero, new Vector2(40f, 14f),
                 new Vector2(0.5f, 0f), TextAnchor.LowerCenter, 12, "");
             builderCount.enabled = false;
         }
 
-        /// <summary>The bridge (or its sign) at this world point, or null.</summary>
-        public static BridgeManager BridgeAt(Vector2 point)
+        // The visible shape of every bridge level, for taps.
+        static byte[][] shapes = new byte[SmoothWorld.BridgeLooks][];
+
+        void LoadShape()
+        {
+            for (int i = 0; i < SmoothWorld.BridgeLooks; i++)
+            {
+                Sprite sprite = SmoothWorld.Instance.BridgeSprite(i + 1);
+                if (sprite != null && (shapes[i] == null || shapes[i].Length != sprite.texture.width * sprite.texture.height))
+                    shapes[i] = SmoothSprites.Alpha(sprite.texture);
+            }
+        }
+
+        /// <summary>Every bridge as something to tap: its deck (the visible picture) or its sign.</summary>
+        public static void AddTapCandidates(Vector2 point, float reach, List<TapCandidate> candidates)
         {
             foreach (BridgeVisuals v in all)
+                candidates.Add(new TapCandidate(DepthOrder.Of(v.spot.CenterY, 3), v.Hits(point, reach), v.bridge));
+        }
+
+        bool Hits(Vector2 point, float reach)
+        {
+            float bottom = spot.CenterY - height * 0.5f;
+            float signX = spot.Right + SignGap;
+            if (Mathf.Abs(point.x - signX) <= 0.5f && point.y >= bottom && point.y <= bottom + 1.6f) return true;
+
+            int level = Mathf.Clamp(Mathf.Max(1, bridge.Level), 1, SmoothWorld.BridgeLooks);
+            Sprite sprite = SmoothWorld.Instance.BridgeSprite(level);
+            byte[] alpha = shapes[level - 1];
+            if (sprite == null || alpha == null) // no picture: the plain strip
+                return point.x >= spot.Left && point.x <= spot.Right && point.y >= bottom - reach && point.y <= bottom + height + reach;
+
+            var box = new PixelBox
             {
-                // The middle line of a tilted bridge climbs from the left to the right.
-                float along = Mathf.Clamp01((point.x - v.spot.Left) / v.spot.Width) - 0.5f;
-                float low = v.spot.CenterY - v.height * 0.5f + v.rise * along;
-                bool onBridge = point.x >= v.spot.Left && point.x <= v.spot.Right
-                             && point.y >= low - 0.2f && point.y <= low + v.height + 0.2f;
-                float bottom = v.spot.CenterY - v.height * 0.5f + v.rise * 0.5f;
-                float signX = v.spot.Right + SignGap;
-                bool onSign = Mathf.Abs(point.x - signX) <= 0.5f && point.y >= bottom && point.y <= bottom + 1.6f;
-                if (onBridge || onSign) return v.bridge;
-            }
-            return null;
+                X = (int)sprite.rect.x, Y = (int)sprite.rect.y, Width = (int)sprite.rect.width, Height = (int)sprite.rect.height
+            };
+            float x = (point.x - spot.Left) / spot.Width * box.Width;
+            float y = (point.y - bottom) / height * box.Height;
+            return TapPick.OnPicture(alpha, sprite.texture.width, box, x, y, reach / height * box.Height);
         }
 
         void Update()
@@ -242,6 +271,7 @@ namespace BeaverTown
         IEnumerator Walk(Vector3 from, Vector3 to, bool toSite)
         {
             var go = new GameObject("WalkingBuilder");
+            go.transform.position = from;
             Sprite sprite = TripVisuals.Instance != null ? TripVisuals.Instance.BeaverSprite : null;
             BeaverSpriteAnimator smooth = BeaverSpriteAnimator.Create(go.transform, 8);
             if (smooth != null) smooth.Play(BeaverState.Walk, to - from);
@@ -251,6 +281,7 @@ namespace BeaverTown
                 ShapeFactory.Create("Body", go.transform, ShapeFactory.Circle, new Color(0.58f, 0.37f, 0.18f),
                     new Vector2(0f, 0.25f), new Vector2(0.5f, 0.4f), 8);
 
+            DepthSorted.Add(go);
             if (toSite) BeaverHouse.Pass(); // out of the door
             bool knocked = toSite;
 

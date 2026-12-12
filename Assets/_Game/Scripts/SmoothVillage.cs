@@ -21,7 +21,8 @@ namespace BeaverTown
             float houseHalf = HouseHalfWidth(houseHeight);
             if (tree != null && houseHalf > 0f)
                 feet.x = VillageLayout.HouseX(feet.x, houseHalf, tree.transform.position.x, treeLeft, treeWidth, config.minTreeHouseGap);
-            BeaverHouse.Build(world.World, feet, houseHeight, config.house);
+            BeaverHouse house = BeaverHouse.Build(world.World, feet, houseHeight, config.house);
+            if (house != null) DepthSorted.Add(house.gameObject);
         }
 
         // Half of the width of the house this high (0 without the picture).
@@ -51,7 +52,7 @@ namespace BeaverTown
             float height = Mathf.Max(0.1f, config.treeHeight);
             picture.sprite = SmoothSprites.Cut(texture, new Rect(box.X, box.Y, box.Width, box.Height), pivot, box.Height / height);
             picture.color = Color.white;
-            picture.sortingOrder = 2; // under the bridges (3): the crown may reach the end of one
+            picture.sortingOrder = 2; // its rank inside the tree (DepthSorted)
             width = height * box.Width / box.Height;
             left = width * pivot.x;
             // The offset in the scene was made for the old picture: the new one stands on the tree's own point.
@@ -66,10 +67,16 @@ namespace BeaverTown
                 if (first != null) WorldText.Strengthen(first);
             }
 
+            // The trip list is a text: it must not be hidden behind nearer objects.
+            if (lines != null) lines.transform.SetParent(tree.transform.parent, true);
+            DepthSorted.Add(tree.gameObject);
+            TappableTree.Add(tree.gameObject, picture, alpha);
+
             var effects = tree.gameObject.AddComponent<TreeEffects>();
             effects.Init(config.tree, picture, SmoothSprites.Row("leaves", 4));
 
             BeaverAnimator beaver = FindAnyObjectByType<BeaverAnimator>();
+            if (beaver != null) DepthSorted.Add(beaver.gameObject);
             BeaverSpriteAnimator axe = beaver != null ? beaver.GetComponentInChildren<BeaverSpriteAnimator>(true) : null;
             if (axe != null) axe.AxeHit += effects.Hit;
             return tree;

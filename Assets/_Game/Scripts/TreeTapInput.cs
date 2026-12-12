@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace BeaverTown
@@ -11,6 +12,19 @@ namespace BeaverTown
         [Tooltip("Leave empty to use the camera tagged MainCamera.")]
         [SerializeField] Camera gameCamera;
         [SerializeField] TreeChopper chopper;
+
+        readonly List<TapCandidate> candidates = new List<TapCandidate>();
+
+        void AddTrees(Vector2 point, float reach)
+        {
+            if (TappableTree.All.Count == 0) // the old scene tree
+            {
+                candidates.Add(new TapCandidate(0, chopper.Contains(point), chopper));
+                return;
+            }
+            foreach (TappableTree tree in TappableTree.All)
+                candidates.Add(new TapCandidate(tree.Order, tree.Hits(point, reach), chopper));
+        }
 
         public void Init(Camera camera, TreeChopper treeChopper)
         {
@@ -30,14 +44,22 @@ namespace BeaverTown
             TripWindows windows = TripWindows.Instance;
             if (windows == null) return; // the game is not ready yet
 
-            // The trip lines are drawn over the tree, so they come first.
+            // The trip lines are texts over everything, so they come first.
             ChopTimerText lines = ChopTimerText.Instance;
             if (lines != null && lines.TryGetTripAt(point, out Trip trip))
+            {
                 windows.ShowBoost(trip);
-            else if (BridgeVisuals.BridgeAt(point) is BridgeManager bridge && bridge != null)
-                windows.ShowBridge(bridge);
-            else if (chopper.Contains(point))
-                windows.ShowSend();
+                return;
+            }
+
+            // Then the objects, the one drawn highest first.
+            float reach = SmoothWorld.Instance != null ? SmoothWorld.Instance.Config.tapReach : 0.1f;
+            candidates.Clear();
+            BridgeVisuals.AddTapCandidates(point, reach, candidates);
+            AddTrees(point, reach);
+            object top = TapPick.Top(candidates);
+            if (top is BridgeManager bridge) windows.ShowBridge(bridge);
+            else if (top != null) windows.ShowSend();
         }
     }
 }

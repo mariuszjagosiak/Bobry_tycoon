@@ -22,9 +22,11 @@ namespace BeaverTown
         [Tooltip("Each bridge looks this many rows up and down from its row for the place where both banks match.")]
         [Min(0)] public int bridgeRowSearch = 60;
         [Tooltip("The most a bridge is tilted to follow the river (degrees).")]
-        [Range(0f, 6f)] public float maxBridgeTilt = 2f;
+        [Range(0f, 6f)] public float maxBridgeTilt = 0f;
         [Tooltip("How much a bridge may be stretched or squeezed sideways to reach both banks equally (part of its width).")]
         [Range(0f, 0.3f)] public float bridgeStretch = 0.12f;
+        [Tooltip("The widest change of the width, only if the two sides are still uneven after bridgeStretch.")]
+        [Range(0f, 0.3f)] public float bridgeStretchMax = 0.2f;
         [Tooltip("How far the middle of a bridge may move sideways for the same (part of its width).")]
         [Range(0f, 0.2f)] public float bridgeShift = 0.04f;
         [Tooltip("How far a bridge reaches onto each bank, as a part of the water width.")]
@@ -50,7 +52,7 @@ namespace BeaverTown
 
         [Header("Camera")]
         [Tooltip("The map pixel in the middle of the screen at the start.")]
-        public Vector2 cameraStart = new Vector2(550f, 620f);
+        public Vector2 cameraStart = new Vector2(550f, 632f);
         [Tooltip("A finger that moves farther than this part of the screen height drags and does not tap.")]
         [Range(0.002f, 0.1f)] public float tapThreshold = 0.015f;
         [Tooltip("How fast the gliding after a drag stops (bigger = sooner).")]
@@ -65,6 +67,16 @@ namespace BeaverTown
         [Min(0.5f)] public float houseHeightInBeavers = 2.2f;
         public TreeEffectSettings tree = new TreeEffectSettings();
         public HouseSettings house = new HouseSettings();
+
+        [Header("Messages")]
+        [Tooltip("Where the message row is: this far under the resource counter (pixels of a 1920x1080 screen).")]
+        [Min(0f)] public float messageGap = 60f;
+        [Min(0.5f)] public float messageSeconds = 3f;
+        [Min(0f)] public float messageFadeSeconds = 0.25f;
+
+        [Header("Taps")]
+        [Tooltip("A tap this far (world units) next to the visible part of a bridge or a tree still hits it.")]
+        [Min(0f)] public float tapReach = 0.1f;
 
         [Header("Carrying beaver")]
         [Tooltip("The extra bobbing while carrying logs. Off: the walk pictures are enough.")]

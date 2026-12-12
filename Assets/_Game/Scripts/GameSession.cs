@@ -51,8 +51,10 @@ namespace BeaverTown
             var windows = gameObject.AddComponent<TripWindows>();
             windows.Init(trips);
             gameObject.AddComponent<TripVisuals>().Init(trips, world);
+            var hud = gameObject.AddComponent<HudUI>();
+            hud.Init(wallet);
             banner = gameObject.AddComponent<ReturnBanner>();
-            banner.Init(trips, SmoothWorld.Instance != null && SmoothWorld.Instance.Hud != null ? SmoothWorld.Instance.Hud : world);
+            banner.Init(trips, hud);
             foreach (BridgeManager b in bridges) gameObject.AddComponent<BridgeVisuals>().Init(b, world, balance);
 
             gameObject.AddComponent<ProgressUI>().Init(progress);
@@ -132,7 +134,7 @@ namespace BeaverTown
             for (int i = 0; i < pendingToll.Length; i++)
             {
                 if (pendingToll[i] <= 0.0) continue;
-                if (parts > 0) text.Append(parts % 3 == 0 ? ",\n" : ",");
+                if (parts > 0) text.Append(",");
                 text.Append(" +").Append(NumberFormatter.Format(pendingToll[i])).Append(' ').Append(((ResourceType)i).ToString().ToLowerInvariant());
                 pendingToll[i] = 0.0;
                 parts++;

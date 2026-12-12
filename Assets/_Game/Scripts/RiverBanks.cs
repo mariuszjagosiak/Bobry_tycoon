@@ -110,27 +110,41 @@ namespace BeaverTown
     /// </summary>
     public static class BridgeRows
     {
+        /// <summary>Where the ends of the bridge touch the ground: this far under its middle, as a part of its height.</summary>
+        public const float Ground = 0.25f;
+
         /// <summary>
         /// The bridge with its middle at this row. margin = part of the water width on each bank; maxStretch and
-        /// maxShift = parts of the unstretched width.
+        /// maxShift = parts of the unstretched width. If the ends still reach unevenly, the width may change by
+        /// up to hardStretch. The banks are read where the ends touch the ground.
         /// </summary>
         public static BridgePlace At(RiverBanks banks, int row, float margin, float maxTilt, float aspect,
-                                     float maxStretch = 0.12f, float maxShift = 0.04f)
+                                     float maxStretch = 0.12f, float maxShift = 0.04f, float hardStretch = 0.2f)
         {
-            // Across the river: the river runs at an angle, the bridge follows it, but only a little.
+            // Across the river: the river runs at an angle, the bridge follows it, but only a little (0 = flat).
             float tilt = (float)(Math.Atan(banks.Slope(row)) * 180.0 / Math.PI);
             tilt = Math.Max(-maxTilt, Math.Min(maxTilt, tilt));
             double tan = Math.Tan(tilt * Math.PI / 180.0);
 
             float width = (banks.BankX(true, row) - banks.BankX(false, row)) * (1f + 2f * margin);
+            float middle = (banks.BankX(false, row) + banks.BankX(true, row)) * 0.5f;
             int rise = (int)Math.Round(tan * width * 0.5); // rows: the right end higher, the left end lower
-            float leftBank = banks.BankX(false, row + rise);
-            float rightBank = banks.BankX(true, row - rise);
+            int ground = (int)Math.Round(width * aspect * Ground);
+            float leftBank = banks.BankX(false, row + rise + ground);
+            float rightBank = banks.BankX(true, row - rise + ground);
             float water = rightBank - leftBank;
             float wantedLeft = leftBank - water * margin, wantedRight = rightBank + water * margin;
-            float middle = (banks.BankX(false, row) + banks.BankX(true, row)) * 0.5f;
-            float stretched = Clamp(wantedRight - wantedLeft, width * (1f - maxStretch), width * (1f + maxStretch));
-            float center = Clamp((wantedLeft + wantedRight) * 0.5f, middle - width * maxShift, middle + width * maxShift);
+            float wantedWidth = wantedRight - wantedLeft, wantedCenter = (wantedLeft + wantedRight) * 0.5f;
+
+            // Stretching one end moves the middle by half of it, so that much more than maxShift is allowed.
+            float stretched = 0f, center = 0f;
+            foreach (float stretch in new[] { maxStretch, Math.Max(maxStretch, hardStretch) })
+            {
+                stretched = Clamp(wantedWidth, width * (1f - stretch), width * (1f + stretch));
+                float reach = width * maxShift + Math.Abs(stretched - width) * 0.5f;
+                center = Clamp(wantedCenter, middle - reach, middle + reach);
+                if (Math.Abs(center - wantedCenter) < 0.5f) break;
+            }
             var place = new BridgePlace
             {
                 Row = row, Tilt = tilt, BaseWidth = width, Left = center - stretched * 0.5f, Right = center + stretched * 0.5f
@@ -155,14 +169,14 @@ namespace BeaverTown
 
         /// <summary>The most even row within search rows of the base row; of equals the nearest one.</summary>
         public static BridgePlace Best(RiverBanks banks, int baseRow, int search, float margin, float maxTilt, float aspect,
-                                       float maxStretch = 0.12f, float maxShift = 0.04f)
+                                       float maxStretch = 0.12f, float maxShift = 0.04f, float hardStretch = 0.2f)
         {
-            BridgePlace best = At(banks, baseRow, margin, maxTilt, aspect, maxStretch, maxShift);
+            BridgePlace best = At(banks, baseRow, margin, maxTilt, aspect, maxStretch, maxShift, hardStretch);
             for (int d = 1; d <= search; d++)
             {
                 for (int side = -1; side <= 1; side += 2)
                 {
-                    BridgePlace place = At(banks, baseRow + side * d, margin, maxTilt, aspect, maxStretch, maxShift);
+                    BridgePlace place = At(banks, baseRow + side * d, margin, maxTilt, aspect, maxStretch, maxShift, hardStretch);
                     if (place.Uneven < best.Uneven - 0.01f) best = place;
                 }
             }

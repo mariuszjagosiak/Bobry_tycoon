@@ -11,7 +11,7 @@ namespace BeaverTown
     public class TollAnimals : MonoBehaviour
     {
         const int AnimalOrder = 4; // over the bridge (3), under the dust (6)
-        const int IconOrder = 20;
+        const int IconOrder = DepthOrder.Floating;
 
         class Walker
         {
@@ -52,6 +52,21 @@ namespace BeaverTown
             half = bridgeWidth * 0.48f;
             height = bridgeHeight;
             slope = Mathf.Tan(tilt * Mathf.Deg2Rad);
+        }
+
+        // The icons and numbers live next to the bridge object, so they are not sorted with it.
+        Transform floating;
+        Transform Floating
+        {
+            get
+            {
+                if (floating == null)
+                {
+                    floating = new GameObject("TollPopups").transform;
+                    floating.position = transform.position;
+                }
+                return floating;
+            }
         }
 
         /// <summary>A toll was paid right now by this guest.</summary>
@@ -151,8 +166,8 @@ namespace BeaverTown
                 {
                     popup = new Popup
                     {
-                        Icon = ShapeFactory.Create("TollIcon", transform, null, Color.white, Vector2.zero, Vector2.one, IconOrder),
-                        Label = WorldText.Create(transform, "TollAmount", Vector2.zero, new Vector2(40f, 16f),
+                        Icon = ShapeFactory.Create("TollIcon", Floating, null, Color.white, Vector2.zero, Vector2.one, IconOrder),
+                        Label = WorldText.Create(Floating, "TollAmount", Vector2.zero, new Vector2(40f, 16f),
                                                  new Vector2(0f, 0.5f), TextAnchor.MiddleLeft, 12, "")
                     };
                     popups.Add(popup);

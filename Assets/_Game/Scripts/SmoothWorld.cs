@@ -271,7 +271,7 @@ namespace BeaverTown
                 return WorldMapMath.PlaceBridge(540, 920, row, Config.bridgeMargin, mapWidth, mapHeight, ppu);
 
             BridgePlace place = BridgeRows.Best(banks, row, Config.bridgeRowSearch, Config.bridgeMargin, Config.maxBridgeTilt, aspect,
-                                                Config.bridgeStretch, Config.bridgeShift);
+                                                Config.bridgeStretch, Config.bridgeShift, Config.bridgeStretchMax);
             return new BridgeSpot
             {
                 CenterX = WorldMapMath.WorldX((place.Left + place.Right) * 0.5f, mapWidth, ppu),

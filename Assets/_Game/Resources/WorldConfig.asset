@@ -18,9 +18,10 @@ MonoBehaviour:
   - 470
   - 760
   bridgeRowSearch: 60
-  maxBridgeTilt: 2
+  maxBridgeTilt: 0
   bridgeStretch: 0.12
   bridgeShift: 0.04
+  bridgeStretchMax: 0.2
   bridgeMargin: 0.12
   treeRow: 700
   treeBankGap: 40
@@ -39,7 +40,7 @@ MonoBehaviour:
     rampDrop: 0.25
   - rampLength: 0.13
     rampDrop: 0.36
-  cameraStart: {x: 550, y: 620}
+  cameraStart: {x: 550, y: 632}
   tapThreshold: 0.015
   glideDamping: 5
   maxGlideSpeed: 25
@@ -71,6 +72,10 @@ MonoBehaviour:
     smokeStartSize: 0.55
     smokeEndSize: 0.9
     smokeAlpha: 0.85
+  messageGap: 60
+  messageSeconds: 3
+  messageFadeSeconds: 0.25
+  tapReach: 0.1
   carryBob: 0
   carryLift: 0.04
   animals:

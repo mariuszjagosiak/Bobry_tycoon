@@ -10,8 +10,8 @@ namespace BeaverTown
     public class WoodCounterUI : MonoBehaviour
     {
         const string Gap = "   ";
-        // In art pixels (the screen is 480 wide). Wider would run into the level panel at the top left.
-        const float MaxLineWidth = 260f;
+        // In pixels of the 1920 wide screen canvas. Wider would run into the level panel at the top left.
+        const float MaxLineWidth = 900f;
 
         /// <summary>How many lines the counter has now (the banner under it moves down).</summary>
         public static int Lines { get; private set; } = 1;

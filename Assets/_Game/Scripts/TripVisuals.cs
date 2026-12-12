@@ -155,6 +155,7 @@ namespace BeaverTown
         {
             var go = new GameObject("WalkingBeaver");
             if (world != null) go.transform.SetParent(world, true);
+            go.transform.position = from;
             // To the tree it walks, back home it carries the logs.
             BeaverSpriteAnimator smooth = BeaverSpriteAnimator.Create(go.transform, 8);
             if (smooth != null) smooth.Play(toTree ? BeaverState.Walk : BeaverState.Carry, to - from);
@@ -164,6 +165,7 @@ namespace BeaverTown
                 ShapeFactory.Create("Body", go.transform, ShapeFactory.Circle, new Color(0.58f, 0.37f, 0.18f),
                     new Vector2(0f, 0.25f), new Vector2(0.5f, 0.4f), 8);
 
+            DepthSorted.Add(go);
             if (toTree) BeaverHouse.Pass(); // out of the door
             bool knocked = toTree;
 

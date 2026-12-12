@@ -41,11 +41,11 @@ namespace BeaverTown
             rect.sizeDelta = sizeInPixels;
             rect.pivot = pivot;
 
-            // Sorting order 100: always drawn above the sprites.
+            // Texts are always drawn above the sprites.
             var canvas = go.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.WorldSpace;
             canvas.overrideSorting = true;
-            canvas.sortingOrder = 100;
+            canvas.sortingOrder = DepthOrder.Texts;
 
             var text = go.GetComponent<Text>();
             text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
