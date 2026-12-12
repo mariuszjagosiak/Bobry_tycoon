@@ -232,7 +232,15 @@ namespace BeaverTown
             move.z = 0f;
             BeaverAnimator beaver = FindAnyObjectByType<BeaverAnimator>();
             tree.transform.position += move;
-            if (beaver != null) beaver.transform.position += move;
+            if (beaver == null) return;
+            beaver.transform.position += move;
+
+            // The tree stands near the water now, so its beaver stands on the land side and chops to the right.
+            Vector3 offset = beaver.transform.position - tree.transform.position;
+            offset.x = -Mathf.Abs(offset.x);
+            beaver.transform.position = tree.transform.position + offset;
+            var smooth = beaver.GetComponentInChildren<BeaverSpriteAnimator>(true);
+            if (smooth != null) beaver.UseSmooth(smooth, Vector2.right);
         }
 
         void SetupCamera(float ppu)
@@ -262,12 +270,14 @@ namespace BeaverTown
             if (banks == null) // only without a map picture
                 return WorldMapMath.PlaceBridge(540, 920, row, Config.bridgeMargin, mapWidth, mapHeight, ppu);
 
-            BridgePlace place = BridgeRows.Best(banks, row, Config.bridgeRowSearch, Config.bridgeMargin, Config.maxBridgeTilt, aspect);
+            BridgePlace place = BridgeRows.Best(banks, row, Config.bridgeRowSearch, Config.bridgeMargin, Config.maxBridgeTilt, aspect,
+                                                Config.bridgeStretch, Config.bridgeShift);
             return new BridgeSpot
             {
                 CenterX = WorldMapMath.WorldX((place.Left + place.Right) * 0.5f, mapWidth, ppu),
                 CenterY = WorldMapMath.WorldY(place.Row, mapHeight, ppu),
                 Width = (place.Right - place.Left) / ppu,
+                BaseWidth = place.BaseWidth / ppu,
                 Tilt = place.Tilt
             };
         }

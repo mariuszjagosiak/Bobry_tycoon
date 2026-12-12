@@ -22,16 +22,22 @@ namespace BeaverTown
         [Tooltip("Each bridge looks this many rows up and down from its row for the place where both banks match.")]
         [Min(0)] public int bridgeRowSearch = 60;
         [Tooltip("The most a bridge is tilted to follow the river (degrees).")]
-        [Range(0f, 6f)] public float maxBridgeTilt = 6f;
+        [Range(0f, 6f)] public float maxBridgeTilt = 2f;
+        [Tooltip("How much a bridge may be stretched or squeezed sideways to reach both banks equally (part of its width).")]
+        [Range(0f, 0.3f)] public float bridgeStretch = 0.12f;
+        [Tooltip("How far the middle of a bridge may move sideways for the same (part of its width).")]
+        [Range(0f, 0.2f)] public float bridgeShift = 0.04f;
         [Tooltip("How far a bridge reaches onto each bank, as a part of the water width.")]
         [Range(0f, 0.5f)] public float bridgeMargin = 0.12f;
 
         [Header("Village on the left bank (map pixels)")]
         [Tooltip("The row of the feet of the tree, and how far they are from the water edge at that row.")]
         public int treeRow = 700;
-        [Min(0f)] public float treeBankGap = 150f;
+        [Min(0f)] public float treeBankGap = 40f;
         public int houseRow = 655;
         [Min(0f)] public float houseBankGap = 310f;
+        [Tooltip("The least space between the house and the crown of the tree (part of the tree width). The house moves left for it.")]
+        [Range(0f, 0.5f)] public float minTreeHouseGap = 0.15f;
         [Tooltip("How far the building beaver stands from the water edge (world units, to its middle).")]
         [Min(0f)] public float builderBankGap = 0.6f;
 
@@ -44,7 +50,7 @@ namespace BeaverTown
 
         [Header("Camera")]
         [Tooltip("The map pixel in the middle of the screen at the start.")]
-        public Vector2 cameraStart = new Vector2(565f, 620f);
+        public Vector2 cameraStart = new Vector2(550f, 620f);
         [Tooltip("A finger that moves farther than this part of the screen height drags and does not tap.")]
         [Range(0.002f, 0.1f)] public float tapThreshold = 0.015f;
         [Tooltip("How fast the gliding after a drag stops (bigger = sooner).")]

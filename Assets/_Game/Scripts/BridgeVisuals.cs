@@ -14,7 +14,8 @@ namespace BeaverTown
     {
         const int BridgeOrder = 3;
         const float BuilderWalkSeconds = 1.5f;
-        const float SignGap = 0.25f;        // the sign stands this far right of the bridge
+        const float SignGap = 0.2f;         // the sign stands this far right of the bridge
+        const float BuilderFeetLift = 0.3f; // of the bridge height: where the ramp meets the land
         const float DefaultAspect = 0.167f; // height / width, when there is no picture
 
         static readonly Color Peg = new Color(0.3f, 0.18f, 0.08f, 1f);
@@ -51,7 +52,7 @@ namespace BeaverTown
             Sprite first = art.BridgeSprite(1);
             float aspect = first != null ? first.bounds.size.y / first.bounds.size.x : DefaultAspect;
             spot = art.Bridge(bridge.Index, aspect);
-            height = spot.Width * aspect;
+            height = spot.BaseWidth * aspect; // only the width is stretched to fit the banks
             rise = spot.Width * Mathf.Tan(spot.Tilt * Mathf.Deg2Rad);
 
             root = new GameObject("Bridge" + (bridge.Index + 1)).transform;
@@ -114,7 +115,7 @@ namespace BeaverTown
 
             // At the left end of the bridge (the village side), on dry land: away from the real edge of the water.
             SmoothWorld art = SmoothWorld.Instance;
-            float feet = spot.CenterY - height * 0.5f - rise * 0.5f;
+            float feet = spot.CenterY - height * (0.5f - BuilderFeetLift) - rise * 0.5f;
             float edge = Mathf.Min(art.BankX(false, feet - 0.05f), art.BankX(false, feet + 0.1f));
             go.transform.position = new Vector3(edge - art.Config.builderBankGap, feet, 0f);
 
@@ -180,8 +181,8 @@ namespace BeaverTown
             picture.enabled = sprite != null;
             if (sprite == null) return;
             picture.sprite = sprite;
-            float scale = spot.Width / sprite.bounds.size.x;
-            picture.transform.localScale = new Vector3(scale, scale, 1f);
+            float scale = spot.BaseWidth / sprite.bounds.size.x;
+            picture.transform.localScale = new Vector3(spot.Width / sprite.bounds.size.x, scale, 1f);
         }
 
         // The builder is visible while the construction runs (and the walking beaver has arrived).

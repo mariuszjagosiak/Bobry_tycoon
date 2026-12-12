@@ -15,19 +15,35 @@ namespace BeaverTown
             if (world == null) return;
             WorldConfig config = world.Config;
 
-            SwapTree(config);
-            BeaverHouse.Build(world.World, world.HousePosition,
-                              (float)(config.houseHeightInBeavers * SpriteSheetMath.BeaverHeight), config.house);
+            float houseHeight = (float)(config.houseHeightInBeavers * SpriteSheetMath.BeaverHeight);
+            Vector3 feet = world.HousePosition;
+            TreeChopper tree = SwapTree(config, out float treeLeft, out float treeWidth);
+            float houseHalf = HouseHalfWidth(houseHeight);
+            if (tree != null && houseHalf > 0f)
+                feet.x = VillageLayout.HouseX(feet.x, houseHalf, tree.transform.position.x, treeLeft, treeWidth, config.minTreeHouseGap);
+            BeaverHouse.Build(world.World, feet, houseHeight, config.house);
         }
 
-        void SwapTree(WorldConfig config)
+        // Half of the width of the house this high (0 without the picture).
+        static float HouseHalfWidth(float height)
         {
+            Texture2D texture = SmoothSprites.Load("house_closed");
+            byte[] alpha = SmoothSprites.Alpha(texture);
+            if (alpha == null || !SpriteCuts.TryBox(alpha, texture.width, texture.height, 0, texture.width, 40, out PixelBox box)) return 0f;
+            return height * box.Width / box.Height * 0.5f;
+        }
+
+        // The new tree picture. Also gives how far it reaches left of its foot and how wide it is (world units);
+        // null if the old picture stays.
+        TreeChopper SwapTree(WorldConfig config, out float left, out float width)
+        {
+            left = width = 0f;
             TreeChopper tree = FindAnyObjectByType<TreeChopper>();
             SpriteRenderer picture = tree != null ? tree.GetComponentInChildren<SpriteRenderer>() : null;
             Texture2D texture = SmoothSprites.Load("tree");
             byte[] alpha = SmoothSprites.Alpha(texture);
-            if (picture == null || alpha == null) return;
-            if (!SpriteCuts.TryBox(alpha, texture.width, texture.height, 0, texture.width, 40, out PixelBox box)) return;
+            if (picture == null || alpha == null) return null;
+            if (!SpriteCuts.TryBox(alpha, texture.width, texture.height, 0, texture.width, 40, out PixelBox box)) return null;
 
             // The pivot is the foot of the trunk.
             float baseX = SpriteCuts.BaseX(alpha, texture.width, box, 128, 0.05f);
@@ -35,6 +51,9 @@ namespace BeaverTown
             float height = Mathf.Max(0.1f, config.treeHeight);
             picture.sprite = SmoothSprites.Cut(texture, new Rect(box.X, box.Y, box.Width, box.Height), pivot, box.Height / height);
             picture.color = Color.white;
+            picture.sortingOrder = 2; // under the bridges (3): the crown may reach the end of one
+            width = height * box.Width / box.Height;
+            left = width * pivot.x;
             // The offset in the scene was made for the old picture: the new one stands on the tree's own point.
             picture.transform.localPosition = Vector3.zero;
 
@@ -53,6 +72,7 @@ namespace BeaverTown
             BeaverAnimator beaver = FindAnyObjectByType<BeaverAnimator>();
             BeaverSpriteAnimator axe = beaver != null ? beaver.GetComponentInChildren<BeaverSpriteAnimator>(true) : null;
             if (axe != null) axe.AxeHit += effects.Hit;
+            return tree;
         }
     }
 }

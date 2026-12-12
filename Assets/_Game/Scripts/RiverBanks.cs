@@ -97,15 +97,25 @@ namespace BeaverTown
         public float Left, Right;
         /// <summary>Degrees; positive = the right end is higher.</summary>
         public float Tilt;
+        /// <summary>The width before stretching (pixels); the height of the picture follows it.</summary>
+        public float BaseWidth;
         /// <summary>Average difference (pixels) between how far it reaches onto the two banks.</summary>
         public float Uneven;
     }
 
-    /// <summary>Puts a bridge over the river so that it reaches equally far onto both banks (no Unity code).</summary>
+    /// <summary>
+    /// Puts a bridge over the river so that it reaches equally far onto both banks (no Unity code). The bridge
+    /// starts centred over the water of its row; then it is stretched sideways and moved a little, within limits,
+    /// until both ends reach the same way onto the land.
+    /// </summary>
     public static class BridgeRows
     {
-        /// <summary>The bridge with its middle at this row. margin = part of the water width on each bank.</summary>
-        public static BridgePlace At(RiverBanks banks, int row, float margin, float maxTilt, float aspect)
+        /// <summary>
+        /// The bridge with its middle at this row. margin = part of the water width on each bank; maxStretch and
+        /// maxShift = parts of the unstretched width.
+        /// </summary>
+        public static BridgePlace At(RiverBanks banks, int row, float margin, float maxTilt, float aspect,
+                                     float maxStretch = 0.12f, float maxShift = 0.04f)
         {
             // Across the river: the river runs at an angle, the bridge follows it, but only a little.
             float tilt = (float)(Math.Atan(banks.Slope(row)) * 180.0 / Math.PI);
@@ -117,10 +127,17 @@ namespace BeaverTown
             float leftBank = banks.BankX(false, row + rise);
             float rightBank = banks.BankX(true, row - rise);
             float water = rightBank - leftBank;
-            var place = new BridgePlace { Row = row, Tilt = tilt, Left = leftBank - water * margin, Right = rightBank + water * margin };
+            float wantedLeft = leftBank - water * margin, wantedRight = rightBank + water * margin;
+            float middle = (banks.BankX(false, row) + banks.BankX(true, row)) * 0.5f;
+            float stretched = Clamp(wantedRight - wantedLeft, width * (1f - maxStretch), width * (1f + maxStretch));
+            float center = Clamp((wantedLeft + wantedRight) * 0.5f, middle - width * maxShift, middle + width * maxShift);
+            var place = new BridgePlace
+            {
+                Row = row, Tilt = tilt, BaseWidth = width, Left = center - stretched * 0.5f, Right = center + stretched * 0.5f
+            };
 
             // How equal the two sides are over the whole thickness of the deck.
-            int half = Math.Max(1, (int)((place.Right - place.Left) * aspect * 0.5f));
+            int half = Math.Max(1, (int)(width * aspect * 0.5f));
             float sum = 0f;
             int count = 0;
             for (int d = -half; d <= half; d += 4)
@@ -134,19 +151,35 @@ namespace BeaverTown
             return place;
         }
 
+        static float Clamp(float v, float min, float max) => v < min ? min : v > max ? max : v;
+
         /// <summary>The most even row within search rows of the base row; of equals the nearest one.</summary>
-        public static BridgePlace Best(RiverBanks banks, int baseRow, int search, float margin, float maxTilt, float aspect)
+        public static BridgePlace Best(RiverBanks banks, int baseRow, int search, float margin, float maxTilt, float aspect,
+                                       float maxStretch = 0.12f, float maxShift = 0.04f)
         {
-            BridgePlace best = At(banks, baseRow, margin, maxTilt, aspect);
+            BridgePlace best = At(banks, baseRow, margin, maxTilt, aspect, maxStretch, maxShift);
             for (int d = 1; d <= search; d++)
             {
                 for (int side = -1; side <= 1; side += 2)
                 {
-                    BridgePlace place = At(banks, baseRow + side * d, margin, maxTilt, aspect);
+                    BridgePlace place = At(banks, baseRow + side * d, margin, maxTilt, aspect, maxStretch, maxShift);
                     if (place.Uneven < best.Uneven - 0.01f) best = place;
                 }
             }
             return best;
+        }
+    }
+
+    /// <summary>Keeps the crown of the tree clear of the house (no Unity code; any one unit).</summary>
+    public static class VillageLayout
+    {
+        /// <summary>
+        /// The middle of the house: where it is wanted, or farther left if the gap between its rightmost point and
+        /// the leftmost point of the tree would be smaller than minGap tree widths.
+        /// </summary>
+        public static float HouseX(float wantedX, float houseRight, float treeX, float treeLeft, float treeWidth, float minGap)
+        {
+            return Math.Min(wantedX, treeX - treeLeft - Math.Max(0f, minGap) * treeWidth - houseRight);
         }
     }
 

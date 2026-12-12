@@ -25,6 +25,8 @@ namespace BeaverTown
         public float CenterX, CenterY, Width;
         /// <summary>Degrees; positive = the right end is higher.</summary>
         public float Tilt;
+        /// <summary>Width before stretching; the height of the picture follows it.</summary>
+        public float BaseWidth;
         public float Left => CenterX - Width * 0.5f;
         public float Right => CenterX + Width * 0.5f;
     }
@@ -169,11 +171,13 @@ namespace BeaverTown
         public static BridgeSpot PlaceBridge(int waterLeft, int waterRight, int row, float margin, int mapWidth, int mapHeight, float ppu)
         {
             float water = (waterRight + 1 - waterLeft) / ppu;
+            float width = water * (1f + 2f * Math.Max(0f, margin));
             return new BridgeSpot
             {
                 CenterX = WorldX((waterLeft + waterRight + 1) * 0.5, mapWidth, ppu),
                 CenterY = WorldY(row, mapHeight, ppu),
-                Width = water * (1f + 2f * Math.Max(0f, margin))
+                Width = width,
+                BaseWidth = width
             };
         }
 
