@@ -16,9 +16,10 @@ namespace BeaverTown
         public float hare = 0.85f;
         /// <summary>Units per second.</summary>
         public float walkSpeed = 1.5f;
-        /// <summary>The way on land before the bridge and after it (map pixels from its end, along the bank).</summary>
-        public float animalLeadIn = 250f;
-        public float animalLeadOut = 250f;
+        /// <summary>An animal appears and goes this far beyond the edge of the world (map pixels).</summary>
+        public float animalEdgeMargin = 20f;
+        /// <summary>The most animals on the whole map at once (at most 3 of them on one bridge).</summary>
+        public int maxOnMap = 6;
         /// <summary>Seconds it takes to appear and to disappear.</summary>
         public float animalFadeSeconds = 0.5f;
         /// <summary>Seconds it stands in the middle and pays.</summary>
@@ -130,6 +131,21 @@ namespace BeaverTown
 
         public static bool MayAppear(int onBridge) => onBridge < MaxPerBridge;
 
+        /// <summary>onBridge = walking to, over or from this bridge; onMap = all of them.</summary>
+        public static bool MayAppear(int onBridge, int onMap, int maxOnMap) => MayAppear(onBridge) && onMap < maxOnMap;
+
+        /// <summary>The picture of an animal may be this much higher than the standing one.</summary>
+        public const float PoseRoom = 1.3f;
+
+        /// <summary>
+        /// The row (map pixels) of the feet where a way begins and ends. The world is rows 0 .. worldRows and the
+        /// camera never looks beyond it. An animal is drawn above its feet: at the top it is out of the world
+        /// once its feet are, at the bottom only when all of it (pictureRows high) is under the edge. It fades
+        /// while it walks fadeRows, and that is all done beyond that point, so it is never seen.
+        /// </summary>
+        public static float EdgeRow(int direction, float worldRows, float pictureRows, float margin, float fadeRows) =>
+            direction < 0 ? -(margin + fadeRows) : worldRows + pictureRows * PoseRoom + margin + fadeRows;
+
         /// <summary>
         /// Along its way with a stop to pay in the middle of the bridge. It fades in at the start and out at
         /// the end, both on land.
@@ -166,48 +182,46 @@ namespace BeaverTown
             return step;
         }
 
-        // How far from the water an animal walks on land at least (map pixels).
-        const float BankRoom = 45f;
+        // The way along the bank is a row of points this far apart.
         const float BankStep = 25f;
+        // Kept over the asked distance from the water, as the bank wanders between two points.
+        const float BankSpare = 6f;
 
         /// <summary>
-        /// The way on land from the end of a bridge, along the bank: up (direction -1) or down (+1) the map,
-        /// length pixels long. A farther start is taken while the point is in view and a longer way is allowed.
-        /// Around obstacles if something is in the way. The first point is the end of the bridge.
+        /// The way on land from the end of a bridge to the edge of the world: along the bank, up (direction -1)
+        /// or down (+1), to the row edgeRow, at least waterGap pixels from the water and around the obstacles of
+        /// nav. The first point is the end of the bridge (the ramp leads from it to the bank).
         /// </summary>
-        public static List<NavPoint> Lead(NavMap nav, Func<float, float> bankColumn, NavPoint end, bool rightBank,
-                                          float length, int direction, Func<NavPoint, bool> inView)
+        public static List<NavPoint> ToEdge(NavMap nav, Func<float, float> bankColumn, NavPoint end, bool rightBank,
+                                            float waterGap, int direction, float edgeRow)
         {
-            List<NavPoint> way = null;
-            foreach (float times in new[] { 1f, 1.5f, 2f, 3f })
-            {
-                List<NavPoint> longer = AlongBank(bankColumn, end, rightBank, length * times, direction);
-                if (inView == null || !inView(longer[longer.Count - 1]))
-                {
-                    way = longer;
-                    break;
-                }
-            }
-            if (way == null) way = AlongBank(bankColumn, end, rightBank, length, direction);
-
-            if (nav == null) return way;
-            for (int i = 1; i < way.Count; i++)
-                if (!nav.Clear(way[i - 1], way[i])) return nav.Path(end, way[way.Count - 1]);
-            return way;
-        }
-
-        static List<NavPoint> AlongBank(Func<float, float> bankColumn, NavPoint end, bool rightBank, float length, int direction)
-        {
-            float side = rightBank ? 1f : -1f;
-            float room = Math.Max(BankRoom, side * (end.X - bankColumn(end.Y)));
-            var way = new List<NavPoint> { end };
-            float walked = 0f;
-            for (int i = 1; walked < length && i < 200; i++)
+            float side = rightBank ? 1f : -1f, room = waterGap + BankSpare;
+            var line = new List<NavPoint> { end };
+            for (int i = 1; i < 1000; i++)
             {
                 float row = end.Y + direction * BankStep * i;
-                var next = new NavPoint(bankColumn(row) + side * room, row);
-                walked += way[way.Count - 1].DistanceTo(next);
-                way.Add(next);
+                bool last = direction < 0 ? row <= edgeRow : row >= edgeRow;
+                if (last) row = edgeRow;
+                line.Add(new NavPoint(bankColumn(row) + side * room, row));
+                if (last) break;
+            }
+            if (nav == null) return line;
+
+            // Around whatever is in the way, then on along the bank.
+            var way = new List<NavPoint> { line[0], line[1] };
+            int at = 1;
+            while (at < line.Count - 1)
+            {
+                if (nav.Clear(line[at], line[at + 1]))
+                {
+                    way.Add(line[++at]);
+                    continue;
+                }
+                int free = at + 1;
+                while (free < line.Count - 1 && nav.Blocked(line[free].X, line[free].Y)) free++;
+                List<NavPoint> around = nav.Path(line[at], line[free]);
+                for (int i = 1; i < around.Count; i++) way.Add(around[i]);
+                at = free;
             }
             return way;
         }

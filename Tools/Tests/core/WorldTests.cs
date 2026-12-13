@@ -385,8 +385,8 @@ static class WorldTests
     static void Animals(RiverBanks banks, List<BridgeSpot> spots, List<ForestSpot> forest, float houseX, float houseRow)
     {
         var settings = new AnimalSettings();
-        Check(settings.animalLeadIn == 250 && settings.animalLeadOut == 250 && settings.animalFadeSeconds == 0.5f, "animal settings");
-        foreach (string line in new[] { "animalLeadIn: 250", "animalLeadOut: 250", "animalFadeSeconds: 0.5" })
+        Check(settings.animalEdgeMargin == 20 && settings.maxOnMap == 6 && settings.animalFadeSeconds == 0.5f, "animal settings");
+        foreach (string line in new[] { "animalEdgeMargin: 20", "maxOnMap: 6", "animalFadeSeconds: 0.5" })
             Check(cfg.Contains(line), "asset " + line);
         var nav = new NavMap((x, row) => x > banks.BankX(false, (int)row) && x < banks.BankX(true, (int)row));
         float aspect = 240f / 1441f;
@@ -399,30 +399,45 @@ static class WorldTests
             return new[] { new NavPoint(s.Left * Ppu + W / 2f, row), new NavPoint(s.Right * Ppu + W / 2f, row) };
         }).ToList();
 
+        float gap = num("treeWaterMargin"), rows = WorldMapMath.Rows * H;
+        float fadeRows = settings.walkSpeed * settings.animalFadeSeconds * Ppu;
+        float tall = (float)(AnimalMath.HeightInBeavers(settings, AnimalKind.Hare) * SpriteSheetMath.BeaverHeight) * Ppu;
+        var walk = NavMap.NearWater((x, row) => x > banks.BankX(false, (int)row) && x < banks.BankX(true, (int)row), gap, nav.Margin, 8f);
+        walk.Obstacles.AddRange(nav.Obstacles);
+        var durations = new List<float>();
         for (int i = 0; i < ends.Count; i++)
         {
             int direction = i == 0 ? -1 : 1;
+            float edge = AnimalMath.EdgeRow(direction, rows, tall, settings.animalEdgeMargin, fadeRows);
+            Check(direction < 0 ? edge == -(20 + fadeRows) : edge > rows + tall + 20, "beyond the edge " + edge);
             var sides = new List<List<NavPoint>>();
             foreach (bool right in new[] { false, true })
             {
                 NavPoint end = ends[i][right ? 1 : 0];
-                var way = AnimalMath.Lead(nav, row => banks.BankX(right, (int)row), end, right, 250, direction, p => false);
+                var way = AnimalMath.ToEdge(walk, row => banks.BankX(right, (int)row), end, right, gap, direction, edge);
                 sides.Add(way);
                 NavPoint last = way[way.Count - 1];
-                Check(way[0].X == end.X && way[0].Y == end.Y && NavMap.Length(way) >= 249, "way on land " + i + " " + right + " " + NavMap.Length(way));
-                Check(last.DistanceTo(end) > 150, "starts well away from the bridge " + i + " " + right);
-                Check(direction < 0 ? last.Y < end.Y : last.Y > end.Y, "away from the other bridge " + i);
+                Check(way[0].X == end.X && way[0].Y == end.Y && Near(last.Y, edge, 0.01f), "from the bridge to the edge " + i + " " + right + " " + last.Y);
                 for (int k = 1; k < way.Count; k++)
                     for (float t = 0; t <= 1.001f; t += 0.1f)
                     {
                         float x = way[k - 1].X + (way[k].X - way[k - 1].X) * t, row = way[k - 1].Y + (way[k].Y - way[k - 1].Y) * t;
                         Check(nav.Trouble(x, row) == null, "way " + i + " " + right + " " + nav.Trouble(x, row) + " at " + x + "," + row);
+                        float off = right ? x - banks.BankX(true, (int)row) : banks.BankX(false, (int)row) - x;
+                        if (k > 1) Check(off >= gap, "far from the water " + i + " " + right + " " + off + " at " + row);
                     }
-                // In view at the usual length: it starts farther, out of view.
-                var far = AnimalMath.Lead(nav, row => banks.BankX(right, (int)row), end, right, 250, direction, p => Math.Abs(p.Y - end.Y) < 330);
-                Check(Math.Abs(far[far.Count - 1].Y - end.Y) >= 330, "starts out of view " + i + " " + right);
-                var seen = AnimalMath.Lead(nav, row => banks.BankX(right, (int)row), end, right, 250, direction, p => true);
-                Check(Math.Abs(NavMap.Length(seen) - NavMap.Length(way)) < 1, "all in view: the usual way " + i);
+            }
+            // Something in the way: it goes around and on to the edge.
+            {
+                var blocked = NavMap.NearWater((x, row) => x > banks.BankX(false, (int)row) && x < banks.BankX(true, (int)row), gap, nav.Margin, 8f);
+                NavPoint end = ends[i][0];
+                float row = end.Y + direction * 150;
+                var rock = new NavObstacle { Name = "a rock", X = banks.BankX(false, (int)row) - gap - 6, Y = row, HalfWidth = 30, HalfHeight = 20 };
+                blocked.Obstacles.Add(rock);
+                var way = AnimalMath.ToEdge(blocked, r => banks.BankX(false, (int)r), end, false, gap, direction, edge);
+                bool clear = true;
+                for (int k = 2; k < way.Count; k++) clear &= blocked.Clear(way[k - 1], way[k]);
+                Check(clear && Near(way[way.Count - 1].Y, edge, 0.01f), "around the rock " + i);
             }
 
             // The whole walk in world units, from the middle of the bridge.
@@ -438,9 +453,11 @@ static class WorldTests
             var path = new AnimalPath(xs, ys, from, to);
             float total = path.Length / settings.walkSpeed + settings.paySeconds;
             Check(Near(path.PayAt, (path.DeckStart + path.DeckEnd) / 2, 0.1f) && path.DeckStart >= 2.4f && path.Length - path.DeckEnd >= 2.4f, "pays in the middle " + i);
+            durations.Add(path.Length / settings.walkSpeed + settings.paySeconds);
+            Unseen(settings, path, s, tall / Ppu, i);
 
             AnimalStep first = AnimalMath.At(settings, path, 0f), end0 = AnimalMath.At(settings, path, total);
-            Check(first.Alpha == 0f && !first.OnBridge && !first.Done && first.X > s.Width / 2 - 0.5f && end0.Done && end0.Alpha == 0f && !end0.OnBridge, "appears and goes on land " + i);
+            Check(first.Alpha == 0f && !first.OnBridge && !first.Done && first.X > s.Width / 2 - 1.5f && end0.Done && end0.Alpha == 0f && !end0.OnBridge, "appears and goes on land " + i);
             Check(Near(AnimalMath.At(settings, path, 0.25f).Alpha, 0.5f) && AnimalMath.At(settings, path, 0.5f).Alpha == 1f && Near(AnimalMath.At(settings, path, total - 0.25f).Alpha, 0.5f), "fades " + i);
             AnimalStep before = first;
             bool solid = true, smooth = true, paid = false, left = true, onBridge = false;
@@ -455,6 +472,52 @@ static class WorldTests
             Check(onBridge && solid, "never appears or vanishes on the bridge or a ramp " + i);
             Check(smooth, "no jumps " + i);
             Check(paid && left, "stops to pay " + i);
+        }
+
+        // Every crossing is still shown: at the shortest time between two tolls the walks do not pile up over
+        // the limits, so their number in an hour (and the toll) is what it was.
+        float shortest = BridgeDefaults.Levels().Min(l => l.tollIntervalSeconds);
+        var atOnce = durations.Select(d => (int)Math.Ceiling(d / shortest)).ToList();
+        Check(atOnce.All(n => n <= AnimalMath.MaxPerBridge) && atOnce.Sum() <= settings.maxOnMap,
+              "walks " + string.Join(" ", durations.Select(d => d.ToString("0.0"))) + " s, at once " + string.Join(" ", atOnce));
+        Check(AnimalMath.MayAppear(2, 5, 6) && !AnimalMath.MayAppear(3, 3, 6) && !AnimalMath.MayAppear(1, 6, 6), "limits");
+        Console.WriteLine("animal walks: " + string.Join(" ", durations.Select(d => d.ToString("0.0"))) + " s");
+    }
+
+    // While it appears or vanishes an animal is never in the view: at any zoom, with the camera pushed to any side.
+    static void Unseen(AnimalSettings settings, AnimalPath path, BridgeSpot s, float tall, int bridge)
+    {
+        float total = path.Length / settings.walkSpeed + settings.paySeconds, wide = tall * 1.5f;
+        var faded = new List<AnimalStep>();
+        for (float t = 0; t <= settings.animalFadeSeconds + 0.001f; t += 0.02f)
+        {
+            faded.Add(AnimalMath.At(settings, path, t));
+            faded.Add(AnimalMath.At(settings, path, total - t));
+        }
+        faded.RemoveAll(f => f.Alpha >= 0.999f);
+        Check(faded.Count > 20, "it fades " + bridge);
+        WorldMapMath.Bounds(W, H, Ppu, out float minX, out float maxX, out float minY, out float maxY);
+        foreach (int[] screen in new[] { new[] { 2688, 1242 }, new[] { 1920, 1080 }, new[] { 2048, 1536 } })
+        {
+            foreach (float zoom in new[] { num("minZoom"), num("startZoom"), num("maxZoom") })
+            {
+                float half = SpriteSheetMath.OrthographicSize(screen[0], screen[1]);
+                float z = ZoomMath.Smallest(zoom, half * screen[0] / screen[1], half, maxX - minX, maxY - minY);
+                float halfH = half / z, halfW = halfH * screen[0] / screen[1];
+                foreach (float toX in new[] { -1000f, 0f, 1000f })
+                {
+                    foreach (float toY in new[] { -1000f, 1000f, s.CenterY })
+                    {
+                        var camera = new PanCamera { X = toX, Y = toY };
+                        camera.SetBounds(minX, maxX, minY, maxY, halfW, halfH);
+                        var view = new ScreenBox(camera.X - halfW, camera.Y - halfH, 2 * halfW, 2 * halfH);
+                        bool unseen = true;
+                        foreach (AnimalStep f in faded)
+                            unseen &= !new ScreenBox(s.CenterX + f.X - wide / 2, s.CenterY + f.Y, wide, tall * AnimalMath.PoseRoom).Overlaps(view);
+                        Check(unseen, "appears and vanishes out of view " + bridge + " zoom " + zoom + " camera " + camera.X + "," + camera.Y);
+                    }
+                }
+            }
         }
     }
 

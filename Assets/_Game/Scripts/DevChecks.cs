@@ -12,6 +12,10 @@ namespace BeaverTown
 
         static bool InWater(float x, float leftBank, float rightBank, float tolerance) => x > leftBank + tolerance && x < rightBank - tolerance;
 
+        /// <summary>An animal may appear, fade or vanish only where the camera does not see it.</summary>
+        public static string AnimalInView(ScreenBox picture, ScreenBox screen, string what) =>
+            picture.Width > 0f && picture.Overlaps(screen) ? "animal " + what + " inside the view" : null;
+
         /// <summary>a) An animal: on the bridge its feet are on the deck or ramp, elsewhere not in the water.</summary>
         public static string AnimalFeet(float x, float y, float bridgeLeft, float bridgeRight, float surfaceY, bool pictureUnder,
                                         float leftBank, float rightBank, float tolerance)

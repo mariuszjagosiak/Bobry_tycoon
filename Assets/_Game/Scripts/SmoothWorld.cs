@@ -233,6 +233,20 @@ namespace BeaverTown
             return new Vector2(edge - gap, row);
         }
 
+        /// <summary>The height of the world in map pixels (two maps).</summary>
+        public float MapRows => WorldMapMath.Rows * mapHeight;
+
+        /// <summary>
+        /// Where the animals walk: the obstacles of the beavers (also the sign posts there are now), and at least
+        /// waterGap pixels from the water.
+        /// </summary>
+        public NavMap AnimalNav(float waterGap)
+        {
+            var nav = NavMap.NearWater((x, row) => IsOpenWater(x, row), waterGap, Config.obstacleMargin, Config.navCell);
+            if (Nav != null) nav.Obstacles.AddRange(Nav.Obstacles);
+            return nav;
+        }
+
         // Water, the house and the trunks; the bridges add their decks and sign posts.
         void BuildNav()
         {

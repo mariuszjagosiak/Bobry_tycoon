@@ -204,6 +204,10 @@ static class Tests
         Check(animal(1.8f, 0.7f, true).StartsWith("under the deck"), "a: under the deck over land");
         Check(animal(0f, 1f, false).Contains("no bridge picture") && animal(1.8f, 1f, false) == null, "a: hole in the picture over water only");
         Check(animal(2.5f, 1f, false) == null && DevChecks.AnimalFeet(0f, 1f, 1f, 2f, 1f, true, -1.5f, 1.5f, 0.06f).Contains("off the bridge"), "a: off the bridge");
+        var shown = new ScreenBox(0, 0, 1920, 1080);
+        Check(DevChecks.AnimalInView(new ScreenBox(10, 10, 40, 60), shown, "fades").Contains("inside the view"), "a: an animal that fades in view");
+        Check(DevChecks.AnimalInView(new ScreenBox(1900, 1070, 40, 60), shown, "vanishes") != null, "a: at the edge of the screen");
+        Check(DevChecks.AnimalInView(new ScreenBox(10, 1080, 40, 60), shown, "appears") == null && DevChecks.AnimalInView(new ScreenBox(-60, 10, 40, 60), shown, "appears") == null, "a: outside the view");
         // b)
         Check(DevChecks.BeaverFeet(-3f, -2f, 2f, 0.02f) == null && DevChecks.BeaverFeet(-1.99f, -2f, 2f, 0.02f) == null, "b: land and the edge");
         Check(DevChecks.BeaverFeet(-1.5f, -2f, 2f, 0.02f) != null && DevChecks.BeaverFeet(0f, -2f, 2f, 0.02f) != null, "b: water");

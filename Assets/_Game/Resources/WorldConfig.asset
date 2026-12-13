@@ -128,8 +128,8 @@ MonoBehaviour:
     hedgehog: 0.5
     hare: 0.85
     walkSpeed: 1.5
-    animalLeadIn: 250
-    animalLeadOut: 250
+    animalEdgeMargin: 20
+    maxOnMap: 6
     animalFadeSeconds: 0.5
     paySeconds: 0.8
     feetDrop: 0.04

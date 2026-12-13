@@ -55,6 +55,13 @@ namespace BeaverTown
             water = isWater;
         }
 
+        /// <summary>A map whose ways keep waterGap pixels from the water (not only the margin of the obstacles).</summary>
+        public static NavMap NearWater(Func<float, float, bool> isWater, float waterGap, float margin, float cell)
+        {
+            float wider = Math.Max(0f, waterGap - margin);
+            return new NavMap((x, y) => isWater(x, y) || isWater(x + wider, y) || isWater(x - wider, y)) { Margin = margin, Cell = cell };
+        }
+
         public void AddDeck(float left, float top, float right, float bottom) => decks.Add(new[] { left, top, right, bottom });
 
         bool OnDeck(float x, float y)

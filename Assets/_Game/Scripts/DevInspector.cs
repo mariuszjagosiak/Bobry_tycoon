@@ -142,9 +142,27 @@ namespace BeaverTown
 
         void OnDestroy() => Flush();
 
+        readonly List<SpriteRenderer> fading = new List<SpriteRenderer>();
+
+        void OnEnable() => TollAnimals.DevEdge += OnAnimalEdge;
+        void OnDisable() => TollAnimals.DevEdge -= OnAnimalEdge;
+
+        void OnAnimalEdge(SpriteRenderer animal, string what) => CheckUnseen(Camera.main, animal, what);
+
+        void CheckUnseen(Camera cam, SpriteRenderer animal, string what)
+        {
+            if (cam == null || animal == null || animal.sprite == null) return;
+            Report(cam, "a animal edge", animal.transform.parent.name, animal.transform.position,
+                   DevChecks.AnimalInView(OnScreen(cam, animal.bounds), new ScreenBox(0f, 0f, Screen.width, Screen.height), what), 0.0);
+        }
+
         // a) every frame, every animal
         void CheckAnimals(SmoothWorld world, Camera cam, VisualCheckSettings settings)
         {
+            fading.Clear();
+            foreach (TollAnimals walkers in FindObjectsByType<TollAnimals>()) walkers.DevFading(fading);
+            foreach (SpriteRenderer animal in fading) CheckUnseen(cam, animal, "fades");
+
             WorldConfig config = world.Config;
             foreach (BridgeVisuals bridge in BridgeVisuals.DevAll)
             {
