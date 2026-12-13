@@ -26,6 +26,13 @@ namespace BeaverTown
         readonly List<Trip> sorted = new List<Trip>();
         TripManager trips;
 
+        const float Padding = 5f;        // around the list, in text units (48 per world unit)
+        const float TreeSpace = 0.1f;    // between the tree and a list beside it (world units)
+        static readonly Color Paper = new Color(1f, 0.96f, 0.84f, 0.82f);
+
+        SpriteRenderer background;
+        SpriteRenderer treePicture;
+
         public void Init(TreeChopper treeChopper, Text text)
         {
             chopper = treeChopper;
@@ -56,12 +63,25 @@ namespace BeaverTown
                 Vector3 p = label.transform.localPosition;
                 TMP_Text line = WorldText.Create(parent, "TripLine" + (i + 1), new Vector2(p.x, p.y - i * LineSpacing),
                     label.rectTransform.sizeDelta, label.rectTransform.pivot, label.alignment, label.fontSize, "");
+                // Dark letters on the light paper behind the list.
+                line.color = UiKit.Ink;
+                UiSkin.Outline(line, true);
                 line.enabled = false;
                 lines.Add(line);
             }
+
+            var back = new GameObject("TripListBackground");
+            back.transform.SetParent(parent, false);
+            background = back.AddComponent<SpriteRenderer>();
+            background.sprite = UiSkin.Rounded;
+            background.drawMode = SpriteDrawMode.Sliced;
+            background.color = Paper;
+            background.sortingOrder = DepthOrder.Texts - 1; // over everything in the world, under the letters
+            background.enabled = false;
         }
 
-        void Update()
+        // After the camera has moved: the list is placed on the screen.
+        void LateUpdate()
         {
             if (label == null || lines.Count == 0) return;
             if (trips == null)
@@ -75,6 +95,8 @@ namespace BeaverTown
             foreach (Trip trip in trips.Trips) sorted.Add(trip);
             sorted.Sort((a, b) => a.endUtc.CompareTo(b.endUtc));
 
+            int count = 0;
+            float widest = 0f;
             for (int i = 0; i < lines.Count; i++)
             {
                 bool show = i < sorted.Count;
@@ -82,14 +104,66 @@ namespace BeaverTown
                 if (lines[i].enabled != show) lines[i].enabled = show;
                 if (!show) continue;
 
-                // The lines keep their size on the screen, so their distance does too.
-                Vector3 first = label.transform.position;
-                lines[i].transform.position = new Vector3(first.x, first.y - i * LineSpacing * KeepScreenSize.Factor, first.z);
-
                 Trip t = sorted[i];
                 int n = t.beaverIds.Count;
                 lines[i].text = Texts.Get(n == 1 ? "trip.line" : "trip.lines", n, TimeFormatter.Format(trips.RemainingSeconds(t)));
+                widest = Mathf.Max(widest, lines[i].preferredWidth);
+                count++;
             }
+            if (background != null) background.enabled = count > 0;
+            if (count > 0) Place(count, widest);
+        }
+
+        // Over the tree; beside it when there is no room there, and always completely on the screen.
+        void Place(int count, float widest)
+        {
+            Camera view = Camera.main;
+            if (view == null) return;
+            WorldConfig config = SmoothWorld.Instance != null ? SmoothWorld.Instance.Config : null;
+
+            float unit = KeepScreenSize.Factor / 48f; // world units of one text unit
+            float pixels = view.pixelHeight / (2f * view.orthographicSize); // screen pixels of one world unit
+            float step = LineSpacing * KeepScreenSize.Factor;
+            float width = (widest + 2f * Padding) * unit;
+            float height = (count - 1) * step + (14f + 2f * Padding) * unit;
+
+            // The top of the crown: the scene text stands two lines over it.
+            Vector3 anchor = label.transform.position;
+            var above = Box(view, new Vector2(anchor.x - width * 0.5f, anchor.y - 2f * LineSpacing - Padding * unit), width, height, pixels);
+
+            if (treePicture == null && chopper != null) treePicture = chopper.GetComponentInChildren<SpriteRenderer>();
+            Bounds tree = treePicture != null ? treePicture.bounds : new Bounds(anchor + new Vector3(0f, -1.3f, 0f), new Vector3(2.6f, 2.6f, 0f));
+            var side = Box(view, new Vector2(tree.max.x + TreeSpace, tree.center.y - height * 0.5f), width, height, pixels);
+
+            float scale = Readability.UiScale(view.pixelWidth, view.pixelHeight);
+            float left = (config != null ? config.tripListMarginLeft : 20f) * scale;
+            float right = (config != null ? config.tripListMarginRight : 20f) * scale;
+            float top = (config != null ? config.tripListMarginTop : 140f) * scale;
+            float bottom = (config != null ? config.tripListMarginBottom : 175f) * scale;
+            Rect screen = Screen.safeArea; // without the notch of a phone
+            var safe = new ScreenBox(screen.x + left, screen.y + bottom, screen.width - left - right, screen.height - top - bottom);
+            var panel = new ScreenBox(0f, view.pixelHeight - ProgressUI.LevelCorner.y * scale,
+                                      ProgressUI.LevelCorner.x * scale, ProgressUI.LevelCorner.y * scale);
+
+            ScreenBox box = ListPlacement.Place(above, side, safe, panel);
+
+            // Back to the world.
+            Vector3 corner = view.ScreenToWorldPoint(new Vector3(box.X, box.Y, -view.transform.position.z));
+            float middle = corner.x + width * 0.5f;
+            for (int i = 0; i < count; i++)
+                lines[i].transform.position = new Vector3(middle, corner.y + Padding * unit + (count - 1 - i) * step, anchor.z);
+            if (background == null) return;
+            background.transform.position = new Vector3(middle, corner.y + height * 0.5f, anchor.z);
+            // The corners keep their size on the screen too.
+            float k = KeepScreenSize.Factor;
+            background.transform.localScale = new Vector3(k, k, 1f);
+            background.size = new Vector2(width / k, height / k);
+        }
+
+        static ScreenBox Box(Camera view, Vector2 corner, float width, float height, float pixels)
+        {
+            Vector3 at = view.WorldToScreenPoint(new Vector3(corner.x, corner.y, 0f));
+            return new ScreenBox(at.x, at.y, width * pixels, height * pixels);
         }
 
         /// <summary>The trip whose line is at this world point (a bit of extra room makes tapping easier).</summary>

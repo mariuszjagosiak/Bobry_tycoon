@@ -58,7 +58,7 @@ MonoBehaviour:
     rampDrop: 0.25
   - rampLength: 0.13
     rampDrop: 0.36
-  cameraStart: {x: 450, y: 650}
+  cameraStart: {x: 490, y: 650}
   tapThreshold: 0.015
   glideDamping: 5
   maxGlideSpeed: 25
@@ -94,6 +94,12 @@ MonoBehaviour:
   messageSeconds: 3
   messageFadeSeconds: 0.25
   tapReach: 0.1
+  minTextPixels: 22
+  signScale: 1.25
+  tripListMarginLeft: 20
+  tripListMarginRight: 20
+  tripListMarginTop: 140
+  tripListMarginBottom: 175
   carryBob: 0
   carryLift: 0.04
   animals:

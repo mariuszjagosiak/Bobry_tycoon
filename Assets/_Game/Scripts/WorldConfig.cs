@@ -72,7 +72,7 @@ namespace BeaverTown
 
         [Header("Camera")]
         [Tooltip("The map pixel in the middle of the screen at the start.")]
-        public Vector2 cameraStart = new Vector2(450f, 650f);
+        public Vector2 cameraStart = new Vector2(490f, 650f);
         [Tooltip("A finger that moves farther than this part of the screen height drags and does not tap.")]
         [Range(0.002f, 0.1f)] public float tapThreshold = 0.015f;
         [Tooltip("How fast the gliding after a drag stops (bigger = sooner).")]
@@ -93,6 +93,17 @@ namespace BeaverTown
         [Min(0f)] public float messageGap = 60f;
         [Min(0.5f)] public float messageSeconds = 3f;
         [Min(0f)] public float messageFadeSeconds = 0.25f;
+
+        [Header("Readable texts")]
+        [Tooltip("No text is smaller than this on a 2688x1242 screen (pixels).")]
+        [Range(10f, 40f)] public float minTextPixels = 22f;
+        [Tooltip("The signs at the bridges are this many times bigger than their first size.")]
+        [Range(1f, 1.25f)] public float signScale = 1.25f;
+        [Tooltip("The list of trips stays this far from the edges of the screen (pixels of a 1920x1080 screen).")]
+        [Min(0f)] public float tripListMarginLeft = 20f;
+        [Min(0f)] public float tripListMarginRight = 20f;
+        [Min(0f)] public float tripListMarginTop = 140f;
+        [Min(0f)] public float tripListMarginBottom = 175f;
 
         [Header("Taps")]
         [Tooltip("A tap this far (world units) next to the visible part of a bridge or a tree still hits it.")]

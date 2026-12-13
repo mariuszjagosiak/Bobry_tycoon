@@ -87,14 +87,13 @@ namespace BeaverTown
             rect.sizeDelta = rectSize;
             rect.anchoredPosition = position;
 
-            TMP_FontAsset font = title ? UiSkin.TitleFont : UiSkin.BodyFont;
-            if (font != null) text.font = font;
-            text.fontSize = size;
+            text.color = color;
+            UiSkin.Outline(text, title);
+            text.fontSize = Mathf.Max(size, Readability.MinCanvasSize(UiSkin.MinTextPixels));
             text.alignment = Alignment(alignment);
             text.textWrappingMode = TextWrappingModes.Normal;
             text.overflowMode = TextOverflowModes.Overflow;
             text.richText = true;
-            text.color = color;
             text.raycastTarget = false;
             text.text = content;
             return text;
@@ -105,7 +104,7 @@ namespace BeaverTown
         {
             text.enableAutoSizing = true;
             text.fontSizeMax = text.fontSize;
-            text.fontSizeMin = min;
+            text.fontSizeMin = Mathf.Min(text.fontSize, Mathf.Max(min, Readability.MinCanvasSize(UiSkin.MinTextPixels)));
         }
 
         public static TextAlignmentOptions Alignment(TextAnchor anchor)

@@ -17,7 +17,51 @@ namespace BeaverTown
     public static class UiSkin
     {
         const string Folder = "Art/Smooth/UI/";
-        static readonly Color Outline = new Color(0.24f, 0.11f, 0.02f, 1f);
+        static readonly Color DarkOutline = new Color(0.24f, 0.11f, 0.02f, 1f);
+        static readonly Color LightOutline = new Color(1f, 0.95f, 0.8f, 1f);
+
+        // The atlas: letters this big with this much room around them; the outline needs that room.
+        public const int Sampling = 60, Padding = 12;
+        public const float OutlineWidth = 0.35f, Dilate = 0.25f;
+
+        static Material titleLight, bodyLight;
+
+        static float minPixels;
+
+        /// <summary>No text is smaller than this on a 2688x1242 screen (WorldConfig).</summary>
+        public static float MinTextPixels
+        {
+            get
+            {
+                if (minPixels <= 0f)
+                {
+                    WorldConfig config = SmoothWorld.Instance != null ? SmoothWorld.Instance.Config : null;
+                    if (config == null) return 22f;
+                    minPixels = config.minTextPixels;
+                }
+                return minPixels;
+            }
+        }
+
+        /// <summary>Gives the text the outline that shows on its background: light around dark letters, else dark.</summary>
+        public static void Outline(TMP_Text text, bool title)
+        {
+            TMP_FontAsset font = title ? TitleFont : BodyFont;
+            if (font == null) return;
+            text.font = font;
+            Color c = text.color;
+            if (Readability.Luminance(c.r, c.g, c.b) >= 0.2) return; // the material of the font: dark outline
+
+            Material light = title ? titleLight : bodyLight;
+            if (light == null)
+            {
+                light = new Material(font.material) { name = font.name + " light outline" };
+                light.SetColor(ShaderUtilities.ID_OutlineColor, LightOutline);
+                if (title) titleLight = light;
+                else bodyLight = light;
+            }
+            text.fontSharedMaterial = light;
+        }
 
         // ---- fonts ----
 
@@ -59,7 +103,7 @@ namespace BeaverTown
         {
             var font = Resources.Load<Font>("Fonts/" + name);
             TMP_FontAsset asset = font == null ? null
-                : TMP_FontAsset.CreateFontAsset(font, 90, 9, GlyphRenderMode.SDFAA, 1024, 1024, AtlasPopulationMode.Dynamic, true);
+                : TMP_FontAsset.CreateFontAsset(font, Sampling, Padding, GlyphRenderMode.SDFAA, 1024, 1024, AtlasPopulationMode.Dynamic, true);
             if (asset == null)
             {
                 Debug.LogWarning("Font " + name + " could not be used, the default one is shown.");
@@ -71,9 +115,9 @@ namespace BeaverTown
             Material material = asset.material;
             Shader shader = Shader.Find("TextMeshPro/Distance Field"); // the outline always works with it
             if (shader != null) material.shader = shader;
-            material.SetFloat(ShaderUtilities.ID_FaceDilate, 0.1f);
-            material.SetFloat(ShaderUtilities.ID_OutlineWidth, 0.2f);
-            material.SetColor(ShaderUtilities.ID_OutlineColor, Outline);
+            material.SetFloat(ShaderUtilities.ID_FaceDilate, Dilate);
+            material.SetFloat(ShaderUtilities.ID_OutlineWidth, OutlineWidth);
+            material.SetColor(ShaderUtilities.ID_OutlineColor, DarkOutline);
             return asset;
         }
 
@@ -90,6 +134,33 @@ namespace BeaverTown
         // ---- pictures ----
 
         static readonly Dictionary<string, Sprite> sprites = new Dictionary<string, Sprite>();
+
+        static Sprite paper;
+
+        /// <summary>A white rounded rectangle for backgrounds of texts (sliced; colour it as needed).</summary>
+        public static Sprite Rounded
+        {
+            get
+            {
+                if (paper != null) return paper;
+                const int size = 48, radius = 16;
+                var texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+                for (int y = 0; y < size; y++)
+                {
+                    for (int x = 0; x < size; x++)
+                    {
+                        float dx = Mathf.Max(0f, radius - (x + 0.5f), x + 0.5f - (size - radius));
+                        float dy = Mathf.Max(0f, radius - (y + 0.5f), y + 0.5f - (size - radius));
+                        texture.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Clamp01(radius - Mathf.Sqrt(dx * dx + dy * dy))));
+                    }
+                }
+                texture.Apply();
+                // 100 pixels per unit: the corners are 0.16 units wide at scale 1.
+                paper = Sprite.Create(texture, new Rect(0, 0, size, size), Middle, 100f, 0, SpriteMeshType.FullRect,
+                                      new Vector4(radius, radius, radius, radius));
+                return paper;
+            }
+        }
 
         static Sprite Get(string name, float x, float y, float width, float height, Vector4 border, Vector2 pivot)
         {

@@ -1,0 +1,107 @@
+using System;
+
+namespace BeaverTown
+{
+    /// <summary>A rectangle on the screen in pixels, y grows upwards (no Unity code).</summary>
+    public struct ScreenBox
+    {
+        public float X, Y, Width, Height;
+
+        public ScreenBox(float x, float y, float width, float height)
+        {
+            X = x;
+            Y = y;
+            Width = width;
+            Height = height;
+        }
+
+        public float XMax => X + Width;
+        public float YMax => Y + Height;
+
+        public bool Overlaps(ScreenBox o) => X < o.XMax && o.X < XMax && Y < o.YMax && o.Y < YMax;
+
+        /// <summary>True if this box lies completely in the other one.</summary>
+        public bool Inside(ScreenBox o) => X >= o.X - 0.01f && XMax <= o.XMax + 0.01f && Y >= o.Y - 0.01f && YMax <= o.YMax + 0.01f;
+
+        /// <summary>The same box moved (not resized) into area. A box too big starts at the left or bottom edge.</summary>
+        public ScreenBox MovedInto(ScreenBox area) => new ScreenBox(
+            Math.Max(area.X, Math.Min(X, area.XMax - Width)),
+            Math.Max(area.Y, Math.Min(Y, area.YMax - Height)), Width, Height);
+    }
+
+    /// <summary>Where the list of trips stands so that all of it can be read.</summary>
+    public static class ListPlacement
+    {
+        /// <summary>
+        /// above = the usual place over the tree; side = right of the tree; safe = the part of the screen the list
+        /// may use; panel = a part of it that is taken (the level panel).
+        /// </summary>
+        public static ScreenBox Place(ScreenBox above, ScreenBox side, ScreenBox safe, ScreenBox panel)
+        {
+            if (above.Inside(safe) && !above.Overlaps(panel)) return above;
+            return Avoid(side.MovedInto(safe), panel, safe);
+        }
+
+        // Out from under the panel: to the right of it or below it, whichever is the shorter way.
+        static ScreenBox Avoid(ScreenBox box, ScreenBox panel, ScreenBox safe)
+        {
+            if (!box.Overlaps(panel)) return box;
+            var right = new ScreenBox(panel.XMax, box.Y, box.Width, box.Height);
+            var below = new ScreenBox(box.X, panel.Y - box.Height, box.Width, box.Height);
+            bool rightFits = right.Inside(safe), belowFits = below.Inside(safe);
+            if (rightFits && (!belowFits || right.X - box.X <= box.Y - below.Y)) return right;
+            return belowFits ? below : right.MovedInto(safe);
+        }
+    }
+
+    /// <summary>Sizes and colours that decide whether a text can be read (no Unity code).</summary>
+    public static class Readability
+    {
+        /// <summary>The screen the smallest text size is given for.</summary>
+        public const int ScreenWidth = 2688, ScreenHeight = 1242;
+
+        /// <summary>Screen pixels of one unit of the interface canvas (1920 x 1080, match 0.5).</summary>
+        public static float UiScale(int width, int height) => (float)Math.Sqrt(width / 1920.0 * (height / 1080.0));
+
+        /// <summary>Screen pixels of one world unit at this camera zoom.</summary>
+        public static float PixelsPerUnit(int width, int height, float zoom) =>
+            height / (2f * SpriteSheetMath.OrthographicSize(width, height)) * zoom;
+
+        /// <summary>The smallest font size of an interface text that is minPixels high on the screen.</summary>
+        public static int MinCanvasSize(float minPixels) =>
+            (int)Math.Ceiling(minPixels / UiScale(ScreenWidth, ScreenHeight) - 0.001f);
+
+        /// <summary>The smallest font size of a world text (48 per world unit) at this zoom.</summary>
+        public static float MinWorldSize(float minPixels, float zoom) =>
+            minPixels * 48f / PixelsPerUnit(ScreenWidth, ScreenHeight, zoom);
+
+        /// <summary>The distance of two lines on a sign, and the height of three such lines, in font sizes.</summary>
+        public const float SignLine = 0.9f, SignBlock = 2.75f;
+
+        /// <summary>
+        /// The font size of the three lines of a sign: as high as the field allows, smaller only if a line is too
+        /// wide, but never under min. widthPerSize = width of the longest line at font size 1.
+        /// </summary>
+        public static float SignFontSize(float fieldWidth, float fieldHeight, float widthPerSize, float min)
+        {
+            float size = fieldHeight * 0.97f / SignBlock;
+            if (widthPerSize > 0f) size = Math.Min(size, fieldWidth / widthPerSize);
+            return Math.Max(min, size);
+        }
+
+        /// <summary>How wide the outline of a TextMeshPro letter is on the screen.</summary>
+        public static float OutlinePixels(float outlineWidth, int atlasPadding, int samplingSize, float fontPixels) =>
+            outlineWidth * (atlasPadding + 1) * fontPixels / samplingSize;
+
+        /// <summary>The contrast of two colours as in the web rules (1 = none, 21 = black on white).</summary>
+        public static float Contrast(float r1, float g1, float b1, float r2, float g2, float b2)
+        {
+            double a = Luminance(r1, g1, b1), b = Luminance(r2, g2, b2);
+            return (float)((Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05));
+        }
+
+        public static double Luminance(float r, float g, float b) => 0.2126 * Linear(r) + 0.7152 * Linear(g) + 0.0722 * Linear(b);
+
+        static double Linear(float v) => v <= 0.03928f ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4);
+    }
+}

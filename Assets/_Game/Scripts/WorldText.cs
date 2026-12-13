@@ -70,12 +70,13 @@ namespace BeaverTown
             var rect = text.rectTransform;
             rect.sizeDelta = sizeInPixels;
             rect.pivot = pivot;
-            if (UiSkin.TitleFont != null) text.font = UiSkin.TitleFont; // the dark outline comes with the font
-            text.fontSize = fontSize;
+            text.color = Color.white;
+            UiSkin.Outline(text, true);
+            // Texts that keep their size on the screen are 4 pixels per unit of font size on a 2688x1242 screen.
+            text.fontSize = screenSize ? Mathf.Max(fontSize, Mathf.Ceil(Readability.MinWorldSize(UiSkin.MinTextPixels, 1f))) : fontSize;
             text.alignment = UiKit.Alignment(alignment);
             text.textWrappingMode = TextWrappingModes.NoWrap;
             text.overflowMode = TextOverflowModes.Overflow;
-            text.color = Color.white;
             text.raycastTarget = false;
             text.text = startText;
 

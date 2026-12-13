@@ -28,6 +28,10 @@ namespace BeaverTown
         const float BarHeight = BarWidth * 308f / 2058f;
         const float HoleLeft = 0.067f, HoleRight = 0.933f, HoleBottom = 0.29f, HoleTop = 0.70f;
 
+        /// <summary>The top left corner the level panel takes (pixels of the 1920x1080 canvas, with its margin).</summary>
+        public static readonly Vector2 LevelCorner = new Vector2(LevelWidth + LevelMargin, LevelHeight + LevelMargin);
+        const float LevelWidth = 480f, LevelHeight = 232f, LevelMargin = 16f;
+
         /// <summary>True while the order panel is open (taps in the world are ignored then).</summary>
         public static bool IsOpen { get; private set; }
 
@@ -68,7 +72,7 @@ namespace BeaverTown
         void BuildLevelIndicator()
         {
             var topLeft = new Vector2(0f, 1f);
-            RectTransform back = UiKit.MakeImage("LevelBack", canvas, new Color(0f, 0f, 0f, 0.45f), new Vector2(480f, 232f), topLeft, new Vector2(16f, -16f), false);
+            RectTransform back = UiKit.MakeImage("LevelBack", canvas, new Color(0f, 0f, 0f, 0.45f), new Vector2(LevelWidth, LevelHeight), topLeft, new Vector2(LevelMargin, -LevelMargin), false);
             UiSkin.Dress(back.GetComponent<Image>(), UiSkin.PlainWindow, 36f);
 
             levelText = UiKit.MakeText("LevelText", back, Texts.Get("hud.level", 1), 46, UiKit.Ink, new Vector2(400f, 56f), topLeft, new Vector2(40f, -40f), TextAnchor.MiddleLeft, true);

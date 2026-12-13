@@ -14,11 +14,11 @@ namespace BeaverTown
     {
         const int BridgeOrder = 3;
         const float BuilderWalkSeconds = 1.5f;
-        const float SignGap = 0.45f;        // the sign stands this far right of the bridge
-        const float SignHeight = 1.3f;      // the whole sign picture with its post
-        const float SignWidth = SignHeight * 1230f / 1100f;
-        // The free part of the board (between the nails), as parts of the picture: width, height, middle height.
-        const float BoardWidth = 0.76f, BoardHeight = 0.36f, BoardMiddle = 0.66f;
+        const float BasicSignHeight = 1.3f; // the whole sign picture with its post, before signScale
+        // The text field, as parts of the picture: 85% of the board's width, 70% of its height, its middle height.
+        const float FieldWidth = 0.85f * 1220f / 1230f, FieldHeight = 0.70f * 475f / 1100f, FieldMiddle = 0.651f;
+
+        float signHeight, signWidth, signGap; // signGap: the middle of the sign, right of the bridge
         const float BuilderFeetLift = 0.3f; // of the bridge height: where the ramp meets the land
         const float DefaultAspect = 0.167f; // height / width, when there is no picture
 
@@ -105,19 +105,27 @@ namespace BeaverTown
         {
             var sign = new GameObject("Sign").transform;
             sign.SetParent(root, false);
-            sign.localPosition = new Vector3(spot.Width * 0.5f + SignGap, -height * 0.5f + rise * 0.5f, 0f);
+            signHeight = BasicSignHeight * SmoothWorld.Instance.Config.signScale;
+            signWidth = signHeight * 1230f / 1100f;
+            signGap = signWidth * 0.5f - 0.3f;
+            sign.localPosition = new Vector3(spot.Width * 0.5f + signGap, -height * 0.5f + rise * 0.5f, 0f);
             Sprite board = UiSkin.Sign;
             if (board != null)
             {
-                float scale = SignHeight / board.bounds.size.y;
+                float scale = signHeight / board.bounds.size.y;
                 ShapeFactory.Create("SignPicture", sign, board, Color.white, Vector2.zero, new Vector2(scale, scale), 4);
             }
-            Vector3 at = sign.position + new Vector3(0f, SignHeight * BoardMiddle, 0f);
-            var box = new Vector2(SignWidth * BoardWidth, SignHeight * BoardHeight) * 48f; // 48 text units = 1 world unit
+            Vector3 at = sign.position + new Vector3(0f, signHeight * FieldMiddle, 0f);
+            var box = new Vector2(signWidth * FieldWidth, signHeight * FieldHeight) * 48f; // 48 text units = 1 world unit
             signLabel = WorldText.Create(world, "SignLabel" + (bridge.Index + 1), new Vector2(at.x, at.y), box,
                 new Vector2(0.5f, 0.5f), TextAnchor.MiddleCenter, 10, "", false); // it belongs to the sign, so it zooms
-            signLabel.color = UiKit.Cream; // light letters with the dark outline, readable on the wood
-            signLabel.lineSpacing = -12f;
+            // Dark brown letters with a light outline: on this wood their contrast is 7.6 : 1 (light ones: 1.6 : 1).
+            signLabel.color = UiKit.Ink;
+            UiSkin.Outline(signLabel, true);
+            signLabel.alignment = TextAlignmentOptions.Midline;
+            TMP_FontAsset font = signLabel.font;
+            if (font != null && font.faceInfo.pointSize > 0)
+                signLabel.lineSpacing = (Readability.SignLine - font.faceInfo.lineHeight / font.faceInfo.pointSize) * 100f;
         }
 
         void BuildBuilder(Transform world)
@@ -173,8 +181,8 @@ namespace BeaverTown
         bool Hits(Vector2 point, float reach)
         {
             float bottom = spot.CenterY - height * 0.5f;
-            float signX = spot.Right + SignGap;
-            if (Mathf.Abs(point.x - signX) <= SignWidth * 0.5f && point.y >= bottom && point.y <= bottom + SignHeight + rise * 0.5f) return true;
+            float signX = spot.Right + signGap;
+            if (Mathf.Abs(point.x - signX) <= signWidth * 0.5f && point.y >= bottom && point.y <= bottom + signHeight + rise * 0.5f) return true;
 
             int level = Mathf.Clamp(Mathf.Max(1, bridge.Level), 1, SmoothWorld.BridgeLooks);
             Sprite sprite = SmoothWorld.Instance.BridgeSprite(level);
@@ -210,14 +218,15 @@ namespace BeaverTown
             UpdateBuilder();
         }
 
-        // The biggest letters with which the whole text stays on the board.
+        // Letters as big as the field allows; never under the smallest size, even at the farthest zoom.
         void SetSign(string text)
         {
             if (signLabel.text == text) return;
             signLabel.text = text;
             Vector2 box = signLabel.rectTransform.sizeDelta;
-            Vector2 needed = signLabel.GetPreferredValues(text);
-            signLabel.fontSize = TextFit.Size(signLabel.fontSize, needed.x, needed.y, box.x, box.y, 4f, 14f);
+            float perSize = signLabel.GetPreferredValues(text).x / Mathf.Max(0.01f, signLabel.fontSize);
+            float min = Readability.MinWorldSize(UiSkin.MinTextPixels, SmoothWorld.Instance.Config.minZoom);
+            signLabel.fontSize = Readability.SignFontSize(box.x, box.y, perSize, min);
         }
 
         void ShowLevel(int level)
