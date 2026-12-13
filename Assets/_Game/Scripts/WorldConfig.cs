@@ -75,6 +75,8 @@ namespace BeaverTown
         };
         [Tooltip("No tree stands closer to the water than this (map pixels).")]
         [Min(0f)] public float treeWaterMargin = 60f;
+        [Tooltip("All trees stand this far left of the places above (part of the map width).")]
+        [Range(0f, 0.3f)] public float forestShiftLeft = 0.08f;
 
         [Header("Village on the left bank (map pixels)")]
         [Tooltip("Not used since the forest (forestTrees says where the trees are).")]
@@ -82,6 +84,12 @@ namespace BeaverTown
         [Min(0f)] public float treeBankGap = 40f;
         public int houseRow = 640;
         [Min(0f)] public float houseBankGap = 225f;
+        [Tooltip("The house stands this much higher than houseRow (part of the map height).")]
+        [Range(0f, 0.2f)] public float houseShiftUp = 0.065f;
+        [Tooltip("The roof stays this far under the top of the start view, under the resource counter (pixels of a 1920x1080 screen).")]
+        [Min(0f)] public float houseSafeTop = 90f;
+        [Tooltip("The signs of the bridges (on the left bank) keep this far from the water (map pixels).")]
+        [Min(0f)] public float signWaterMargin = 60f;
         [Tooltip("Not used since the forest.")]
         [Range(0f, 0.5f)] public float minTreeHouseGap = 0.15f;
         [Tooltip("How far the building beaver stands from the water edge (world units, to its middle).")]
@@ -114,7 +122,7 @@ namespace BeaverTown
 
         [Header("Camera")]
         [Tooltip("The map pixel in the middle of the screen at the start.")]
-        public Vector2 cameraStart = new Vector2(490f, 650f);
+        public Vector2 cameraStart = new Vector2(350f, 670f);
         [Tooltip("A finger that moves farther than this part of the screen height drags and does not tap.")]
         [Range(0.002f, 0.1f)] public float tapThreshold = 0.015f;
         [Tooltip("How fast the gliding after a drag stops (bigger = sooner).")]

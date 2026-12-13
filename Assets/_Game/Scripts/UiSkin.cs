@@ -71,6 +71,25 @@ namespace BeaverTown
             text.fontSharedMaterial = light;
         }
 
+        static Material locked;
+
+        /// <summary>White letters with a thick dark outline, for the word on a locked slot.</summary>
+        public static void UseThickOutline(TMP_Text text)
+        {
+            TMP_FontAsset font = TitleFont;
+            if (font == null) return;
+            if (locked == null)
+            {
+                locked = new Material(font.material) { name = font.name + " thick outline" };
+                locked.SetColor(ShaderUtilities.ID_OutlineColor, Rgb(Readability.LockedOutline));
+                locked.SetFloat(ShaderUtilities.ID_OutlineWidth, Readability.LockedOutlineWidth);
+                locked.SetFloat(ShaderUtilities.ID_FaceDilate, Readability.LockedDilate);
+            }
+            text.font = font;
+            text.fontSharedMaterial = locked;
+            text.characterSpacing = Readability.LockedSpacing;
+        }
+
         // ---- fonts ----
 
         static TMP_FontAsset titleFont, bodyFont;
@@ -271,6 +290,41 @@ namespace BeaverTown
         }
 
         static Color Rgb(float[] c) => new Color(c[0], c[1], c[2], 1f);
+
+        static Sprite padlock;
+
+        /// <summary>A white padlock in a dark outline (64 x 76 picture pixels), drawn here.</summary>
+        public static Sprite Padlock
+        {
+            get
+            {
+                if (padlock != null) return padlock;
+                const int width = 64, height = 76;
+                const float edge = 4f;
+                var texture = new Texture2D(width, height, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+                for (int y = 0; y < height; y++)
+                {
+                    for (int x = 0; x < width; x++)
+                    {
+                        var p = new Vector2(x + 0.5f, y + 0.5f);
+                        // How far outside the white shape: the body, the shackle (a half ring and two legs).
+                        var q = new Vector2(Mathf.Abs(p.x - 32f) - 18f, Mathf.Abs(p.y - 24f) - 14f);
+                        float body = Vector2.Max(q, Vector2.zero).magnitude + Mathf.Min(Mathf.Max(q.x, q.y), 0f) - 6f;
+                        float shackle = p.y >= 52f
+                            ? Mathf.Abs(Vector2.Distance(p, new Vector2(32f, 52f)) - 15f) - 4.5f
+                            : Mathf.Max(Mathf.Abs(Mathf.Abs(p.x - 32f) - 15f) - 4.5f, 40f - p.y);
+                        float d = Mathf.Min(body, shackle);
+                        // The key hole.
+                        bool hole = Vector2.Distance(p, new Vector2(32f, 28f)) < 6f || (Mathf.Abs(p.x - 32f) < 3f && p.y > 15f && p.y < 28f);
+                        Color color = d <= 0f && !hole ? Rgb(Readability.LockedText) : Rgb(Readability.LockedOutline);
+                        color.a = Mathf.Clamp01(edge + 0.5f - d);
+                        texture.SetPixel(x, y, color);
+                    }
+                }
+                texture.Apply();
+                return padlock = Sprite.Create(texture, new Rect(0, 0, width, height), Middle, 100f);
+            }
+        }
 
         // A sliced pill, size x size picture pixels (shown at half: 2 picture pixels are 1 unit).
         // paint: depth from the edge in picture pixels, up = 0 at the bottom .. 1 at the top.

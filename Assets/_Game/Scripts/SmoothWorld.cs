@@ -266,7 +266,8 @@ namespace BeaverTown
         // The tree and the beaver beside it keep their distance from the baked scene.
         void PlaceVillage(float ppu)
         {
-            HousePosition = MapPoint(LeftBankPoint(Config.houseRow, Config.houseBankGap));
+            houseSpot = HouseSpot();
+            HousePosition = MapPoint(houseSpot);
             TreeChopper tree = FindAnyObjectByType<TreeChopper>();
             if (tree == null) return;
             PlantForest();
@@ -291,10 +292,41 @@ namespace BeaverTown
             {
                 int row = Mathf.RoundToInt(trees[i].y);
                 float bank = banks != null ? banks.LandX(false, row - 10, row + 5) : 540f;
-                Forest.Add(ForestMath.Variation(i, ForestMath.AwayFromWater(trees[i].x, bank, Config.treeWaterMargin), row));
+                float x = trees[i].x - Config.forestShiftLeft * mapWidth;
+                Forest.Add(ForestMath.Variation(i, ForestMath.AwayFromWater(x, bank, Config.treeWaterMargin), row));
             }
-            Vector2 house = LeftBankPoint(Config.houseRow, Config.houseBankGap);
-            WorkTree = ForestMath.Nearest(Forest, house.x, house.y);
+            WorkTree = ForestMath.Nearest(Forest, houseSpot.x, houseSpot.y);
+        }
+
+        Vector2 houseSpot; // feet of the house (map pixels)
+
+        float HouseHeightPixels => (float)(Config.houseHeightInBeavers * SpriteSheetMath.BeaverHeight) * Config.mapPixelsPerUnit;
+
+        // Beside the water of houseRow, then moved up (not over the resource counter of the start view).
+        Vector2 HouseSpot()
+        {
+            Vector2 spot = LeftBankPoint(Config.houseRow, Config.houseBankGap);
+            float halfView = 2.8125f * Config.mapPixelsPerUnit / Mathf.Max(0.1f, Config.startZoom);
+            float safeTop = Config.houseSafeTop * 2f * halfView / 1080f;
+            spot.y = BankLayout.HouseRow(spot.y, Config.houseShiftUp * mapHeight, Config.cameraStart.y - halfView, safeTop, HouseHeightPixels);
+            return spot;
+        }
+
+        /// <summary>The sign of a bridge on the left bank (map pixels); its bottom middle is the foot of the post.</summary>
+        public MapRect SignRect(BridgeSpot bridge, float deckHeight, float width, float height)
+        {
+            float ppu = Config.mapPixelsPerUnit;
+            Func<int, int, float> landX = (from, to) => banks != null ? banks.LandX(false, from, to) : 540f;
+            return BankLayout.Sign(landX, DeckRect(bridge, deckHeight).Bottom, BankLayout.House(houseSpot.x, houseSpot.y, HouseHeightPixels),
+                                   width * ppu, height * ppu, Config.signWaterMargin);
+        }
+
+        /// <summary>The picture of a bridge as a rectangle on the map.</summary>
+        public MapRect DeckRect(BridgeSpot bridge, float deckHeight)
+        {
+            NavPoint low = ToMap(new Vector3(bridge.Left, bridge.CenterY - deckHeight * 0.5f, 0f));
+            NavPoint high = ToMap(new Vector3(bridge.Right, bridge.CenterY + deckHeight * 0.5f, 0f));
+            return new MapRect(low.X, high.Y, high.X, low.Y);
         }
 
         /// <summary>The world position of a point of the map (pixels from its top left corner).</summary>

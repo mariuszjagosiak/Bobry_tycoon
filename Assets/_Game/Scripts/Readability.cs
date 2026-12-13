@@ -111,6 +111,15 @@ namespace BeaverTown
         public static float OutlinePixels(float outlineWidth, int atlasPadding, int samplingSize, float fontPixels) =>
             outlineWidth * (atlasPadding + 1) * fontPixels / samplingSize;
 
+        /// <summary>
+        /// The word "Locked" on a dark slot: white letters in a thick dark outline, set a bit apart so that the
+        /// outlines do not run into each other. Colours are red, green, blue.
+        /// </summary>
+        public const float LockedOutlineWidth = 0.45f, LockedDilate = 0.45f, LockedSpacing = 6f;
+        public const int LockedFontSize = 26;
+        public static readonly float[] LockedText = { 1f, 1f, 1f };
+        public static readonly float[] LockedOutline = { 0.12f, 0.06f, 0.01f };
+
         /// <summary>The contrast of two colours as in the web rules (1 = none, 21 = black on white).</summary>
         public static float Contrast(float r1, float g1, float b1, float r2, float g2, float b2)
         {

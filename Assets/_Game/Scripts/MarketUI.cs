@@ -21,7 +21,8 @@ namespace BeaverTown
             public Image icon;
             public TMP_Text name;
             public TMP_Text amount;
-            public TMP_Text note; // "Not available yet", on the slot
+            public Image padlock; // only on a locked slot
+            public TMP_Text note; // "Locked", at the bottom of the slot
         }
 
         const int Columns = 3;
@@ -151,9 +152,12 @@ namespace BeaverTown
                 cell.icon = UiKit.MakePicture("Icon", cell.frame.transform, ResourceIcons.Get(type), new Vector2(80f, 80f), Vector2.zero);
                 cell.icon.preserveAspect = true;
                 cell.amount = UiKit.MakeText("Amount", root, "", 30, UiKit.Ink, new Vector2(CellWidth - 4f, 32f), center, new Vector2(0f, -73f), TextAnchor.MiddleCenter, true);
-                // Over the slot, two lines, light letters with a light outline: the slot is dark.
-                cell.note = UiKit.MakeText("Note", root, "", 20, UiKit.Cream, new Vector2(CellWidth - 30f, 60f), center, new Vector2(0f, 3f), TextAnchor.MiddleCenter, true);
-                UiSkin.UseLightOutline(cell.note, true);
+                // A locked slot: the padlock over the icon, one short word under it, both inside the slot.
+                cell.padlock = UiKit.MakePicture("Padlock", cell.frame.transform, UiSkin.Padlock, new Vector2(32f, 38f), new Vector2(0f, 16f));
+                cell.note = UiKit.MakeText("Note", cell.frame.transform, "", Readability.LockedFontSize, Color.white,
+                                           new Vector2(108f, 34f), center, new Vector2(0f, -30f), TextAnchor.MiddleCenter, true);
+                cell.note.textWrappingMode = TextWrappingModes.NoWrap;
+                UiSkin.UseThickOutline(cell.note);
                 if (isGive) cell.button.onClick.AddListener(() => PickGive(type));
                 else cell.button.onClick.AddListener(() => PickGet(type));
                 cells.Add(cell);
@@ -411,7 +415,11 @@ namespace BeaverTown
             cell.name.color = ink;
             cell.amount.color = ink;
             cell.amount.text = number;
-            cell.note.text = known ? "" : Texts.Get("market.locked");
+            // Locked: a smaller, higher icon makes room for the word.
+            cell.icon.rectTransform.sizeDelta = known ? new Vector2(80f, 80f) : new Vector2(62f, 62f);
+            cell.icon.rectTransform.anchoredPosition = known ? Vector2.zero : new Vector2(0f, 16f);
+            cell.padlock.enabled = !known;
+            cell.note.text = known ? "" : Texts.Get("market.lockedShort");
         }
     }
 }

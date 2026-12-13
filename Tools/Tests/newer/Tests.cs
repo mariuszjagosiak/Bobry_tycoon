@@ -166,6 +166,17 @@ static class Tests
         float light = Readability.Contrast(1f, 0.94f, 0.76f, 0.971f, 0.688f, 0.263f);
         Check(dark > 7 && light < 2, "dark letters on the wood " + dark + " / " + light);
 
+        // "Locked" on a dark slot: white in a dark outline of 2 pixels or more at the smallest letters.
+        float thick = Readability.OutlinePixels(Readability.LockedOutlineWidth, 12, 60, 22);
+        Check(thick >= 2f, "locked outline " + thick);
+        Check(Readability.LockedFontSize >= Readability.MinCanvasSize(22), "locked font size");
+        float[] white = Readability.LockedText, edge = Readability.LockedOutline, slot = { 0.235f, 0.231f, 0.227f }; // the lightest of the middle of the Off slot picture
+        float onSlot = Readability.Contrast(white[0], white[1], white[2], slot[0], slot[1], slot[2]);
+        float onEdge = Readability.Contrast(white[0], white[1], white[2], edge[0], edge[1], edge[2]);
+        Check(onSlot >= 4.5f, "locked on the slot " + onSlot);
+        Check(onEdge >= 4.5f, "locked on its outline " + onEdge);
+        Console.WriteLine("locked: outline " + thick + " px, contrast " + onSlot + " on the slot, " + onEdge + " on the outline");
+
         // Slider against the parchment: the dark outline of the buttons is around the track; the green fill and the
         // golden ring of the track show on its brown.
         float[] paper = SliderLook.Paper;
@@ -289,7 +300,7 @@ static class Tests
         foreach (string line in new[] { "minTextPixels: 22", "signScale: 1.25", "tripListMarginLeft: 20", "tripListMarginRight: 20",
                                         "tripListMarginTop: 140", "tripListMarginBottom: 175", "minZoom: 0.4", "signFullSizeZoom: 0.7", "smallLabelsMinZoom: 0.55" })
             Check(config.Contains("\n  " + line + "\n"), "asset " + line);
-        Check(config.Contains("cameraStart: {x: 490, y: 650}"), "asset camera");
+        Check(config.Contains("cameraStart: {x: 350, y: 670}"), "asset camera");
 
         Console.WriteLine("sign text " + (size * 2.8f) + " px at minZoom, outline " + outline + " px");
         Console.WriteLine(failed == 0 ? "ALL TESTS PASSED (" + checks + " checks)" : failed + " of " + checks + " FAILED");

@@ -32,6 +32,7 @@ namespace BeaverTown
             { "market.trade", "Trade" },
             { "market.yes", "Yes, trade" },
             { "market.locked", "Not available yet" },
+            { "market.lockedShort", "Locked" },
             { "market.none", "No trades yet. Build a dam to get new resources." },
             { "market.notEnough", "Not enough resources" },
             { "market.chooseGive", "Choose what you give" },

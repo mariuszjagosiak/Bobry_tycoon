@@ -52,10 +52,14 @@ MonoBehaviour:
   - {x: -400, y: 780}
   - {x: -330, y: 500}
   treeWaterMargin: 60
+  forestShiftLeft: 0.08
   treeRow: 700
   treeBankGap: 40
   houseRow: 640
   houseBankGap: 225
+  houseShiftUp: 0.065
+  houseSafeTop: 90
+  signWaterMargin: 60
   minTreeHouseGap: 0.15
   builderBankGap: 0.6
   ramps:
@@ -69,7 +73,7 @@ MonoBehaviour:
     rampDrop: 0.25
   - rampLength: 0.13
     rampDrop: 0.36
-  cameraStart: {x: 490, y: 650}
+  cameraStart: {x: 350, y: 670}
   tapThreshold: 0.015
   glideDamping: 5
   maxGlideSpeed: 25

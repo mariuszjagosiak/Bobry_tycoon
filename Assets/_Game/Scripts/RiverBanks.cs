@@ -197,6 +197,87 @@ namespace BeaverTown
         }
     }
 
+    /// <summary>A rectangle on the map (pixels from the top left corner; Bottom is below Top).</summary>
+    public struct MapRect
+    {
+        public float Left, Top, Right, Bottom;
+
+        public MapRect(float left, float top, float right, float bottom)
+        {
+            Left = left;
+            Top = top;
+            Right = right;
+            Bottom = bottom;
+        }
+
+        public float Width => Right - Left;
+        public float Height => Bottom - Top;
+
+        /// <summary>True if the two are closer than gap (they touch or cover each other with gap = 0).</summary>
+        public bool Near(MapRect other, float gap) =>
+            Left < other.Right + gap && other.Left < Right + gap && Top < other.Bottom + gap && other.Top < Bottom + gap;
+    }
+
+    /// <summary>Where the house and the signs of the bridges stand on the left bank (no Unity code).</summary>
+    public static class BankLayout
+    {
+        /// <summary>A sign keeps this far from the house, as a part of its own width.</summary>
+        public const float SignGap = 0.15f;
+        /// <summary>The top of a sign is this far under the bridge it belongs to (map pixels).</summary>
+        public const float UnderBridge = 10f;
+        /// <summary>A grown sign keeps this far from another bridge (map pixels).</summary>
+        public const float BesideBridge = 4f;
+        /// <summary>From this much growth on it has given way completely.</summary>
+        public const float FullShift = 1.15f;
+        // The visible part of house_closed.png.
+        public const float HouseAspect = 948f / 860f;
+
+        /// <summary>
+        /// The row of the feet of the house: shiftUp higher than wanted, but the roof does not pass the safe top
+        /// (viewTop + safeTop). A house that is already higher than that stays where it is.
+        /// </summary>
+        public static float HouseRow(float wanted, float shiftUp, float viewTop, float safeTop, float houseHeight) =>
+            Math.Max(wanted - Math.Max(0f, shiftUp), Math.Min(wanted, viewTop + safeTop + houseHeight));
+
+        public static MapRect House(float x, float row, float height)
+        {
+            float half = height * HouseAspect * 0.5f;
+            return new MapRect(x - half, row - height, x + half, row);
+        }
+
+        /// <summary>
+        /// The sign of a bridge: under the landing of its bridge (and under the house, where they would meet),
+        /// waterMargin away from the water. landX(from, to) = the column up to which these rows are dry.
+        /// The bottom middle of the result is the foot of the post.
+        /// </summary>
+        public static MapRect Sign(Func<int, int, float> landX, float bridgeBottom, MapRect house, float width, float height, float waterMargin)
+        {
+            Func<float, MapRect> at = top =>
+            {
+                float right = landX((int)Math.Floor(top), (int)Math.Ceiling(top + height)) - waterMargin;
+                return new MapRect(right - width, top, right, top + height);
+            };
+            MapRect sign = at(bridgeBottom + UnderBridge);
+            float gap = width * SignGap;
+            return sign.Near(house, gap) ? at(Math.Max(sign.Top, house.Bottom + gap)) : sign;
+        }
+
+        /// <summary>
+        /// The same sign made bigger (far zoom): the side at the water and the top stay, so it grows away from
+        /// its bridge; it gives way to the left of other bridges, bit by bit up to FullShift, so it does not jump.
+        /// </summary>
+        public static MapRect Grown(MapRect sign, float grow, IList<MapRect> bridges)
+        {
+            var big = new MapRect(sign.Right - sign.Width * grow, sign.Top, sign.Right, sign.Top + sign.Height * grow);
+            if (grow <= 1f || bridges == null) return big;
+            float right = big.Right;
+            foreach (MapRect bridge in bridges)
+                if (big.Near(bridge, 0f) && bridge.Left - BesideBridge < right)
+                    right -= (big.Right - (bridge.Left - BesideBridge)) * Math.Min(1f, (grow - 1f) / (FullShift - 1f));
+            return new MapRect(right - big.Width, big.Top, right, big.Bottom);
+        }
+    }
+
     /// <summary>The ramps at the two ends of one bridge level (edit in Resources/WorldConfig).</summary>
     [Serializable]
     public class BridgeRamp

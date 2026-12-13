@@ -18,8 +18,10 @@ namespace BeaverTown
         // The text field, as parts of the picture: 85% of the board's width, 70% of its height, its middle height.
         const float FieldWidth = 0.85f * 1220f / 1230f, FieldHeight = 0.70f * 475f / 1100f, FieldMiddle = 0.651f;
 
-        float signHeight, signWidth, signGap; // signGap: the middle of the sign, right of the bridge
-        Transform sign;
+        float signHeight, signWidth;
+        Transform sign; // on the left bank, sorted by the foot of its own post
+        MapRect signRect; // at its full size (map pixels)
+        readonly List<MapRect> decks = new List<MapRect>(); // all bridges, for the grown sign
         Vector3 signLabelScale;
         float signGrown = 1f;
         const float BuilderFeetLift = 0.3f; // of the bridge height: where the ramp meets the land
@@ -107,7 +109,7 @@ namespace BeaverTown
             animals = animalsObject.AddComponent<TollAnimals>();
             animals.Init(art.Config, bridge, spot.Width, height, spot.Tilt);
 
-            // One object in the drawing order: the deck, then the sign, the animals and the dust on it.
+            // One object in the drawing order: the deck, then the animals and the dust on it.
             DepthSorted.Add(root.gameObject);
 
             bridge.TollPaid += OnTollPaid;
@@ -126,21 +128,33 @@ namespace BeaverTown
             all.Remove(this);
         }
 
-        // The wooden sign on the right bank, with the name, the level and the next cost on its board.
+        // The wooden sign on the left bank at the landing, with the name, the level and the next cost on its board.
         void BuildSign(Transform world)
         {
-            sign = new GameObject("Sign").transform;
-            sign.SetParent(root, false);
+            sign = new GameObject("Sign" + (bridge.Index + 1)).transform;
+            sign.SetParent(world, false);
             signHeight = BasicSignHeight * SmoothWorld.Instance.Config.signScale;
             signWidth = signHeight * 1230f / 1100f;
-            signGap = signWidth * 0.5f - 0.3f;
-            sign.localPosition = new Vector3(spot.Width * 0.5f + signGap, -height * 0.5f + rise * 0.5f, 0f);
+
+            SmoothWorld art = SmoothWorld.Instance;
+            signRect = art.SignRect(spot, height, signWidth, signHeight);
+            float aspect = height / spot.BaseWidth;
+            int count = art.Config.bridgeRows != null ? art.Config.bridgeRows.Length : 0;
+            for (int i = 0; i < count; i++)
+            {
+                BridgeSpot other = art.Bridge(i, aspect);
+                decks.Add(art.DeckRect(other, other.BaseWidth * aspect));
+            }
+            sign.position = Foot(signRect);
+
             Sprite board = UiSkin.Sign;
             if (board != null)
             {
                 float scale = signHeight / board.bounds.size.y;
                 ShapeFactory.Create("SignPicture", sign, board, Color.white, Vector2.zero, new Vector2(scale, scale), 4);
             }
+            DepthSorted.Add(sign.gameObject);
+
             Vector3 at = sign.position + new Vector3(0f, signHeight * FieldMiddle, 0f);
             var box = new Vector2(signWidth * FieldWidth, signHeight * FieldHeight) * 48f; // 48 text units = 1 world unit
             signLabel = WorldText.Create(world, "SignLabel" + (bridge.Index + 1), new Vector2(at.x, at.y), box,
@@ -155,18 +169,20 @@ namespace BeaverTown
                 signLabel.lineSpacing = (Readability.SignLine - font.faceInfo.lineHeight / font.faceInfo.pointSize) * 100f;
         }
 
+        // The foot of the post: the bottom middle of the sign.
+        static Vector3 Foot(MapRect rect) => SmoothWorld.Instance.WorldPoint((rect.Left + rect.Right) * 0.5f, rect.Bottom);
+
         // The deck may be walked over, the post of the sign may not.
         void AddToNav(SmoothWorld art)
         {
             if (art.Nav == null) return;
-            NavPoint low = art.ToMap(new Vector3(spot.Left, spot.CenterY - height * 0.5f, 0f));
-            NavPoint high = art.ToMap(new Vector3(spot.Right, spot.CenterY + height * 0.5f, 0f));
-            art.Nav.AddDeck(low.X, high.Y, high.X, low.Y);
+            MapRect deck = art.DeckRect(spot, height);
+            art.Nav.AddDeck(deck.Left, deck.Top, deck.Right, deck.Bottom);
 
-            NavPoint post = art.ToMap(new Vector3(spot.Right + signGap, spot.CenterY - height * 0.5f + rise * 0.5f, 0f));
             art.Nav.Obstacles.Add(new NavObstacle
             {
-                Name = "a sign post", X = post.X, Y = post.Y - art.Config.signPostDepth * 0.5f,
+                Name = "a sign post", X = (signRect.Left + signRect.Right) * 0.5f,
+                Y = signRect.Bottom - art.Config.signPostDepth * 0.5f,
                 HalfWidth = art.Config.signPostWidth * 0.5f, HalfHeight = art.Config.signPostDepth * 0.5f
             });
         }
@@ -218,15 +234,22 @@ namespace BeaverTown
         public static void AddTapCandidates(Vector2 point, float reach, List<TapCandidate> candidates)
         {
             foreach (BridgeVisuals v in all)
+            {
                 candidates.Add(new TapCandidate(DepthOrder.Of(v.spot.CenterY, 3), v.Hits(point, reach), v.bridge));
+                candidates.Add(new TapCandidate(DepthOrder.Of(v.sign.position.y, 4), v.HitsSign(point), v.bridge));
+            }
+        }
+
+        bool HitsSign(Vector2 point)
+        {
+            Vector3 foot = sign.position;
+            return Mathf.Abs(point.x - foot.x) <= signWidth * signGrown * 0.5f
+                   && point.y >= foot.y && point.y <= foot.y + signHeight * signGrown;
         }
 
         bool Hits(Vector2 point, float reach)
         {
             float bottom = spot.CenterY - height * 0.5f;
-            float signX = spot.Right + signWidth * signGrown * 0.5f - (signWidth * 0.5f - signGap);
-            if (Mathf.Abs(point.x - signX) <= signWidth * signGrown * 0.5f && point.y >= bottom && point.y <= bottom + signHeight * signGrown + rise * 0.5f) return true;
-
             int level = Mathf.Clamp(Mathf.Max(1, bridge.Level), 1, SmoothWorld.BridgeLooks);
             Sprite sprite = SmoothWorld.Instance.BridgeSprite(level);
             byte[] alpha = shapes[level - 1];
@@ -242,14 +265,13 @@ namespace BeaverTown
             return TapPick.OnPicture(alpha, sprite.texture.width, box, x, y, reach / height * box.Height);
         }
 
-        // Far out the whole sign grows, so its letters keep their size on the screen. It overlaps the bridge as before.
+        // Far out the whole sign grows, so its letters keep their size on the screen: down and away from the water.
         void GrowSign()
         {
             float grow = ZoomMath.Grow(KeepScreenSize.Zoom, SmoothWorld.Instance.Config.signFullSizeZoom);
             if (grow == signGrown) return;
             signGrown = grow;
-            float overlap = signWidth * 0.5f - signGap;
-            sign.localPosition = new Vector3(spot.Width * 0.5f + signWidth * grow * 0.5f - overlap, sign.localPosition.y, 0f);
+            sign.position = Foot(BankLayout.Grown(signRect, grow, decks));
             sign.localScale = new Vector3(grow, grow, 1f);
             signLabel.transform.position = sign.position + new Vector3(0f, signHeight * FieldMiddle * grow, 0f);
             signLabel.transform.localScale = new Vector3(signLabelScale.x * grow, signLabelScale.y * grow, signLabelScale.z);
