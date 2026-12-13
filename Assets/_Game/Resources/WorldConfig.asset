@@ -36,7 +36,7 @@ MonoBehaviour:
   turnHysteresis: 1.3
   smallLabelsMinZoom: 0.55
   maxZoom: 2
-  startZoom: 0.6
+  startZoom: 0.57
   wheelZoomStep: 1.15
   zoomSmoothing: 12
   forestTrees:
@@ -58,7 +58,8 @@ MonoBehaviour:
   houseRow: 640
   houseBankGap: 225
   houseShiftUp: 0.065
-  houseShiftLeft: 0.08
+  houseShiftLeft: 0.11
+  signBridgeGap: 40
   signMaxScale: 1.2
   houseSafeTop: 90
   signWaterMargin: 60
@@ -75,7 +76,7 @@ MonoBehaviour:
     rampDrop: 0.25
   - rampLength: 0.13
     rampDrop: 0.36
-  cameraStart: {x: -175, y: 700}
+  cameraStart: {x: -130, y: 700}
   tapThreshold: 0.015
   glideDamping: 5
   maxGlideSpeed: 25

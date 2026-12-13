@@ -223,8 +223,6 @@ namespace BeaverTown
     {
         /// <summary>A sign keeps this far from the house, as a part of its own width.</summary>
         public const float SignGap = 0.15f;
-        /// <summary>The top of a sign is this far under the bridge it belongs to (map pixels).</summary>
-        public const float UnderBridge = 10f;
         // The visible part of house_closed.png.
         public const float HouseAspect = 948f / 860f;
 
@@ -242,37 +240,32 @@ namespace BeaverTown
         }
 
         /// <summary>
-        /// The sign of a bridge: under the landing of its bridge (and under the house, where they would meet),
-        /// waterMargin away from the water. landX(from, to) = the column up to which these rows are dry.
-        /// The bottom middle of the result is the foot of the post.
+        /// The sign of a bridge that is not built yet, beside the place where its left ramp will land: the post
+        /// stands at the ground line of the ramp, bridgeGap left of the bridge and at least waterMargin from the
+        /// water. Where that would meet the house it goes under the house. landX(from, to) = the column up to
+        /// which these rows are dry. The bottom middle of the result is the foot of the post.
         /// </summary>
-        public static MapRect Sign(Func<int, int, float> landX, float bridgeBottom, MapRect house, float width, float height, float waterMargin)
+        public static MapRect Sign(Func<int, int, float> landX, MapRect bridge, MapRect house, float width, float height,
+                                   float waterMargin, float bridgeGap)
         {
             Func<float, MapRect> at = top =>
             {
-                float right = landX((int)Math.Floor(top), (int)Math.Ceiling(top + height)) - waterMargin;
+                float right = Math.Min(bridge.Left - bridgeGap,
+                                       landX((int)Math.Floor(top), (int)Math.Ceiling(top + height)) - waterMargin);
                 return new MapRect(right - width, top, right, top + height);
             };
-            MapRect sign = at(bridgeBottom + UnderBridge);
+            float foot = (bridge.Top + bridge.Bottom) * 0.5f + bridge.Height * BridgeRows.Ground;
+            MapRect sign = at(foot - height);
             float gap = width * SignGap;
-            return sign.Near(house, gap) ? at(Math.Max(sign.Top, house.Bottom + gap)) : sign;
+            return sign.Near(house, gap) ? at(house.Bottom + gap) : sign;
         }
 
-        /// <summary>
-        /// The signs of all bridges (top bridge first). Under its landing each sign leaves room to grow up to
-        /// maxScale, as far as the next bridge below allows.
-        /// </summary>
+        /// <summary>The signs of all bridges, in the order of the bridges.</summary>
         public static List<MapRect> Signs(Func<int, int, float> landX, IList<MapRect> bridges, MapRect house,
-                                          float width, float height, float waterMargin, float maxScale)
+                                          float width, float height, float waterMargin, float bridgeGap)
         {
             var signs = new List<MapRect>();
-            for (int i = 0; i < bridges.Count; i++)
-            {
-                float under = bridges[i].Bottom + height * Math.Max(0f, maxScale - 1f);
-                foreach (MapRect other in bridges)
-                    if (other.Top > bridges[i].Bottom) under = Math.Min(under, other.Top - height - UnderBridge);
-                signs.Add(Sign(landX, Math.Max(bridges[i].Bottom, under), house, width, height, waterMargin));
-            }
+            foreach (MapRect bridge in bridges) signs.Add(Sign(landX, bridge, house, width, height, waterMargin, bridgeGap));
             return signs;
         }
 

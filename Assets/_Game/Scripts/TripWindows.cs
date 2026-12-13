@@ -113,7 +113,8 @@ namespace BeaverTown
             bridge = target; // the bridge this window is about
             EnsureBuilt();
 
-            if (bridge.Phase == BridgePhase.Building)
+            BridgeWindow kind = BridgeUi.Window(bridge.Phase, bridge.Level, bridge.Next != null);
+            if (kind == BridgeWindow.Boost)
             {
                 if (bridge.Boosted)
                 {
@@ -127,22 +128,27 @@ namespace BeaverTown
                 OpenRoot();
                 RefreshBridgeBoost();
             }
-            else if (bridge.Next == null)
+            else if (kind == BridgeWindow.Max)
             {
-                ShowMessage(TollText(bridge) + Texts.Get("bridge.interval", TimeFormatter.Format(bridge.CrossingInterval)),
+                ShowMessage(Texts.Get("sign.max") + "\n" + TollText(bridge) +
+                            Texts.Get("bridge.interval", TimeFormatter.Format(bridge.CrossingInterval)),
                             Texts.Get("bridge.maxTitle", bridge.Name, bridge.Level));
             }
             else
             {
                 if (bridge.FreeBeavers < 1)
                 {
-                    ShowMessage(Texts.Get("trip.busy"));
+                    // No sign shows the level and the cost any more, so they are told here too.
+                    BridgeLevel next = bridge.Next;
+                    ShowMessage(Texts.Get("bridge.levels", bridge.Level, bridge.Level + 1) + "\n" +
+                                Texts.Get("bridge.cost", NumberFormatter.Format(next.woodCost)) + "\n" +
+                                Texts.Get("trip.busy"), bridge.Name);
                     return;
                 }
                 mode = Mode.BuildBridge;
                 count = 1; // one beaver to start with, the player adds more with +
-                titleText.text = Texts.Get(bridge.Level == 0 ? "bridge.buildTitle" : "bridge.upgradeTitle", bridge.Name);
-                SetButtons(Texts.Get(bridge.Level == 0 ? "bridge.build" : "bridge.upgrade"), Texts.Get("common.cancel"));
+                titleText.text = Texts.Get(kind == BridgeWindow.Build ? "bridge.buildTitle" : "bridge.upgradeTitle", bridge.Name);
+                SetButtons(Texts.Get(kind == BridgeWindow.Build ? "bridge.build" : "bridge.upgrade"), Texts.Get("common.cancel"));
                 stepper.SetActive(true);
                 OpenRoot();
                 RefreshBuild();

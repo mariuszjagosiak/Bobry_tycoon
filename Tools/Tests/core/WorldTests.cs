@@ -234,7 +234,7 @@ static class WorldTests
         // The house: as far from the water as before, but higher (never over the safe top of the start view).
         float wantedRow = num("houseRow");
         float houseX = banks.LandX(false, (int)wantedRow - 10, (int)wantedRow + 5) - num("houseBankGap") - num("houseShiftLeft") * W;
-        Check(num("houseShiftLeft") == 0.08f, "house shift");
+        Check(num("houseShiftLeft") == 0.11f && num("signBridgeGap") == 40, "house shift");
         float houseTall = (float)(num("houseHeightInBeavers") * SpriteSheetMath.BeaverHeight) * Ppu;
         float safeTop = num("houseSafeTop") * 2f * halfH / 1080f;
         float houseRow = BankLayout.HouseRow(wantedRow, num("houseShiftUp") * H, top, safeTop, houseTall);
@@ -248,8 +248,9 @@ static class WorldTests
         for (int x = (int)houseX - 119; x <= houseX + 119; x += 5) Check(!water(x, (int)houseRow), "house on land");
         Village(bin, banks, spots, forest, houseX, houseRow, houseTall, cam, zoom);
         Animals(banks, spots, forest, houseX, houseRow);
+        States();
         var w0 = forest[work];
-        Check(w0.X - 60 > left && w0.X < right && w0.Row - 260 > top && w0.Row < buttons, "working tree on screen " + w0.X);
+        Check(w0.X - 40 > left && w0.X < right && w0.Row - 260 > top && w0.Row < buttons, "working tree on screen " + w0.X);
         // Its beaver stands right of the trunk: no nearer tree hides it (crown about 268 x 260 px).
         float bx = w0.X + 45, by = w0.Row + 15;
         for (int i = 1; i < forest.Count; i++)
@@ -290,7 +291,8 @@ static class WorldTests
         float signTall = 1.3f * num("signScale") * Ppu, signWide = signTall * 1230f / 1100f, margin = num("signWaterMargin");
         Func<int, int, float> land = (a, b) => banks.LandX(false, a, b);
         Func<int, float> bank = row => banks.BankX(false, row);
-        var signs = BankLayout.Signs(land, decks, house, signWide, signTall, margin, num("signMaxScale"));
+        float bridgeGap = num("signBridgeGap");
+        var signs = BankLayout.Signs(land, decks, house, signWide, signTall, margin, bridgeGap);
         float gap = signWide * BankLayout.SignGap;
         for (int i = 0; i < signs.Count; i++)
         {
@@ -302,7 +304,10 @@ static class WorldTests
             Check(!s.Near(house, gap - 0.01f), "sign " + i + " away from the house");
             for (int t = 0; t < crowns.Count; t++) Check(!s.Near(crowns[t], gap), "sign " + i + " away from tree " + t);
             for (int b = 0; b < decks.Count; b++) Check(!s.Near(decks[b], 0f), "sign " + i + " not over bridge " + b);
-            Check(s.Top >= decks[i].Bottom && s.Top - decks[i].Bottom < 60 && decks[i].Left - s.Right < 250, "sign " + i + " at its landing");
+            // Right beside the landing: the post at the ground line of the ramp, the gap to the bridge (or more, for the water).
+            float ground = (decks[i].Top + decks[i].Bottom) / 2 + decks[i].Height * BridgeRows.Ground;
+            Check(Near(s.Bottom, ground, 0.01f), "sign " + i + " at the row of its bridge " + s.Bottom + " " + ground);
+            Check(decks[i].Left - s.Right >= bridgeGap - 0.01f && decks[i].Left - s.Right <= bridgeGap + 10, "sign " + i + " beside its ramp " + (decks[i].Left - s.Right));
         }
         Check(!signs[0].Near(signs[1], gap), "signs apart");
 
@@ -430,6 +435,31 @@ static class WorldTests
             Check(smooth, "no jumps " + i);
             Check(paid && left, "stops to pay " + i);
         }
+    }
+
+    // What a bridge shows and what a tap opens, from new to the highest level.
+    static void States()
+    {
+        var levels = BridgeDefaults.Levels();
+        for (int level = 0; level <= levels.Count; level++)
+        {
+            var data = new BridgeData { level = level };
+            bool hasNext = BridgeLogic.NextLevel(levels, data) != null;
+            BridgePhase phase = data.Phase;
+            Check(BridgeUi.SignShown(phase) == (level == 0), "sign only before it is built " + level);
+            Check(BridgeUi.DeckTappable(phase) == (level > 0) && BridgeUi.SignShown(phase) != BridgeUi.DeckTappable(phase), "one place to tap " + level);
+            Check(!BridgeUi.LabelShown(phase) && BridgeUi.LabelKey(phase, level) == null, "no label " + level);
+            Check(BridgeUi.Window(phase, level, hasNext) == (level == 0 ? BridgeWindow.Build : level < levels.Count ? BridgeWindow.Upgrade : BridgeWindow.Max), "window " + level);
+            if (!hasNext) continue;
+            data.targetLevel = level + 1;
+            phase = data.Phase;
+            Check(phase == BridgePhase.Building && !BridgeUi.SignShown(phase), "the sign goes when the construction starts " + level);
+            Check(BridgeUi.LabelShown(phase) && BridgeUi.DeckTappable(phase), "label and bridge while built " + level);
+            Check(BridgeUi.LabelKey(phase, level) == (level == 0 ? "sign.building" : "sign.upgrading") && Texts.Get(BridgeUi.LabelKey(phase, level)).Length > 0, "label text " + level);
+            Check(BridgeUi.Window(phase, level, hasNext) == BridgeWindow.Boost, "boost window " + level);
+        }
+        Check(BridgeUi.InBand(0, 0, -2, 2, -0.5f, 1, 0.1f) && BridgeUi.InBand(2, 0.6f, -2, 2, -0.5f, 1, 0.1f), "in the band");
+        Check(!BridgeUi.InBand(2.05f, 0, -2, 2, -0.5f, 1, 0.1f) && !BridgeUi.InBand(0, 0.7f, -2, 2, -0.5f, 1, 0.1f) && !BridgeUi.InBand(0, -0.7f, -2, 2, -0.5f, 1, 0.1f), "beside the band");
     }
 
     static void Dust()

@@ -6,9 +6,9 @@ using UnityEngine;
 namespace BeaverTown
 {
     /// <summary>
-    /// The look of one bridge across the river: the picture of its level, its sign, the animals that walk over it,
-    /// the builders, and the dust while it is built or upgraded (the old level stays under the dust until the new
-    /// one is done). There is one BridgeVisuals for each bridge.
+    /// The look of one bridge across the river: the picture of its level, its sign (only before it is built), the
+    /// label with the time while it is built or upgraded, the animals that walk over it, the builders, and the
+    /// dust (the old level stays under it until the new one is done). There is one BridgeVisuals for each bridge.
     /// </summary>
     public class BridgeVisuals : MonoBehaviour
     {
@@ -38,7 +38,10 @@ namespace BeaverTown
         SpriteRenderer picture;
         BridgeDust dust;
         TMP_Text signLabel;
-        TMP_Text timerLabel;
+        TMP_Text statusLabel; // "Building" / "Upgrading" and the time, over the bridge
+        NavMap nav;
+        NavObstacle signPost; // only while the sign is there
+        bool signShown = true;
         TollAnimals animals; // an object of its own: on land the animals are sorted by their own feet
         int shownLevel = -1;
 
@@ -98,8 +101,10 @@ namespace BeaverTown
             AddToNav(art);
             BuildBuilder(world);
 
-            timerLabel = WorldText.Create(world, "BridgeTimer", new Vector2(spot.CenterX, spot.CenterY - height * 0.5f - 0.04f), new Vector2(120f, 16f),
-                new Vector2(0.5f, 1f), TextAnchor.UpperCenter, 12, "");
+            statusLabel = WorldText.Create(world, "BridgeStatus" + (bridge.Index + 1),
+                new Vector2(spot.CenterX, spot.CenterY + height * 0.5f + 0.05f), new Vector2(160f, 32f),
+                new Vector2(0.5f, 0f), TextAnchor.LowerCenter, 12, "");
+            statusLabel.enabled = false;
             var animalsObject = new GameObject("Animals" + (bridge.Index + 1));
             animalsObject.transform.SetParent(world, false);
             animalsObject.transform.position = root.position;
@@ -125,7 +130,8 @@ namespace BeaverTown
             all.Remove(this);
         }
 
-        // The wooden sign on the left bank at the landing, with the name, the level and the next cost on its board.
+        // The wooden sign beside the landing on the left bank, with the name and the cost of the bridge. Only until
+        // the construction starts.
         void BuildSign(Transform world)
         {
             sign = new GameObject("Sign" + (bridge.Index + 1)).transform;
@@ -170,12 +176,26 @@ namespace BeaverTown
             MapRect deck = art.DeckRect(spot, height);
             art.Nav.AddDeck(deck.Left, deck.Top, deck.Right, deck.Bottom);
 
-            art.Nav.Obstacles.Add(new NavObstacle
+            nav = art.Nav;
+            signPost = new NavObstacle
             {
                 Name = "a sign post", X = (signRect.Left + signRect.Right) * 0.5f,
                 Y = signRect.Bottom - art.Config.signPostDepth * 0.5f,
                 HalfWidth = art.Config.signPostWidth * 0.5f, HalfHeight = art.Config.signPostDepth * 0.5f
-            });
+            };
+            nav.Obstacles.Add(signPost);
+        }
+
+        // The sign, its text and its post come and go together.
+        void ShowSign(bool show)
+        {
+            if (show == signShown) return;
+            signShown = show;
+            sign.gameObject.SetActive(show);
+            signLabel.gameObject.SetActive(show);
+            if (nav == null || signPost == null) return;
+            if (show) nav.Obstacles.Add(signPost);
+            else nav.Obstacles.Remove(signPost);
         }
 
         void BuildBuilder(Transform world)
@@ -221,13 +241,21 @@ namespace BeaverTown
             }
         }
 
-        /// <summary>Every bridge as something to tap: its deck (the visible picture) or its sign.</summary>
+        /// <summary>
+        /// Every bridge as something to tap: its sign before it is built, then its deck, and also the label while
+        /// it is built or upgraded.
+        /// </summary>
         public static void AddTapCandidates(Vector2 point, float reach, List<TapCandidate> candidates)
         {
             foreach (BridgeVisuals v in all)
             {
-                candidates.Add(new TapCandidate(DepthOrder.Of(v.spot.CenterY, 3), v.Hits(point, reach), v.bridge));
-                candidates.Add(new TapCandidate(DepthOrder.Of(v.sign.position.y, 4), v.HitsSign(point), v.bridge));
+                BridgePhase phase = v.bridge.Phase;
+                if (BridgeUi.DeckTappable(phase))
+                    candidates.Add(new TapCandidate(DepthOrder.Of(v.spot.CenterY, 3), v.HitsDeck(point, reach), v.bridge));
+                if (BridgeUi.SignShown(phase) && v.signShown)
+                    candidates.Add(new TapCandidate(DepthOrder.Of(v.sign.position.y, 4), v.HitsSign(point), v.bridge));
+                if (BridgeUi.LabelShown(phase) && v.statusLabel.enabled)
+                    candidates.Add(new TapCandidate(DepthOrder.Texts, v.HitsLabel(point, reach), v.bridge));
             }
         }
 
@@ -238,14 +266,27 @@ namespace BeaverTown
                    && point.y >= foot.y && point.y <= foot.y + signHeight * signGrown;
         }
 
-        bool Hits(Vector2 point, float reach)
+        // The letters of the label; it stands on its bottom middle.
+        bool HitsLabel(Vector2 point, float reach)
+        {
+            Vector2 size = statusLabel.GetPreferredValues(statusLabel.text);
+            Vector3 scale = statusLabel.transform.lossyScale;
+            Vector3 foot = statusLabel.transform.position;
+            float half = size.x * scale.x * 0.5f + reach;
+            return Mathf.Abs(point.x - foot.x) <= half && point.y >= foot.y - reach && point.y <= foot.y + size.y * scale.y + reach;
+        }
+
+        // Only on the strip of the bridge. While level 0 is built there is no picture yet: the whole strip counts.
+        bool HitsDeck(Vector2 point, float reach)
         {
             float bottom = spot.CenterY - height * 0.5f;
-            int level = Mathf.Clamp(Mathf.Max(1, bridge.Level), 1, SmoothWorld.BridgeLooks);
+            if (!BridgeUi.InBand(point.x, point.y, spot.Left, spot.Right, bottom, height, reach)) return false;
+            if (bridge.Level < 1) return true;
+
+            int level = Mathf.Clamp(bridge.Level, 1, SmoothWorld.BridgeLooks);
             Sprite sprite = SmoothWorld.Instance.BridgeSprite(level);
             byte[] alpha = shapes[level - 1];
-            if (sprite == null || alpha == null) // no picture: the plain strip
-                return point.x >= spot.Left && point.x <= spot.Right && point.y >= bottom - reach && point.y <= bottom + height + reach;
+            if (sprite == null || alpha == null) return true; // no picture: the plain strip
 
             var box = new PixelBox
             {
@@ -270,20 +311,23 @@ namespace BeaverTown
         void Update()
         {
             if (bridge == null) return;
-            GrowSign();
+            BridgePhase phase = bridge.Phase;
+            ShowSign(BridgeUi.SignShown(phase));
+            BridgeLevel next = bridge.Next;
+            if (signShown)
+            {
+                GrowSign();
+                SetSign(bridge.Name + "\n" + Texts.Get("sign.level", bridge.Level) + "\n" +
+                        (next == null ? Texts.Get("sign.max") : Texts.Get("sign.cost", NumberFormatter.Format(next.woodCost))));
+            }
 
             ShowLevel(bridge.Level);
-            bool building = bridge.Phase == BridgePhase.Building;
-            if (building) dust.Build((float)bridge.Progress);
+            if (phase == BridgePhase.Building) dust.Build((float)bridge.Progress);
             else if (dust.Building) dust.Clear();
 
-            BridgeLevel next = bridge.Next;
-            SetSign(bridge.Name + "\n" + Texts.Get("sign.level", bridge.Level) + "\n" +
-                    (building ? Texts.Get(bridge.Level == 0 ? "sign.building" : "sign.upgrading")
-                     : next == null ? Texts.Get("sign.max") : Texts.Get("sign.cost", NumberFormatter.Format(next.woodCost))));
-
-            timerLabel.enabled = building;
-            if (building) timerLabel.text = TimeFormatter.Format(bridge.RemainingBuildSeconds());
+            string key = BridgeUi.LabelKey(phase, bridge.Level);
+            statusLabel.enabled = key != null;
+            if (key != null) statusLabel.text = Texts.Get(key) + "\n" + TimeFormatter.Format(bridge.RemainingBuildSeconds());
             UpdateBuilder();
         }
 

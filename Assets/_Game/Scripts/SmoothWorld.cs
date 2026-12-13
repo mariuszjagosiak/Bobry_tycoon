@@ -339,7 +339,7 @@ namespace BeaverTown
                 }
                 Func<int, int, float> landX = (from, to) => banks != null ? banks.LandX(false, from, to) : 540f;
                 MapRect house = BankLayout.House(houseSpot.x, houseSpot.y, HouseHeightPixels);
-                signs = BankLayout.Signs(landX, decks, house, width * ppu, height * ppu, Config.signWaterMargin, Config.signMaxScale);
+                signs = BankLayout.Signs(landX, decks, house, width * ppu, height * ppu, Config.signWaterMargin, Config.signBridgeGap);
                 signMaxScale = BankLayout.MaxScale(signs, decks, house, row => BankColumn(false, row), Config.signMaxScale);
             }
             maxScale = signMaxScale;

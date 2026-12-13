@@ -59,7 +59,7 @@ namespace BeaverTown
         [Tooltip("Farther out than this the numbers over the working beavers are hidden.")]
         [Range(0.3f, 1f)] public float smallLabelsMinZoom = 0.55f;
         [Range(1f, 4f)] public float maxZoom = 2f;
-        [Range(0.3f, 4f)] public float startZoom = 0.6f;
+        [Range(0.3f, 4f)] public float startZoom = 0.57f;
         [Tooltip("One notch of the mouse wheel changes the zoom this many times.")]
         [Range(1.02f, 1.5f)] public float wheelZoomStep = 1.15f;
         [Tooltip("How fast the zoom follows the wheel (bigger = sooner).")]
@@ -85,7 +85,9 @@ namespace BeaverTown
         public int houseRow = 640;
         [Min(0f)] public float houseBankGap = 225f;
         [Tooltip("The house stands this much left of its place by the water (part of the map width).")]
-        [Range(0f, 0.3f)] public float houseShiftLeft = 0.08f;
+        [Range(0f, 0.3f)] public float houseShiftLeft = 0.11f;
+        [Tooltip("The sign of a bridge that is not built stands this far left of where its ramp will land (map pixels).")]
+        [Min(0f)] public float signBridgeGap = 40f;
         [Tooltip("The signs may grow this much when the camera is far out (less if they would cross something).")]
         [Range(1f, 2f)] public float signMaxScale = 1.2f;
         [Tooltip("The house stands this much higher than houseRow (part of the map height).")]
@@ -126,7 +128,7 @@ namespace BeaverTown
 
         [Header("Camera")]
         [Tooltip("The map pixel in the middle of the screen at the start.")]
-        public Vector2 cameraStart = new Vector2(-175f, 700f);
+        public Vector2 cameraStart = new Vector2(-130f, 700f);
         [Tooltip("A finger that moves farther than this part of the screen height drags and does not tap.")]
         [Range(0.002f, 0.1f)] public float tapThreshold = 0.015f;
         [Tooltip("How fast the gliding after a drag stops (bigger = sooner).")]

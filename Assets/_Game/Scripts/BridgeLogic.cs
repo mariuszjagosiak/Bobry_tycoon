@@ -70,6 +70,37 @@ namespace BeaverTown
     }
 
     /// <summary>The built-in bridge levels.</summary>
+    /// <summary>The window a tap on a bridge (or on its sign or label) opens.</summary>
+    public enum BridgeWindow { Build, Upgrade, Boost, Max }
+
+    /// <summary>
+    /// What a bridge shows in the world and where it can be tapped (no Unity code). Before it is built there is
+    /// only its sign; while it is built or upgraded a label with the time and the bridge itself; after that only
+    /// the bridge itself.
+    /// </summary>
+    public static class BridgeUi
+    {
+        public static bool SignShown(BridgePhase phase) => phase == BridgePhase.NotBuilt;
+        public static bool LabelShown(BridgePhase phase) => phase == BridgePhase.Building;
+        public static bool DeckTappable(BridgePhase phase) => phase != BridgePhase.NotBuilt;
+
+        /// <summary>The text key of the label over the bridge; null = no label.</summary>
+        public static string LabelKey(BridgePhase phase, int level) =>
+            !LabelShown(phase) ? null : level == 0 ? "sign.building" : "sign.upgrading";
+
+        public static BridgeWindow Window(BridgePhase phase, int level, bool hasNext) =>
+            phase == BridgePhase.Building ? BridgeWindow.Boost
+            : !hasNext ? BridgeWindow.Max
+            : level == 0 ? BridgeWindow.Build : BridgeWindow.Upgrade;
+
+        /// <summary>
+        /// The band of a bridge: between its two ends, and its height with reach over and under it (world units,
+        /// bottom = the lower edge of its picture).
+        /// </summary>
+        public static bool InBand(float x, float y, float left, float right, float bottom, float height, float reach) =>
+            x >= left && x <= right && y >= bottom - reach && y <= bottom + height + reach;
+    }
+
     public static class BridgeDefaults
     {
         public static List<BridgeLevel> Levels()
