@@ -35,7 +35,6 @@ namespace BeaverTown
             { "market.none", "No trades yet. Build a dam to get new resources." },
             { "market.select", "Select what to give and what to get" },
             { "market.notEnough", "Not enough resources" },
-            { "market.rate", "{0} → {1}" },
             { "market.done", "Traded: {0} {1} → {2} {3}" },
 
             { "trip.title", "Send beavers to the forest" },

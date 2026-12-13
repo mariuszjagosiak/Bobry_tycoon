@@ -51,6 +51,14 @@ namespace BeaverTown
             text.font = font;
             Color c = text.color;
             if (Readability.Luminance(c.r, c.g, c.b) >= 0.2) return; // the material of the font: dark outline
+            UseLightOutline(text, title);
+        }
+
+        /// <summary>A light outline, also around light letters (labels on the dark slots).</summary>
+        public static void UseLightOutline(TMP_Text text, bool title)
+        {
+            TMP_FontAsset font = title ? TitleFont : BodyFont;
+            if (font == null) return;
 
             Material light = title ? titleLight : bodyLight;
             if (light == null)

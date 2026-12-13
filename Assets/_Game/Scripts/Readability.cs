@@ -54,6 +54,21 @@ namespace BeaverTown
         }
     }
 
+    /// <summary>The colours of the market slider; each is red, green, blue (0..1).</summary>
+    public static class SliderLook
+    {
+        /// <summary>The parchment of the market window under the slider.</summary>
+        public static readonly float[] Paper = { 0.996f, 0.878f, 0.682f };
+        public static readonly float[] Track = { 0.353f, 0.227f, 0.118f };      // #5A3A1E
+        public static readonly float[] TrackRim = { 1f, 0.97f, 0.88f };
+        public static readonly float[] Fill = { 0.40f, 0.76f, 0.02f };           // the green of the xp bar
+        public static readonly float[] Handle = { 0.80f, 1f, 0.55f };
+        public static readonly float[] HandleOff = { 0.43f, 0.41f, 0.39f };
+        public static readonly float[] HandleRim = { 0.20f, 0.11f, 0.04f };
+
+        public static float Contrast(float[] a, float[] b) => Readability.Contrast(a[0], a[1], a[2], b[0], b[1], b[2]);
+    }
+
     /// <summary>Sizes and colours that decide whether a text can be read (no Unity code).</summary>
     public static class Readability
     {

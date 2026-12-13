@@ -125,6 +125,18 @@ namespace BeaverTown
             return offers != null && index >= 0 && index < offers.Count && times >= 1.0 && CanTrade(wallet, offers[index], times);
         }
 
+        /// <summary>
+        /// The one number under the icon of a square: what you own (You give) or what you would get (You get;
+        /// receive = per trade, 0 = no trade for this pair). A locked resource shows no number at all.
+        /// </summary>
+        public static string CellNumber(bool isGive, bool available, double owned, double receive, bool selected, double times)
+        {
+            if (!available) return "";
+            if (isGive) return NumberFormatter.Format(owned);
+            if (!(receive > 0.0)) return "";
+            return NumberFormatter.Format(receive * (selected && times > 1.0 ? times : 1.0));
+        }
+
         /// <summary>"Give 36 Wood, get 6 Acorns"</summary>
         public static string PreviewText(MarketOffer offer, double times)
         {

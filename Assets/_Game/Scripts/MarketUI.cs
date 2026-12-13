@@ -21,7 +21,7 @@ namespace BeaverTown
             public Image icon;
             public TMP_Text name;
             public TMP_Text amount;
-            public TMP_Text note; // "12 → 2" or "Not available yet"
+            public TMP_Text note; // "Not available yet", on the slot
         }
 
         const int Columns = 3;
@@ -148,9 +148,10 @@ namespace BeaverTown
                 cell.frame = UiKit.MakePicture("Slot", root, UiSkin.Slot(SlotSkin.Normal), new Vector2(122f, 122f), new Vector2(0f, 3f), 30f);
                 cell.icon = UiKit.MakePicture("Icon", cell.frame.transform, ResourceIcons.Get(type), new Vector2(80f, 80f), Vector2.zero);
                 cell.icon.preserveAspect = true;
-                cell.amount = UiKit.MakeText("Amount", root, "", 28, UiKit.Ink, new Vector2(CellWidth - 4f, 30f), center, new Vector2(0f, -70f), TextAnchor.MiddleCenter, true);
-                cell.note = UiKit.MakeText("Note", root, "", 17, UiKit.Ink, new Vector2(CellWidth - 4f, 20f), center, new Vector2(0f, -92f), TextAnchor.MiddleCenter);
-                UiKit.Shrink(cell.note, 12f);
+                cell.amount = UiKit.MakeText("Amount", root, "", 30, UiKit.Ink, new Vector2(CellWidth - 4f, 32f), center, new Vector2(0f, -73f), TextAnchor.MiddleCenter, true);
+                // Over the slot, two lines, light letters with a light outline: the slot is dark.
+                cell.note = UiKit.MakeText("Note", root, "", 20, UiKit.Cream, new Vector2(CellWidth - 30f, 60f), center, new Vector2(0f, 3f), TextAnchor.MiddleCenter, true);
+                UiSkin.UseLightOutline(cell.note, true);
                 if (isGive) cell.button.onClick.AddListener(() => PickGive(type));
                 else cell.button.onClick.AddListener(() => PickGet(type));
                 cells.Add(cell);
@@ -160,27 +161,47 @@ namespace BeaverTown
         static Slider BuildSlider(Transform parent, Vector2 position, Vector2 size)
         {
             var center = new Vector2(0.5f, 0.5f);
-            RectTransform root = UiKit.MakeImage("TimesSlider", parent, new Color(0.27f, 0.13f, 0.03f, 0.75f), size, center, position, true);
+            // A light rim around a dark brown track.
+            UiKit.MakeImage("TimesSliderRim", parent, Solid(SliderLook.TrackRim), size + new Vector2(8f, 8f), center, position, false);
+            RectTransform root = UiKit.MakeImage("TimesSlider", parent, Solid(SliderLook.Track), size, center, position, true);
             RectTransform fillArea = UiKit.MakeImage("FillArea", root, Color.clear, Vector2.zero, center, Vector2.zero, false);
             UiKit.Stretch(fillArea);
-            RectTransform fill = UiKit.MakeImage("Fill", fillArea, new Color(0.45f, 0.75f, 0.05f), Vector2.zero, center, Vector2.zero, false);
+            RectTransform fill = UiKit.MakeImage("Fill", fillArea, Solid(SliderLook.Fill), Vector2.zero, center, Vector2.zero, false);
             UiKit.Stretch(fill);
             RectTransform handleArea = UiKit.MakeImage("HandleArea", root, Color.clear, Vector2.zero, center, Vector2.zero, false);
             UiKit.Stretch(handleArea);
             handleArea.offsetMin = new Vector2(22f, 0f);
             handleArea.offsetMax = new Vector2(-22f, 0f);
-            RectTransform handle = UiKit.MakeImage("Handle", handleArea, new Color(0.96f, 0.9f, 0.75f), Vector2.zero, center, Vector2.zero, true);
+            // The handle: a shadow, a dark rim and the light middle (gray while there is nothing to choose).
+            RectTransform handle = UiKit.MakeImage("Handle", handleArea, Color.clear, Vector2.zero, center, Vector2.zero, true);
             UiKit.Stretch(handle);
-            handle.sizeDelta = new Vector2(48f, 30f); // wider and higher than the track
-            handle.GetComponent<Image>().sprite = UiSkin.Circle;
+            handle.sizeDelta = new Vector2(54f, 24f); // 54 x 54 on the 30 high track
+            Disc("Shadow", handle, new Color(0f, 0f, 0f, 0.35f), 56f, new Vector2(2f, -6f));
+            Disc("Rim", handle, Solid(SliderLook.HandleRim), 54f, Vector2.zero);
+            Image middle = Disc("Middle", handle, Color.white, 40f, Vector2.zero);
 
             var result = root.gameObject.AddComponent<Slider>();
             result.fillRect = fill;
             result.handleRect = handle;
-            result.targetGraphic = handle.GetComponent<Image>();
+            result.targetGraphic = middle;
+            ColorBlock colors = result.colors;
+            colors.normalColor = colors.highlightedColor = colors.selectedColor = Solid(SliderLook.Handle);
+            colors.pressedColor = Solid(SliderLook.Fill);
+            colors.disabledColor = Solid(SliderLook.HandleOff);
+            result.colors = colors;
             result.minValue = 0f;
             result.maxValue = 1f;
             return result;
+        }
+
+        static Color Solid(float[] rgb) => new Color(rgb[0], rgb[1], rgb[2], 1f);
+
+        static Image Disc(string name, Transform parent, Color color, float size, Vector2 offset)
+        {
+            var center = new Vector2(0.5f, 0.5f);
+            Image image = UiKit.MakeImage(name, parent, color, new Vector2(size, size), center, offset, false).GetComponent<Image>();
+            image.sprite = UiSkin.Circle;
+            return image;
         }
 
         // A child of the panel's dark background, drawn last: it covers the whole screen and catches all clicks.
@@ -328,16 +349,16 @@ namespace BeaverTown
             foreach (Cell cell in giveCells)
             {
                 bool open = MarketLogic.CanGive(cell.type, sources, store);
-                Paint(cell, open, open, give == cell.type, open ? "" : Texts.Get("market.locked"));
+                Paint(cell, open, open, give == cell.type,
+                      MarketLogic.CellNumber(true, open, store.Get(cell.type), 0.0, false, 1.0));
             }
             foreach (Cell cell in getCells)
             {
                 bool open = sources.IsResourceAvailable(cell.type);
                 int offer = give == null ? -1 : MarketLogic.FindOffer(offers, give.Value, cell.type, sources, store);
-                string note = !open ? Texts.Get("market.locked")
-                    : offer < 0 ? ""
-                    : Texts.Get("market.rate", NumberFormatter.Format(offers[offer].giveAmount), NumberFormatter.Format(offers[offer].receiveAmount));
-                Paint(cell, open, offer >= 0, get == cell.type, note);
+                double receive = offer >= 0 ? offers[offer].receiveAmount : 0.0;
+                Paint(cell, open, offer >= 0, get == cell.type,
+                      MarketLogic.CellNumber(false, open, store.Get(cell.type), receive, get == cell.type, times));
             }
 
             int index = Selected();
@@ -363,21 +384,20 @@ namespace BeaverTown
         }
 
         // known = the resource can be shown in color; active = it can be clicked now.
-        void Paint(Cell cell, bool known, bool active, bool selected, string note)
+        void Paint(Cell cell, bool known, bool active, bool selected, string number)
         {
             cell.button.interactable = active;
             SlotSkin skin = selected ? SlotSkin.Selected : known && active ? SlotSkin.Normal : SlotSkin.Off;
             Sprite frame = UiSkin.Slot(skin);
             if (cell.frame.sprite != frame) cell.frame.sprite = frame;
             float alpha = active || selected ? 1f : 0.5f;
-            cell.icon.color = known ? new Color(1f, 1f, 1f, alpha) : new Color(0.3f, 0.3f, 0.3f, alpha);
+            cell.icon.color = known ? new Color(1f, 1f, 1f, alpha) : new Color(0.3f, 0.3f, 0.3f, 0.35f);
             var ink = UiKit.Ink;
             ink.a = active || selected ? 1f : 0.6f;
             cell.name.color = ink;
             cell.amount.color = ink;
-            cell.note.color = ink;
-            cell.amount.text = NumberFormatter.Format(wallet.Store.Get(cell.type));
-            cell.note.text = note;
+            cell.amount.text = number;
+            cell.note.text = known ? "" : Texts.Get("market.locked");
         }
     }
 }
