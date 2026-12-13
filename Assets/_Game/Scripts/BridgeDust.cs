@@ -4,7 +4,8 @@ namespace BeaverTown
 {
     /// <summary>
     /// Dust clouds over one bridge while it is built. The puffs are reused (a pool). The thickness follows the
-    /// progress; when the construction is done the dust sinks and fades away.
+    /// progress; when the construction is done the dust drifts on and fades away. It is drawn
+    /// under all texts, so it never hides the "Building" label.
     /// </summary>
     public class BridgeDust : MonoBehaviour
     {
@@ -35,10 +36,10 @@ namespace BeaverTown
             sprites = dustSprites;
             min = area.min;
             max = area.max;
-            puffs = new Puff[Mathf.Max(0, settings.maxPuffs)];
+            puffs = new Puff[DustMath.MaxPuffs(settings)];
         }
 
-        /// <summary>Call every frame while the bridge is built.</summary>
+        /// <summary>Call every frame while there is building dust (DustGate).</summary>
         public void Build(float buildProgress)
         {
             if (!building)
@@ -46,9 +47,8 @@ namespace BeaverTown
                 Clear();
                 building = true;
                 progress = buildProgress;
-                // Also a game that starts in the middle of a construction has its dust at once.
-                int ready = Mathf.RoundToInt(DustMath.Rate(settings, progress, true) * settings.lifetime);
-                for (int i = 0; i < ready; i++) Spawn(Random.value * 0.7f);
+                // A few at once, so the dust is seen with the hit; then they come one after another.
+                for (int i = 0; i < 3; i++) Spawn(0.1f);
                 Draw();
             }
             progress = buildProgress;
@@ -68,6 +68,15 @@ namespace BeaverTown
             settling = true;
             settleTime = 0f;
             Draw();
+        }
+
+        /// <summary>The builders left: no new puffs, the rest fade away.</summary>
+        public void Settle()
+        {
+            if (!building) return;
+            building = false;
+            settling = true;
+            settleTime = 0f;
         }
 
         public void Clear()
@@ -126,7 +135,7 @@ namespace BeaverTown
                 if (settleTime >= settings.settleSeconds) { Clear(); return; }
                 foreach (Puff p in puffs)
                 {
-                    if (p != null && p.Alive) p.Y -= settings.fallSpeed * dt;
+                    if (p != null && p.Alive) Drift(p, settings.riseSpeed - settings.fallSpeed, dt);
                 }
             }
             else
@@ -137,7 +146,7 @@ namespace BeaverTown
                 {
                     if (p == null || !p.Alive) continue;
                     p.Age += dt / Mathf.Max(0.1f, settings.lifetime);
-                    p.Y += settings.riseSpeed * dt;
+                    Drift(p, settings.riseSpeed, dt);
                     if (p.Age >= 1f)
                     {
                         p.Alive = false;
@@ -146,6 +155,13 @@ namespace BeaverTown
                 }
             }
             Draw();
+        }
+
+        // Up and a little to the right, like smoke from a chimney.
+        void Drift(Puff p, float rise, float dt)
+        {
+            p.X += settings.driftSpeed * dt;
+            p.Y += rise * dt;
         }
 
         void Draw()

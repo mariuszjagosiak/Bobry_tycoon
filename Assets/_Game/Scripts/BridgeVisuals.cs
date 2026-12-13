@@ -34,6 +34,7 @@ namespace BeaverTown
         float rise; // how much higher the right end is than the left one
         SpriteRenderer picture;
         BridgeDust dust;
+        readonly DustGate dustGate = new DustGate(); // dust only from the first hit of the builder's axe
         TMP_Text signLabel;
         TMP_Text statusLabel; // "Building" / "Upgrading" and the time, over the bridge
         Vector3 labelScale; // of the label at zoom 1
@@ -47,6 +48,7 @@ namespace BeaverTown
         BeaverAnimator builder;
         TMP_Text builderCount;
         bool builderShown;
+        bool builderHasAxe;
         int builderWalkersComing;
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -216,6 +218,8 @@ namespace BeaverTown
                 ShapeFactory.Create("Body", go.transform, ShapeFactory.Circle, new Color(0.58f, 0.37f, 0.18f),
                     new Vector2(0f, 0.25f), new Vector2(0.5f, 0.4f), 7);
 
+            builderHasAxe = smoothBuilder != null;
+            if (builderHasAxe) smoothBuilder.AxeHit += dustGate.Hit;
             builder = go.AddComponent<BeaverAnimator>();
             builder.Init(balance);
             if (smoothBuilder != null) builder.UseSmooth(smoothBuilder, Vector2.right); // faces the bridge
@@ -310,8 +314,8 @@ namespace BeaverTown
             }
 
             ShowLevel(bridge.Level);
-            if (phase == BridgePhase.Building) dust.Build((float)bridge.Progress);
-            else if (dust.Building) dust.Clear();
+            if (phase == BridgePhase.Building && dustGate.On) dust.Build((float)bridge.Progress);
+            else if (dust.Building) dust.Settle();
 
             string key = BridgeUi.LabelKey(phase, bridge.Level);
             statusLabel.enabled = key != null;
@@ -368,7 +372,9 @@ namespace BeaverTown
             if (!builderShown && shouldShow && builderWalkersComing == 0)
             {
                 builderShown = true;
+                dustGate.Builders(true);
                 builder.SetWorking(true);
+                if (!builderHasAxe) dustGate.Hit(); // the old picture has no hit to wait for
             }
             else if (builderShown && !shouldShow)
             {
@@ -387,12 +393,14 @@ namespace BeaverTown
         void HideBuilder()
         {
             builderShown = false;
+            dustGate.Builders(false);
             builder.SetWorking(false);
             builderCount.enabled = false;
         }
 
         void OnBuildStarted()
         {
+            dustGate.Builders(false); // no dust until the new builder has arrived and hit
             if (TripVisuals.Instance == null) return;
             builderWalkersComing++;
             StartCoroutine(Walk(TripVisuals.Instance.DoorPosition, builder.transform.position, true));
@@ -402,11 +410,13 @@ namespace BeaverTown
         {
             if (!live) // finished while the game was closed: nothing to show
             {
+                dustGate.Builders(false);
                 dust.Clear();
                 return;
             }
-            // The new level appears under a thick cloud, which then settles.
-            dust.Finish();
+            // The new level appears under a thick cloud, which then fades (none if no builder was there yet).
+            if (dustGate.On) dust.Finish();
+            dustGate.Builders(false);
             ShowLevel(bridge.Level);
 
             if (!builderShown || TripVisuals.Instance == null) return;

@@ -20,10 +20,40 @@ namespace BeaverTown
         /// <summary>Seconds one puff lives.</summary>
         public float lifetime = 1.5f;
         /// <summary>How fast a puff rises (units per second).</summary>
-        public float riseSpeed = 0.2f;
-        /// <summary>After the construction: seconds until the dust is gone, and how fast it sinks.</summary>
+        public float riseSpeed = 0.45f;
+        /// <summary>After the construction: seconds until the dust is gone, and how much of the rising is taken back.</summary>
         public float settleSeconds = 1.5f;
-        public float fallSpeed = 0.35f;
+        public float fallSpeed;
+        /// <summary>The wind: how fast a puff drifts to the right (units per second), like chimney smoke.</summary>
+        public float driftSpeed = 0.2f;
+        /// <summary>More dust: this many times more puffs, and each of them less see-through.</summary>
+        public float dustDensityMultiplier = 1.8f;
+        /// <summary>The puffs are this many times bigger.</summary>
+        public float dustSizeMultiplier = 1.2f;
+    }
+
+    /// <summary>
+    /// When there is dust (no Unity code): only while a builder is at the construction, and only from the first
+    /// hit of its axe on. Gone when the last builder has left.
+    /// </summary>
+    public class DustGate
+    {
+        bool atSite;
+
+        public bool On { get; private set; }
+
+        /// <summary>Whether any builder is at the construction.</summary>
+        public void Builders(bool anyAtSite)
+        {
+            atSite = anyAtSite;
+            if (!anyAtSite) On = false;
+        }
+
+        /// <summary>The axe of a builder comes down.</summary>
+        public void Hit()
+        {
+            if (atSite) On = true;
+        }
     }
 
     /// <summary>The curves of the dust (no Unity code).</summary>
@@ -36,11 +66,20 @@ namespace BeaverTown
         }
 
         /// <summary>New puffs per second; none when nothing is built.</summary>
-        public static float Rate(DustSettings s, float progress, bool building) => building ? Curve(s.startRate, s.endRate, progress) : 0f;
+        public static float Rate(DustSettings s, float progress, bool building) =>
+            building ? Curve(s.startRate, s.endRate, progress) * Math.Max(0f, s.dustDensityMultiplier) : 0f;
 
-        public static float Alpha(DustSettings s, float progress) => Curve(s.startAlpha, s.endAlpha, progress);
+        /// <summary>The most puffs at once over one bridge.</summary>
+        public static int MaxPuffs(DustSettings s) => (int)Math.Ceiling(Math.Max(0f, s.maxPuffs * s.dustDensityMultiplier) - 0.001f);
 
-        public static float Size(DustSettings s, float progress) => Curve(s.startSize, s.endSize, progress);
+        /// <summary>As if dustDensityMultiplier layers lay over each other, so it never goes over 1.</summary>
+        public static float Alpha(DustSettings s, float progress)
+        {
+            double through = 1.0 - Math.Max(0f, Math.Min(1f, Curve(s.startAlpha, s.endAlpha, progress)));
+            return (float)(1.0 - Math.Pow(through, Math.Max(0f, s.dustDensityMultiplier)));
+        }
+
+        public static float Size(DustSettings s, float progress) => Curve(s.startSize, s.endSize, progress) * s.dustSizeMultiplier;
 
         /// <summary>A puff fades in quickly and out at the end of its life (age 0..1).</summary>
         public static float LifeAlpha(float age)

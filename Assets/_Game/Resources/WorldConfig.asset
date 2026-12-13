@@ -144,9 +144,12 @@ MonoBehaviour:
     startSize: 0.8
     endSize: 1.6
     lifetime: 1.5
-    riseSpeed: 0.2
+    riseSpeed: 0.45
     settleSeconds: 1.5
-    fallSpeed: 0.35
+    fallSpeed: 0
+    driftSpeed: 0.2
+    dustDensityMultiplier: 1.8
+    dustSizeMultiplier: 1.2
   checks:
     animalFeetTolerance: 0.06
     beaverWaterTolerance: 0.02

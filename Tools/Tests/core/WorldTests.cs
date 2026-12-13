@@ -608,6 +608,27 @@ static class WorldTests
         }
     }
 
+    static void DustOnlyWhileBuilding()
+    {
+        var gate = new DustGate();
+        Check(!gate.On, "no dust at the start");
+        gate.Hit();
+        Check(!gate.On, "a hit with no builder there makes no dust");
+        gate.Builders(true);
+        Check(!gate.On, "no dust before the first hit");
+        gate.Hit();
+        Check(gate.On, "dust from the first hit");
+        gate.Builders(true);
+        gate.Hit();
+        Check(gate.On, "dust goes on while somebody builds");
+        gate.Builders(false);
+        Check(!gate.On, "no dust when the last builder has left");
+        gate.Builders(true);
+        Check(!gate.On, "the next construction waits for its own first hit");
+        gate.Hit();
+        Check(gate.On, "and then has dust");
+    }
+
     static void Dust()
     {
         var s = new DustSettings();
@@ -620,10 +641,15 @@ static class WorldTests
             rising &= r >= rate && a >= alpha && z >= size;
             rate = r; alpha = a; size = z;
         }
-        Check(rising && Near(DustMath.Rate(s, 0, true), s.startRate) && Near(DustMath.Rate(s, 1, true), s.endRate), "dust grows with progress");
+        Check(rising && Near(DustMath.Rate(s, 0, true), s.startRate * 1.8f) && Near(DustMath.Rate(s, 1, true), s.endRate * 1.8f), "dust grows with progress");
         Check(DustMath.Rate(s, 0, true) > 0 && DustMath.Rate(s, 0.5f, false) == 0 && DustMath.Rate(s, 1, false) == 0, "no new dust when done");
-        Check(Near(DustMath.Alpha(s, 7), 1) && Near(DustMath.Alpha(s, -1), s.startAlpha) && Near(DustMath.Alpha(s, float.NaN), s.startAlpha), "progress is kept in range");
-        Check(s.endRate * s.lifetime >= s.maxPuffs && s.maxPuffs == 24 && s.settleSeconds == 1.5f, "pool is full at the end");
+        Check(Near(DustMath.Alpha(s, 7), 1) && DustMath.Alpha(s, -1) == DustMath.Alpha(s, 0) && DustMath.Alpha(s, float.NaN) == DustMath.Alpha(s, 0), "progress is kept in range");
+        Check(DustMath.Rate(s, 1, true) * s.lifetime >= DustMath.MaxPuffs(s) - 1 && DustMath.MaxPuffs(s) == 44 && s.settleSeconds == 1.5f, "pool is full at the end");
+        var thin = new DustSettings { dustDensityMultiplier = 1, dustSizeMultiplier = 1 };
+        Check(s.dustDensityMultiplier == 1.8f && s.dustSizeMultiplier == 1.2f && DustMath.MaxPuffs(thin) == 24, "denser and bigger settings");
+        Check(DustMath.Alpha(s, 0) > DustMath.Alpha(thin, 0) + 0.15f && Near(DustMath.Alpha(thin, 0), s.startAlpha) && DustMath.Alpha(s, 1) <= 1f, "less see-through");
+        Check(Near(DustMath.Size(s, 0.5f), DustMath.Size(thin, 0.5f) * 1.2f) && s.riseSpeed > 0 && s.driftSpeed > 0 && s.fallSpeed < s.riseSpeed, "bigger, goes up and to the right");
+        DustOnlyWhileBuilding();
         Check(DustMath.SettleFade(0, 1.5f) == 1 && Near(DustMath.SettleFade(0.75f, 1.5f), 0.5f) && DustMath.SettleFade(1.5f, 1.5f) == 0 && DustMath.SettleFade(9, 1.5f) == 0 && DustMath.SettleFade(0, 0) == 0, "settles to nothing");
         Check(DustMath.LifeAlpha(0) > 0 && DustMath.LifeAlpha(0.4f) == 1 && DustMath.LifeAlpha(0.99f) < 0.1f && DustMath.LifeAlpha(1) == 0 && DustMath.LifeScale(1) > DustMath.LifeScale(0), "one puff");
     }
