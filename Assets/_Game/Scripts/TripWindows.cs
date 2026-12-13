@@ -99,7 +99,7 @@ namespace BeaverTown
 
             if (trips.IsWaiting(trip))
             {
-                ShowMessage(Texts.Get("trip.waiting"));
+                ShowMessage(Texts.Get(trips.NeedsConnection(trip) ? "time.connect" : "trip.waiting"));
                 return;
             }
 
@@ -128,6 +128,11 @@ namespace BeaverTown
             BridgeWindow kind = BridgeUi.Window(bridge.Phase, bridge.Level, bridge.Next != null);
             if (kind == BridgeWindow.Boost)
             {
+                if (bridge.NeedsConnection)
+                {
+                    ShowMessage(Texts.Get("time.connect"), bridge.Name);
+                    return;
+                }
                 if (bridge.Boosted && !bridge.WaitingForAnimals) // waiting: the window with the time and why
                 {
                     ShowMessage(Texts.Get("boost.already"), bridge.Name);
@@ -309,7 +314,8 @@ namespace BeaverTown
                             Texts.Get("bridge.levels", bridge.Level, bridge.TargetLevel) + "\n" +
                             Texts.Get("bridge.progress", Mathf.FloorToInt((float)(bridge.Progress * 100.0))) + "\n" +
                             Texts.Get("trip.boostLeft", TimeFormatter.Format(remaining), TimeFormatter.Format(after)) +
-                            (bridge.WaitingForAnimals ? "\n" + Texts.Get("bridge.waitAnimals") : "");
+                            (bridge.WaitingForAnimals ? "\n" + Texts.Get("bridge.waitAnimals") : "") +
+                            (bridge.NeedsConnection ? "\n" + Texts.Get("time.connect") : "");
             primaryButton.interactable = !bridge.Boosted && remaining > 0.0 && !adRunning;
         }
 

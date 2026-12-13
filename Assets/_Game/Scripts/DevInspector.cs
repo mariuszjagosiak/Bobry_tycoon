@@ -54,14 +54,15 @@ namespace BeaverTown
             Transform canvas = UiKit.MakeCanvas("DevCanvas", transform, 1200);
             panel = canvas.gameObject;
             var right = new Vector2(1f, 0.5f);
-            RectTransform back = UiKit.MakeImage("DevPanel", canvas, new Color(0f, 0f, 0f, 0.55f), new Vector2(300f, 398f), right, new Vector2(-10f, 0f), true);
+            RectTransform back = UiKit.MakeImage("DevPanel", canvas, new Color(0f, 0f, 0f, 0.55f), new Vector2(300f, 462f), right, new Vector2(-10f, 0f), true);
             var top = new Vector2(0.5f, 1f);
             Add(back, "Record (F9)", -8f, () => capture.Record(false));
             Add(back, "Zoom record (F10)", -72f, () => capture.Record(true));
             Add(back, "Open captures folder", -136f, OpenFolder);
             Add(back, "+500 each resource", -200f, GiveResources);
             Add(back, "+300 XP", -264f, GiveXp);
-            counter = UiKit.MakeText("Violations", back, "", 22, Color.white, new Vector2(290f, 60f), top, new Vector2(0f, -332f), TextAnchor.MiddleCenter);
+            Add(back, "+1 hour", -328f, () => GameClock.Clock.DevShift(3600.0));
+            counter = UiKit.MakeText("Violations", back, "", 22, Color.white, new Vector2(290f, 60f), top, new Vector2(0f, -396f), TextAnchor.MiddleCenter);
         }
 
         static void GiveResources()

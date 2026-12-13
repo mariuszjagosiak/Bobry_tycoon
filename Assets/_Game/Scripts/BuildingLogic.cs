@@ -13,6 +13,8 @@ namespace BeaverTown
     public class BuildingTask
     {
         public string id = "";
+        /// <summary>When the task was started (UTC seconds).</summary>
+        public long startUtc;
         /// <summary>When it ends (only while it is not paused).</summary>
         public long endUtc;
         public long totalSeconds;
@@ -64,7 +66,8 @@ namespace BeaverTown
         public bool TryStartTask(string id, long seconds, double nowUtc)
         {
             if (!IsUsable || string.IsNullOrEmpty(id) || seconds <= 0 || FindTask(id) != null) return false;
-            tasks.Add(new BuildingTask { id = id, totalSeconds = seconds, endUtc = (long)Math.Floor(nowUtc) + seconds });
+            long start = (long)Math.Floor(nowUtc);
+            tasks.Add(new BuildingTask { id = id, totalSeconds = seconds, startUtc = start, endUtc = start + seconds });
             return true;
         }
 
@@ -93,9 +96,10 @@ namespace BeaverTown
         }
 
         /// <summary>Takes away and returns the tasks that are over.</summary>
-        public List<BuildingTask> TakeFinishedTasks(double nowUtc)
+        /// <summary>A task of longThreshold seconds or more waits until the time is confirmed.</summary>
+        public List<BuildingTask> TakeFinishedTasks(double nowUtc, bool confirmed = true, double longThreshold = double.MaxValue)
         {
-            List<BuildingTask> done = tasks.FindAll(t => !t.paused && t.endUtc <= nowUtc);
+            List<BuildingTask> done = tasks.FindAll(t => !t.paused && t.endUtc <= nowUtc && TimeRules.MayCollect(t.totalSeconds, longThreshold, confirmed));
             tasks.RemoveAll(done.Contains);
             return done;
         }

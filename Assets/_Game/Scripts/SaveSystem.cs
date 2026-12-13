@@ -26,11 +26,6 @@ namespace BeaverTown
         /// <summary>Raised when the app comes back after a pause (phone: the player returned to the game).</summary>
         public event Action Resumed;
 
-        public static long NowUtc()
-        {
-            return DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        }
-
         /// <summary>snapshot gives the data to save (null = the game is not ready yet, nothing is saved).</summary>
         public void Init(WoodWallet woodWallet, Func<SaveData> snapshotProvider)
         {
@@ -38,7 +33,6 @@ namespace BeaverTown
             snapshot = snapshotProvider;
             directory = Application.persistentDataPath;
             lastSaveTime = Time.unscaledTime;
-            LastSavedUtc = NowUtc();
             wallet.ResourceChanged += OnResourceChanged;
         }
 
@@ -49,6 +43,8 @@ namespace BeaverTown
             SaveData data = SaveFile.Read(directory, warnings);
             foreach (string warning in warnings) Debug.LogWarning("Save: " + warning);
             if (data != null) LastSavedUtc = data.lastSavedUtc;
+            // An older save has no clock: it knows at least when it was written.
+            GameClock.Clock.Load(data == null ? null : data.clock ?? new ClockState { MaxSeenUtc = data.lastSavedUtc });
             return data;
         }
 
@@ -56,6 +52,7 @@ namespace BeaverTown
         {
             SaveData data = snapshot?.Invoke();
             if (data == null) return;
+            data.clock = GameClock.Clock.Save();
             try
             {
                 SaveFile.Write(directory, data);
@@ -85,7 +82,11 @@ namespace BeaverTown
         {
             if (wallet == null) return;
             if (paused) SaveNow();
-            else Resumed?.Invoke();
+            else
+            {
+                GameClock.Woke();
+                Resumed?.Invoke();
+            }
         }
 
         void OnApplicationQuit()

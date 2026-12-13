@@ -62,7 +62,7 @@ $balance = Join-Path $game 'Data\GameBalance.asset'
 $config = Join-Path $game 'Resources\WorldConfig.asset'
 
 # 1) core: saves, trips, bridges, market, orders, world layout
-$core = 'BridgeLogic BuildingLogic ResourceWallet TripLogic TripModel SaveData SaveCodec SaveFile MiniJson OrderModel OrderBoard XpLogic TaskSlotLogic MarketLogic ResourceSources ConstructionMath NumberFormatter TimeFormatter GameBalanceData WorldMapMath CameraPanLogic DustMath SpriteSheetMath EffectsMath SpriteCuts AnimalMath RiverBanks WorldOrder ForestMath UiMath Texts Navigation Readability'.Split(' ')
+$core = 'BridgeLogic BuildingLogic ResourceWallet TripLogic TripModel SaveData SaveCodec SaveFile MiniJson SaveSeal TrustedClock OrderModel OrderBoard XpLogic TaskSlotLogic MarketLogic ResourceSources ConstructionMath NumberFormatter TimeFormatter GameBalanceData WorldMapMath CameraPanLogic DustMath SpriteSheetMath EffectsMath SpriteCuts AnimalMath RiverBanks WorldOrder ForestMath UiMath Texts Navigation Readability'.Split(' ')
 $sources = @()
 foreach ($f in $core) { $sources += "$scripts\$f.cs" }
 # The tests need one resource that the game does not have (to check that new ones work).
@@ -71,7 +71,7 @@ if (-not $wallet.Contains('Carrots = 5 }')) { throw 'ResourceWallet.cs: the list
 [IO.File]::WriteAllText("$out\ResourceWallet.cs", $wallet.Replace('Carrots = 5 }', 'Carrots = 5, TestResource = 6 }'))
 $sources = @($sources | Where-Object { $_ -notlike '*\ResourceWallet.cs' }) + "$out\ResourceWallet.cs"
 $sources += (Get-ChildItem "$tests\core\*.cs").FullName
-Invoke-Tests 'core' $sources @("$out\save", $balance, $data, $config) @()
+Invoke-Tests 'core' $sources @("$out\save", $balance, $data, $config) @('DEVELOPMENT_BUILD')
 
 # 2) beaver pictures
 Invoke-Tests 'beaver' @("$scripts\SpriteSheetMath.cs", "$scripts\BeaverFrames.cs", "$tests\beaver\Tests.cs") @($data) @()
@@ -83,7 +83,7 @@ foreach ($f in $newer) { $sources += "$scripts\$f.cs" }
 $sources += (Get-ChildItem "$tests\newer\*.cs").FullName
 Invoke-Tests 'newer' $sources @($config, $data) @('UNITY_EDITOR')
 
-# The whole game must compile: player, development player, editor.
+# The whole game must compile: player (also for Android and iOS), development player, editor.
 $refs = @((Get-ChildItem (Join-Path $UnityData 'Managed\UnityEngine\UnityEngine*.dll')).FullName)
 foreach ($n in 'UnityEngine.UI', 'Unity.TextMeshPro', 'Unity.InputSystem', 'Unity.RenderPipelines.Universal.Runtime', 'Unity.RenderPipelines.Universal.2D.Runtime', 'Unity.RenderPipelines.Core.Runtime') {
     $refs += Join-Path $project "Library\ScriptAssemblies\$n.dll"
@@ -91,11 +91,19 @@ foreach ($n in 'UnityEngine.UI', 'Unity.TextMeshPro', 'Unity.InputSystem', 'Unit
 $all = @((Get-ChildItem "$scripts\*.cs").FullName)
 Invoke-Compile 'Player.dll' 'library' $all $refs @()
 Invoke-Compile 'Development.dll' 'library' $all $refs @('DEVELOPMENT_BUILD')
+Invoke-Compile 'Android.dll' 'library' $all $refs @('UNITY_ANDROID')
+Invoke-Compile 'iOS.dll' 'library' $all $refs @('UNITY_IOS')
+# A released game has no development tools.
+$released = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes("$out\Player.dll"))
+foreach ($n in 'DevShift', 'AddXpDebug', 'AddToAll', 'DevInspector') {
+    if ($released.Contains($n)) { $script:failed++; Write-Output "FAIL: the released game contains $n" }
+    $script:total++
+}
 Invoke-Compile 'Assembly-CSharp.dll' 'library' $all $refs @('UNITY_EDITOR')
 $editor = $refs + @((Get-ChildItem (Join-Path $UnityData 'Managed\UnityEngine\UnityEditor*.dll')).FullName) + "$out\Assembly-CSharp.dll"
 Invoke-Compile 'Editor.dll' 'library' @((Get-ChildItem "$scripts\Editor\*.cs").FullName) $editor @('UNITY_EDITOR')
 
-Write-Output ("compile: 4 builds OK, {0} warnings" -f $script:warnings)
+Write-Output ("compile: 6 builds OK, {0} warnings" -f $script:warnings)
 Write-Output ("TOTAL: {0} checks, {1} failed" -f $script:total, $script:failed)
 if ($script:failed -gt 0) { exit 1 }
 exit 0

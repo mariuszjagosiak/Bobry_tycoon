@@ -123,11 +123,13 @@ namespace BeaverTown
             Changed?.Invoke(type, sum);
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         /// <summary>Adds the amount to every resource there is, up to its limit (debug tools).</summary>
         public void AddToAll(double amount)
         {
             for (int i = 0; i < TypeCount; i++) AddUpToLimit((ResourceType)i, amount);
         }
+#endif
 
         public bool CanAfford(ResourceType type, double amount)
         {

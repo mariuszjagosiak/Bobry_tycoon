@@ -32,6 +32,41 @@ namespace BeaverTown
             return Mathf.Max(0, populationCap);
         }
 
+        [Header("Time")]
+        [Tooltip("Without a server and after a restart of the phone, the time of the device may be at most this far past the latest time seen.")]
+        [Min(0f)] public double trustedForwardJumpMaxSeconds = 3600;
+
+        [Tooltip("A task of this many seconds or more is only collected with a confirmed time.")]
+        [Min(1f)] public double longTimerThresholdSeconds = 3600;
+
+        [Tooltip("No building, bridge level or research may take longer.")]
+        [Min(1f)] public double maxBuildSeconds = 86400;
+
+        [Tooltip("No expedition may take longer (for the expeditions to come).")]
+        [Min(1f)] public double maxExpeditionSeconds = 432000;
+
+        [Tooltip("Things that fill up again (new orders) make up for at most this much of one absence.")]
+        [Min(0f)] public double offlineRefillCapSeconds = 28800;
+
+        [Tooltip("Web sites whose answer tells the time (https only, no accounts, nothing about the player is sent).")]
+        public List<string> timeServers = new List<string> { "https://www.google.com", "https://www.cloudflare.com", "https://www.microsoft.com" };
+
+        [Min(1)] public int timeSyncTimeoutSeconds = 5;
+        [Min(0f)] public double timeSyncMinIntervalSeconds = 60;
+
+        /// <summary>What breaks the limits of the times (empty = all is well).</summary>
+        public List<string> TimeLimitProblems()
+        {
+            var problems = new List<string>();
+            IList<BridgeLevel> all = GetBridgeLevels();
+            for (int i = 0; i < all.Count; i++)
+                if (all[i].buildSeconds > maxBuildSeconds) problems.Add("bridge level " + (i + 1) + " takes " + all[i].buildSeconds + " s");
+            if (tripDurationSeconds > maxExpeditionSeconds) problems.Add("a trip takes " + tripDurationSeconds + " s");
+            if (longTimerThresholdSeconds <= 0 || maxBuildSeconds <= 0 || maxExpeditionSeconds <= 0) problems.Add("a limit is not above 0");
+            if (orderCooldownMax > offlineRefillCapSeconds) problems.Add("an order waits longer than one absence can make up for");
+            return problems;
+        }
+
         [Header("Storage")]
         [Tooltip("The limit of each resource at player level 1.")]
         [Min(0f)] public double storageBase = 200;

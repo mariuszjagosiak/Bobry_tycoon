@@ -26,6 +26,9 @@ namespace BeaverTown
         {
             wallet = woodWallet;
             Transform world = wallet.transform.parent;
+            GameClock.Reset();
+            GameClock.Clock.ForwardJumpMax = balance.trustedForwardJumpMaxSeconds;
+            foreach (string problem in balance.TimeLimitProblems()) Debug.LogWarning("GameBalance: " + problem);
 
             saveSystem = gameObject.AddComponent<SaveSystem>();
             trips = gameObject.AddComponent<TripManager>();
@@ -115,6 +118,7 @@ namespace BeaverTown
             saveSystem.Resumed += trips.OnResumed;
             foreach (BridgeManager b in bridges) saveSystem.Resumed += b.OnResumed;
             saveSystem.Resumed += progress.OnResumed;
+            gameObject.AddComponent<TimeSync>().Init(balance);
         }
 
         void UnlockSources(BridgeManager bridge)

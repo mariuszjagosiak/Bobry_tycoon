@@ -47,7 +47,23 @@ namespace BeaverTown
             gameObject.AddComponent<SmoothWorld>().Build();
             gameObject.AddComponent<SmoothVillage>().Build();
 
+            // A save that cannot be used must not be written over: the player decides first.
+            var warnings = new System.Collections.Generic.List<string>();
+            SaveReadResult save = SaveFile.ReadState(Application.persistentDataPath, warnings);
+            if (save.Status == SaveStatus.Newer)
+                SaveProblemWindow.Show(transform, Texts.Get("save.newer"), null);
+            else if (save.Status == SaveStatus.Unreadable)
+                SaveProblemWindow.Show(transform, Texts.Get("save.unreadable"), () =>
+                {
+                    SaveFile.SetAside(Application.persistentDataPath);
+                    StartSession(wallet);
+                });
             // Awake runs before every Start, so the save is loaded before the other scripts start.
+            else StartSession(wallet);
+        }
+
+        void StartSession(WoodWallet wallet)
+        {
             gameObject.AddComponent<GameSession>().Init(balance, wallet);
         }
     }

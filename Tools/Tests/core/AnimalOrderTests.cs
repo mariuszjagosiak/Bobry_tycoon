@@ -217,7 +217,7 @@ static class AnimalOrderTests
         board.TryBoost(1, 1000, 0.5);
         var data = new SaveData { beavers = new List<Beaver>(), orders = board.ToSave(), xp = 900 };
         string json = SaveCodec.ToJson(data);
-        Check(json.Contains("\"version\": 9") && SaveCodec.TryParse(json, out SaveData back, out _) && SaveCodec.ToJson(back) == json, "orders saved");
+        Check(json.Contains("\"version\": 10") && SaveCodec.TryParse(json, out SaveData back, out _) && SaveCodec.ToJson(back) == json, "orders saved");
         SaveCodec.TryParse(json, out back, out _);
         var loaded = OrderBoard.FromData(back, 3);
         Check(loaded.Slots[0].animal == "mouse" && loaded.Slots[0].rewards[0].amount == board.Slots[0].rewards[0].amount && loaded.Slots[2].animal == "hedgehog", "same orders");

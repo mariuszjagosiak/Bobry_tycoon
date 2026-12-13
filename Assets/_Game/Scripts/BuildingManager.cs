@@ -31,8 +31,13 @@ namespace BeaverTown
             button.interactable = IsUsable && canPress;
         }
 
+        /// <summary>The limits of the times (set by the manager).</summary>
+        protected virtual double MaxTaskSeconds => double.MaxValue;
+        protected virtual double LongTaskSeconds => double.MaxValue;
+
         public bool TryStartTask(string id, long seconds)
         {
+            if (seconds > MaxTaskSeconds) return false;
             if (!Building.TryStartTask(id, seconds, TripManager.NowSeconds())) return false;
             Save();
             return true;
@@ -40,7 +45,7 @@ namespace BeaverTown
 
         public List<BuildingTask> TakeFinishedTasks()
         {
-            List<BuildingTask> done = Building.TakeFinishedTasks(TripManager.NowSeconds());
+            List<BuildingTask> done = Building.TakeFinishedTasks(TripManager.NowSeconds(), GameClock.Confirmed, LongTaskSeconds);
             if (done.Count > 0) Save();
             return done;
         }

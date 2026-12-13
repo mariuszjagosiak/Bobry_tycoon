@@ -3,13 +3,13 @@ using System.Collections.Generic;
 
 namespace BeaverTown
 {
-    /// <summary>What is stored in save.json (version 9). No Unity code here, so it can be tested outside Unity.</summary>
+    /// <summary>What is stored in save.json (version 10). No Unity code here, so it can be tested outside Unity.</summary>
     [Serializable]
     public class SaveData
     {
-        public const int CurrentVersion = 9;
+        public const int CurrentVersion = 10;
 
-        /// <summary>The version that was read from the file (1 = old save without beavers and trips, 2 = without acorns, nuts and the dam, 3 = without builders, 4 = without xp and orders, 5 = without apples, mushrooms, carrots and the Log Dam, 6 = with two different dams, 7 = without building tasks, 8 = with orders that are not from animals).</summary>
+        /// <summary>The version that was read from the file (1 = old save without beavers and trips, 2 = without acorns, nuts and the dam, 3 = without builders, 4 = without xp and orders, 5 = without apples, mushrooms, carrots and the Log Dam, 6 = with two different dams, 7 = without building tasks, 8 = with orders that are not from animals, 9 = without the game clock and the check sum).</summary>
         public int version = CurrentVersion;
         /// <summary>Amount of wood.</summary>
         public double wood;
@@ -31,6 +31,9 @@ namespace BeaverTown
 
         /// <summary>Unlocked resource sources (optional in the file, older saves do not have it).</summary>
         public List<string> sources = new List<string>();
+
+        /// <summary>The game clock (version 10; see TrustedClock). Null in an older save.</summary>
+        public ClockState clock;
 
         public int nextTripId = 1;
         /// <summary>Null for an old version 1 save (the game then creates the starting beavers).</summary>

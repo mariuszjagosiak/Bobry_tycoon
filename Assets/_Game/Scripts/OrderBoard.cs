@@ -277,6 +277,14 @@ namespace BeaverTown
             return remaining;
         }
 
+        /// <summary>Moves the end of every waiting later (a long absence counts only partly).</summary>
+        public void Delay(long seconds)
+        {
+            if (seconds <= 0) return;
+            foreach (OrderSlot slot in Slots)
+                if (slot.state == OrderState.Waiting && slot.waitEndUtc > 0) slot.waitEndUtc += seconds;
+        }
+
         /// <summary>A clock set back must not make a wait longer than it was meant to be. True if something changed.</summary>
         public bool NormalizeClock(double nowUtc)
         {

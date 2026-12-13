@@ -575,10 +575,11 @@ namespace BeaverTown
         /// Brings the bridge up to now. Nothing is paid while it is built or upgraded: the tolls of the old level
         /// count until the start of the upgrade, the tolls of the new level from its end. Only the newest capHours pay.
         /// tollEnabled = false: animals cross, but nothing is paid.
+        /// canFinish = false: a construction whose time is over still waits (a long one without a confirmed time).
         /// deck = an upgrade also waits until the last animal has left the bridge; null = only the time counts.
         /// </summary>
         public static BridgeAdvance Advance(BridgeData bridge, double nowUtc, IList<BridgeLevel> levels, double capHours, TripLogic beavers,
-                                            double[] room = null, DeckWait deck = null, bool tollEnabled = true)
+                                            double[] room = null, DeckWait deck = null, bool tollEnabled = true, bool canFinish = true)
         {
             if (!tollEnabled) room = null; // nothing is stored, so a full store does not stop the animals
             var advance = new BridgeAdvance { Amounts = new double[ResourceWallet.TypeCount], Animal = "" };
@@ -587,7 +588,7 @@ namespace BeaverTown
                 // What was earned before the upgrade started.
                 double start = Math.Min(bridge.buildStartUtc, nowUtc);
                 Collect(ref advance, bridge, start, levels, capHours - (nowUtc - start) / 3600.0, room, tollEnabled);
-                if (bridge.buildEndUtc > nowUtc || (deck != null && deck.Occupied)) return advance;
+                if (bridge.buildEndUtc > nowUtc || !canFinish || (deck != null && deck.Occupied)) return advance;
                 advance.Finished = TryFinishBuild(bridge, nowUtc, beavers, deck != null ? deck.ClearedUtc : 0.0);
             }
             Collect(ref advance, bridge, nowUtc, levels, capHours, room, tollEnabled);

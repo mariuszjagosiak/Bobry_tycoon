@@ -307,13 +307,15 @@ namespace BeaverTown
         /// what does not fit stays with the trip, and the beavers that still hold wood stay busy (the others are
         /// free again). Arrived = the trips that came back now, Stored = the wood to put into the store.
         /// </summary>
-        public TripDelivery Deliver(double nowUtc, double room)
+        public TripDelivery Deliver(double nowUtc, double room, Predicate<Trip> mayCollect = null)
         {
             var result = new TripDelivery { Arrived = new List<Trip>() };
             var due = Trips.FindAll(t => IsWaiting(t, nowUtc));
             due.Sort((a, b) => a.endUtc != b.endUtc ? a.endUtc.CompareTo(b.endUtc) : a.id.CompareTo(b.id));
             foreach (Trip trip in due)
             {
+                // A long trip without a confirmed time: its beavers wait with all of it.
+                if (mayCollect != null && !mayCollect(trip)) continue;
                 if (!trip.home)
                 {
                     trip.home = true;

@@ -30,7 +30,7 @@ namespace BeaverTown
 
         public static double NowSeconds()
         {
-            return DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0;
+            return GameClock.Now; // the trusted time, never the clock of the device alone
         }
 
         /// <summary>The beavers and trips. The Twig Dam builders share the same beavers.</summary>
@@ -77,7 +77,7 @@ namespace BeaverTown
         /// <summary>What goes into save.json.</summary>
         public SaveData Snapshot()
         {
-            return logic == null ? null : logic.ToSave(wallet.Wood, SaveSystem.NowUtc());
+            return logic == null ? null : logic.ToSave(wallet.Wood, (long)Math.Floor(NowSeconds()));
         }
 
         /// <summary>No new trip starts while the wood store is full.</summary>
@@ -133,10 +133,16 @@ namespace BeaverTown
             FinishDue(true);
         }
 
+        /// <summary>The trip is over, but it is a long one and the time is not confirmed.</summary>
+        public bool NeedsConnection(Trip trip) => IsWaiting(trip) && !MayCollect(trip);
+
+        bool MayCollect(Trip trip) => TimeRules.MayCollect(Math.Max(trip.endUtc - trip.startUtc, (long)TripSeconds),
+                                                           balance.longTimerThresholdSeconds, GameClock.Confirmed);
+
         // Also called while loads wait: they go in as soon as there is room.
         void FinishDue(bool animate)
         {
-            TripDelivery delivery = logic.Deliver(NowSeconds(), wallet.Store.Free(ResourceType.Wood));
+            TripDelivery delivery = logic.Deliver(NowSeconds(), wallet.Store.Free(ResourceType.Wood), MayCollect);
             if (!delivery.Changed) return;
 
             // The wood goes into the store at once and is saved, so nothing is lost if the game closes now.
@@ -145,7 +151,7 @@ namespace BeaverTown
 
             foreach (Trip trip in delivery.Arrived) TripReturned?.Invoke(trip, animate);
             if (delivery.Stored > 0.0) WoodReturned?.Invoke(delivery.Stored, animate);
-            if (delivery.Arrived.Exists(t => logic.Trips.Contains(t))) StorageWaiting?.Invoke();
+            if (delivery.Arrived.Exists(t => logic.Trips.Contains(t)) && wallet.Store.IsFull(ResourceType.Wood)) StorageWaiting?.Invoke();
         }
     }
 }

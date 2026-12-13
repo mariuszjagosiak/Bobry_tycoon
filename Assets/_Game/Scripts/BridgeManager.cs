@@ -54,6 +54,8 @@ namespace BeaverTown
         public string Name => "Bridge " + (index + 1);
         public override BuildingData Building => bridge;
         protected override void Save() => saveSystem.SaveNow();
+        protected override double MaxTaskSeconds => balance.maxBuildSeconds;
+        protected override double LongTaskSeconds => balance.longTimerThresholdSeconds;
         /// <summary>The finished level (0 = not built).</summary>
         public int Level => bridge.level;
         public int TargetLevel => bridge.targetLevel;
@@ -99,7 +101,8 @@ namespace BeaverTown
         public double BuildSecondsFor(int builders)
         {
             BridgeLevel next = Next;
-            return next == null ? 0.0 : BridgeLogic.BuildSecondsFor(next.buildSeconds, trips.Logic.PreviewBuildPower(builders), balance.buildPowerExponent);
+            return next == null ? 0.0 : Math.Min(balance.maxBuildSeconds,
+                BridgeLogic.BuildSecondsFor(next.buildSeconds, trips.Logic.PreviewBuildPower(builders), balance.buildPowerExponent));
         }
 
         /// <summary>A copy of the bridge state for the save file.</summary>
@@ -135,6 +138,11 @@ namespace BeaverTown
             if (started) Tick(false);
         }
 
+        bool MayFinish => TimeRules.MayCollect(bridge.buildTotalSeconds, balance.longTimerThresholdSeconds, GameClock.Confirmed);
+
+        /// <summary>A long construction is over, but the time is not confirmed: it waits.</summary>
+        public bool NeedsConnection => Phase == BridgePhase.Building && RemainingBuildSeconds() <= 0.0 && !MayFinish;
+
         public double RemainingBuildSeconds()
         {
             return BridgeLogic.BuildRemaining(bridge, TripManager.NowSeconds());
@@ -148,6 +156,12 @@ namespace BeaverTown
             if (!BridgeLogic.TryStartBuild(bridge, wallet.Store, trips.Logic, levels, builders, PlayerLevel, now, out error,
                                            balance.buildPowerExponent, FreeSlots, balance.StorageCapacity))
                 return false;
+            // No construction is longer than the limit, whatever the numbers of a level say.
+            if (bridge.buildTotalSeconds > balance.maxBuildSeconds)
+            {
+                bridge.buildEndUtc = bridge.buildStartUtc + (long)balance.maxBuildSeconds;
+                bridge.buildTotalSeconds = (long)balance.maxBuildSeconds;
+            }
             saveSystem.SaveNow();
             BuildStarted?.Invoke();
             return true;
@@ -189,7 +203,7 @@ namespace BeaverTown
                 deck.Forget();
                 if (BridgeLogic.IsUpgrade(bridge) && bridge.buildEndUtc <= now) DeckMustClear?.Invoke();
             }
-            BridgeAdvance result = BridgeLogic.Advance(bridge, now, levels, balance.bridgeOfflineCapHours, trips.Logic, room, deck, balance.tollEnabled);
+            BridgeAdvance result = BridgeLogic.Advance(bridge, now, levels, balance.bridgeOfflineCapHours, trips.Logic, room, deck, balance.tollEnabled, MayFinish);
 
             double sum = 0.0;
             for (int i = 0; i < result.Amounts.Length; i++)

@@ -248,6 +248,17 @@ MonoBehaviour:
   - resource: 5
     sources:
     - dam_log
+  trustedForwardJumpMaxSeconds: 3600
+  longTimerThresholdSeconds: 3600
+  maxBuildSeconds: 86400
+  maxExpeditionSeconds: 432000
+  offlineRefillCapSeconds: 28800
+  timeServers:
+  - https://www.google.com
+  - https://www.cloudflare.com
+  - https://www.microsoft.com
+  timeSyncTimeoutSeconds: 5
+  timeSyncMinIntervalSeconds: 60
   storageBase: 200
   storagePerLevel: 100
   storageOverrides: []

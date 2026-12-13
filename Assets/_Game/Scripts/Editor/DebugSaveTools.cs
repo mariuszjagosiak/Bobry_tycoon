@@ -37,7 +37,13 @@ namespace BeaverTown.EditorTools
             try
             {
                 string dir = Application.persistentDataPath;
-                SaveData data = SaveFile.Read(dir, null);
+                SaveReadResult read = SaveFile.ReadState(dir, null);
+                if (read.Status == SaveStatus.Unreadable || read.Status == SaveStatus.Newer)
+                {
+                    Debug.LogWarning("Debug: nothing changed, the save cannot be used (" + read.Status + "). Folder: " + dir);
+                    return;
+                }
+                SaveData data = read.Data;
                 string note = "";
                 if (data == null)
                 {
@@ -142,7 +148,7 @@ namespace BeaverTown.EditorTools
         {
             ChangeSave("order waiting finished", data =>
             {
-                long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                long now = GameNow(data);
                 int changed = 0;
                 foreach (OrderSlot slot in data.orders)
                 {
@@ -187,7 +193,7 @@ namespace BeaverTown.EditorTools
         {
             ChangeSave("finished the bridge constructions", data =>
             {
-                long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                long now = GameNow(data);
                 int changed = 0;
                 foreach (BridgeData bridge in data.bridges)
                 {
@@ -205,7 +211,7 @@ namespace BeaverTown.EditorTools
         {
             ChangeSave("set the bridge constructions to 50%", data =>
             {
-                long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                long now = GameNow(data);
                 int changed = 0;
                 foreach (BridgeData bridge in data.bridges)
                 {
@@ -235,6 +241,18 @@ namespace BeaverTown.EditorTools
                 }
                 return changed == 0 ? "no bridge is built yet" : null;
             });
+        }
+
+        [MenuItem("Tools/Debug/Move game time 1 hour forward (Play only)")]
+        public static void ShiftTime()
+        {
+            if (!Application.isPlaying)
+            {
+                Debug.LogWarning("Debug: works only while the game is playing.");
+                return;
+            }
+            BeaverTown.GameClock.Clock.DevShift(3600);
+            Debug.Log("Debug: the game time moved 1 hour forward.");
         }
 
         [MenuItem("Tools/Debug/Delete save file")]
@@ -272,7 +290,7 @@ namespace BeaverTown.EditorTools
                     return;
                 }
 
-                long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                long now = GameNow(data);
                 foreach (Trip trip in data.trips) change(trip, now);
                 SaveFile.Write(dir, data);
                 Debug.Log("Debug: " + data.trips.Count + " trip(s) " + what + ". Now press Play. File: " + dir);
@@ -281,6 +299,14 @@ namespace BeaverTown.EditorTools
             {
                 Debug.LogError("Debug: could not change the save file: " + e.Message);
             }
+        }
+
+        // The time of the game as the save knows it: a time shift made in development counts too.
+        static long GameNow(SaveData data)
+        {
+            long device = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            if (data.clock == null) return device;
+            return Math.Max((long)Math.Floor(data.clock.MaxSeenUtc), device + (long)data.clock.DevOffset);
         }
 
         // The running game would overwrite the file again, so these tools only work outside Play mode.

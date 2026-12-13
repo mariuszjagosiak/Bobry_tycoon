@@ -23,6 +23,7 @@ namespace BeaverTown
         double xp;
         float nextCheck;
         bool started;
+        double lastSeen; // the time of the last look at the orders
 
         /// <summary>The player reached a new level (the new level).</summary>
         public event Action<int> LevelUp;
@@ -88,6 +89,7 @@ namespace BeaverTown
             xp = data != null ? data.xp : 0.0;
             rules = balance.GetOrderRules();
             board = OrderBoard.FromData(data, Math.Max(1, Math.Min(balance.orderSlots, rules.Species.Count)));
+            lastSeen = data != null ? data.lastSavedUtc : 0.0;
             foreach (BridgeManager b in bridges) b.Built += OnBridgeBuilt;
         }
 
@@ -121,6 +123,10 @@ namespace BeaverTown
 
         void Refill()
         {
+            // After an absence (the game closed, asleep, or the time set right by a server) only a part is made up.
+            double now = TripManager.NowSeconds();
+            board.Delay(TimeRules.LostSeconds(lastSeen, now, balance.offlineRefillCapSeconds));
+            lastSeen = now;
             if (board.RefillAnimals(NowUtc(), rules, Level, BridgeLevel, wallet.Store.Capacity, random))
                 saveSystem.SaveNow();
         }
@@ -177,12 +183,14 @@ namespace BeaverTown
             }
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         /// <summary>Debug: adds xp through the normal path (banners, save).</summary>
         public void AddXpDebug(double amount)
         {
             GainXp(amount);
             Debug.Log("Debug: added " + amount + " XP. Level " + Level + ", xp " + xp);
         }
+#endif
 
         void GainXp(double amount)
         {

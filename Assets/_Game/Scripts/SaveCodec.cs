@@ -7,7 +7,7 @@ namespace BeaverTown
 {
     /// <summary>
     /// Turns SaveData into JSON text and back (no Unity code, testable outside Unity).
-    /// Reads version 1 (wood and time only), 2 (also beavers and trips) 3 (also acorns, nuts and the dam) 4 (also the builders), 5 (also xp and orders) and 6 (also apples, mushrooms, carrots and the Log Dam) and 7 (two upgradable bridges instead of the dams) and 8 (also the tasks of the buildings, paused or running). 9 has the animal of an order. Writes version 9.
+    /// Reads version 1 (wood and time only), 2 (also beavers and trips) 3 (also acorns, nuts and the dam) 4 (also the builders), 5 (also xp and orders) and 6 (also apples, mushrooms, carrots and the Log Dam) and 7 (two upgradable bridges instead of the dams) and 8 (also the tasks of the buildings, paused or running). 9 has the animal of an order. 10 adds the game clock and the start of a task (SaveFile adds the check sum). Writes version 10.
     /// TryParse never throws: a bad text just returns false.
     /// </summary>
     public static class SaveCodec
@@ -65,6 +65,14 @@ namespace BeaverTown
             sb.Append("  \"mushrooms\": ").Append(Num(data.mushrooms)).Append(",\n");
             sb.Append("  \"carrots\": ").Append(Num(data.carrots)).Append(",\n");
             sb.Append("  \"sources\": [").Append(string.Join(", ", (data.sources ?? new List<string>()).ConvertAll(Str))).Append("],\n");
+            if (data.clock != null)
+            {
+                ClockState c = data.clock;
+                sb.Append("  \"clock\": { \"maxSeenUtc\": ").Append(Num(c.MaxSeenUtc)).Append(", \"anchorUtc\": ").Append(Num(c.AnchorUtc));
+                sb.Append(", \"anchorMono\": ").Append(Num(c.AnchorMono)).Append(", \"bootId\": ").Append(Str(c.BootId));
+                sb.Append(", \"fromServer\": ").Append(c.FromServer ? "true" : "false").Append(", \"everFromServer\": ").Append(c.EverFromServer ? "true" : "false");
+                sb.Append(", \"devOffset\": ").Append(Num(c.DevOffset)).Append(" },\n");
+            }
             sb.Append("  \"xp\": ").Append(Num(data.xp)).Append(",\n");
             sb.Append("  \"orders\": [");
             bool firstOrder = true;
@@ -155,7 +163,7 @@ namespace BeaverTown
             {
                 if (!first) sb.Append(", ");
                 first = false;
-                sb.Append("{ \"id\": ").Append(Str(t.id)).Append(", \"endUtc\": ").Append(Int(t.endUtc));
+                sb.Append("{ \"id\": ").Append(Str(t.id)).Append(", \"startUtc\": ").Append(Int(t.startUtc)).Append(", \"endUtc\": ").Append(Int(t.endUtc));
                 sb.Append(", \"totalSeconds\": ").Append(Int(t.totalSeconds)).Append(", \"paused\": ").Append(t.paused ? "true" : "false");
                 sb.Append(", \"remainingSeconds\": ").Append(Int(t.remainingSeconds)).Append(" }");
             }
@@ -175,7 +183,9 @@ namespace BeaverTown
                     || !(Get(d, "paused") is bool paused)
                     || !GetLong(d, "remainingSeconds", out long remaining) || remaining < 0)
                 { error = "bad task"; return false; }
-                tasks.Add(new BuildingTask { id = id, endUtc = end, totalSeconds = total, paused = paused, remainingSeconds = remaining });
+                // Before version 10 a task had no start: it is worked out from its end.
+                if (!GetLong(d, "startUtc", out long start) || start < 0) start = Math.Max(0, end - total);
+                tasks.Add(new BuildingTask { id = id, startUtc = start, endUtc = end, totalSeconds = total, paused = paused, remainingSeconds = remaining });
             }
             return true;
         }
@@ -209,6 +219,7 @@ namespace BeaverTown
                 }
                 else if (!ReadDams(root, result, (int)version, out error)) return false;
                 if (!ReadSources(root, result, out error)) return false;
+                if (!ReadClock(root, result, out error)) return false;
 
                 data = result;
                 return true;
@@ -219,6 +230,26 @@ namespace BeaverTown
                 error = e.Message;
                 return false;
             }
+        }
+
+        static bool ReadClock(Dictionary<string, object> root, SaveData result, out string error)
+        {
+            error = null;
+            if (!root.TryGetValue("clock", out object value)) return true;
+            var d = value as Dictionary<string, object>;
+            if (d == null || !GetNumber(d, "maxSeenUtc", out double max) || max < 0.0
+                || !GetNumber(d, "anchorUtc", out double anchorUtc) || anchorUtc < 0.0
+                || !GetNumber(d, "anchorMono", out double anchorMono) || anchorMono < 0.0
+                || !(Get(d, "bootId") is string bootId)
+                || !(Get(d, "fromServer") is bool fromServer) || !(Get(d, "everFromServer") is bool ever)
+                || !GetNumber(d, "devOffset", out double offset) || offset < 0.0)
+            { error = "bad clock"; return false; }
+            result.clock = new ClockState { MaxSeenUtc = max, AnchorUtc = anchorUtc, AnchorMono = anchorMono, BootId = bootId,
+                                            FromServer = fromServer, EverFromServer = ever };
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            result.clock.DevOffset = offset;
+#endif
+            return true;
         }
 
         // Optional in every version: a save without it just has no stored sources.
