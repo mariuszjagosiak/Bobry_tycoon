@@ -118,6 +118,15 @@ namespace BeaverTown
         /// <summary>Top of the beaver in world units above its feet (for a text over its head).</summary>
         public float HeadHeight => SmoothBeaverArt.Head(sheet);
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        // What the development checks look at.
+        public bool DevVisible => picture != null && picture.enabled && picture.sprite != null;
+        public Sprite DevSprite => picture.sprite;
+        public BeaverState DevState => state;
+        public int DevDirection => (int)sheet * 2 + (picture.flipX ? 1 : 0);
+        public float DevLift => picture.transform.localPosition.y - basePosition.y;
+#endif
+
         /// <summary>Takes over the picture of this object. Null if there are no smooth pictures.</summary>
         public static BeaverSpriteAnimator Attach(SpriteRenderer renderer)
         {

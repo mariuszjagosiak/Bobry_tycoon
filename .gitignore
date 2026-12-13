@@ -72,5 +72,8 @@ Thumbs.db
 /Assets/Readme.asset*
 /Assets/Scenes/
 
+# Recordings and check logs of the development tools
+/Captures/
+
 # Source art archives (extracted copies stay in ArtSource)
 ArtSource/*.zip

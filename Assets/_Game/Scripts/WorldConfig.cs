@@ -2,6 +2,26 @@ using UnityEngine;
 
 namespace BeaverTown
 {
+    /// <summary>When the development checks report a problem (world units).</summary>
+    [System.Serializable]
+    public class VisualCheckSettings
+    {
+        [Tooltip("An animal's feet may be this far from the deck.")]
+        public float animalFeetTolerance = 0.06f;
+        [Tooltip("A beaver's middle may be this far over the water edge.")]
+        public float beaverWaterTolerance = 0.02f;
+        [Tooltip("The most the feet may move between two pictures.")]
+        public float footJumpThreshold = 0.04f;
+        [Tooltip("The most the visible height may change between two pictures.")]
+        public float heightJumpThreshold = 0.2f;
+        [Tooltip("The most a bridge may reach farther onto one bank than onto the other.")]
+        public float bridgeUnevenThreshold = 0.3f;
+        [Tooltip("The most a bridge may be tilted (degrees).")]
+        public float bridgeTiltThreshold = 0.1f;
+        [Tooltip("A tree may cover this much of the house.")]
+        public float treeHouseOverlap = 0.15f;
+    }
+
     /// <summary>
     /// The settings of the big world. The asset is Assets/_Game/Resources/WorldConfig; select it and change the
     /// numbers in the Inspector (they are read when Play starts). Positions are pixels of map_background.png,
@@ -120,5 +140,8 @@ namespace BeaverTown
 
         [Header("Construction dust")]
         public DustSettings dust = new DustSettings();
+
+        [Header("Development checks (editor and development builds only)")]
+        public VisualCheckSettings checks = new VisualCheckSettings();
     }
 }

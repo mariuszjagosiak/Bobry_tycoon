@@ -1,0 +1,371 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace BeaverTown
+{
+    /// <summary>
+    /// Development only: watches the running game for movement and picture mistakes (written to
+    /// Captures/checks.log) and shows the small panel of the dev tools. Creates itself at Play.
+    /// </summary>
+    public class DevInspector : MonoBehaviour
+    {
+        struct Picture
+        {
+            public BeaverState State;
+            public int Direction;
+            public float Feet, Height;
+        }
+
+        readonly ViolationLog log = new ViolationLog();
+        readonly StringBuilder pending = new StringBuilder();
+        readonly Dictionary<BeaverSpriteAnimator, Picture> last = new Dictionary<BeaverSpriteAnimator, Picture>();
+        readonly Dictionary<int, Picture> walking = new Dictionary<int, Picture>(); // the last walking picture of each direction
+        readonly Dictionary<Sprite, Vector2> visible = new Dictionary<Sprite, Vector2>(); // bottom and top, units from the pivot
+        readonly Dictionary<Texture2D, Color32[]> pixels = new Dictionary<Texture2D, Color32[]>();
+
+        DevCapture capture;
+        GameObject panel;
+        TMP_Text counter;
+        float nextSlow;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Create()
+        {
+            var go = new GameObject("DevTools");
+            go.AddComponent<DevInspector>();
+        }
+
+        void Start()
+        {
+            capture = gameObject.AddComponent<DevCapture>();
+            BuildPanel();
+        }
+
+        void BuildPanel()
+        {
+            UiKit.EnsureEventSystem();
+            Transform canvas = UiKit.MakeCanvas("DevCanvas", transform, 1200);
+            panel = canvas.gameObject;
+            var right = new Vector2(1f, 0.5f);
+            RectTransform back = UiKit.MakeImage("DevPanel", canvas, new Color(0f, 0f, 0f, 0.55f), new Vector2(300f, 270f), right, new Vector2(-10f, 0f), true);
+            var top = new Vector2(0.5f, 1f);
+            Add(back, "Record (F9)", -8f, () => capture.Record(false));
+            Add(back, "Zoom record (F10)", -72f, () => capture.Record(true));
+            Add(back, "Open captures folder", -136f, OpenFolder);
+            counter = UiKit.MakeText("Violations", back, "", 22, Color.white, new Vector2(290f, 60f), top, new Vector2(0f, -204f), TextAnchor.MiddleCenter);
+        }
+
+        static void Add(Transform back, string label, float y, UnityEngine.Events.UnityAction action)
+        {
+            var top = new Vector2(0.5f, 1f);
+            Button button = UiKit.MakeButton(label, back, label, ButtonSkin.Brown, new Vector2(284f, 58f), top, new Vector2(0f, y), 24, out _);
+            button.onClick.AddListener(action);
+        }
+
+        static void OpenFolder()
+        {
+            Directory.CreateDirectory(DevCapture.Folder);
+            Application.OpenURL(new Uri(DevCapture.Folder).AbsoluteUri);
+        }
+
+        void LateUpdate()
+        {
+            if (capture == null || panel == null) return;
+            // The pictures show the game as the player sees it.
+            panel.SetActive(!(capture.Busy && capture.Status == "REC"));
+            counter.text = "Violations (60 s): " + log.Recent(Time.unscaledTime) + "\n" + capture.Status;
+
+            SmoothWorld world = SmoothWorld.Instance;
+            Camera cam = Camera.main;
+            if (world == null || cam == null) return;
+            VisualCheckSettings settings = world.Config.checks;
+
+            CheckAnimals(world, cam, settings);
+            CheckBeavers(world, cam, settings);
+            if (Time.unscaledTime < nextSlow) return;
+            nextSlow = Time.unscaledTime + 1f;
+            CheckBridges(world, cam, settings);
+            CheckTrees(world, cam, settings);
+            CheckTexts(world, cam);
+            Flush();
+        }
+
+        void Report(Camera cam, string check, string who, Vector3 at, string problem, double interval, string key = null)
+        {
+            if (problem == null) return;
+            if (!log.Add(check + " " + (key ?? who), Time.unscaledTime, interval)) return;
+            Vector3 s = cam.WorldToScreenPoint(at);
+            pending.Append(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff")).Append(" | ").Append(check).Append(" | ").Append(who)
+                   .Append(" | ").Append(problem)
+                   .AppendFormat(CultureInfo.InvariantCulture, " | world ({0:0.00}, {1:0.00}) screen ({2:0}, {3:0})\n", at.x, at.y, s.x, s.y);
+        }
+
+        void Flush()
+        {
+            if (pending.Length == 0) return;
+            try
+            {
+                Directory.CreateDirectory(DevCapture.Folder);
+                File.AppendAllText(Path.Combine(DevCapture.Folder, "checks.log"), pending.ToString());
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("Checks: could not write checks.log: " + e.Message);
+            }
+            pending.Clear();
+        }
+
+        void OnDestroy() => Flush();
+
+        // a) every frame, every animal
+        void CheckAnimals(SmoothWorld world, Camera cam, VisualCheckSettings settings)
+        {
+            WorldConfig config = world.Config;
+            foreach (BridgeVisuals bridge in BridgeVisuals.DevAll)
+            {
+                BridgeSpot spot = bridge.DevSpot;
+                float height = bridge.DevHeight;
+                float line = bridge.DevBridge.Current != null ? Mathf.Clamp01(bridge.DevBridge.Current.walkLine) : 0.7f;
+                BridgeRamp ramp = DeckProfile.ForLevel(config.ramps, bridge.DevBridge.Level);
+                foreach (Transform animal in bridge.DevAnimals())
+                {
+                    Vector3 feet = animal.position;
+                    float x = feet.x - spot.CenterX;
+                    float surface = spot.CenterY + height * (DeckProfile.Height(line, ramp, 0.5f + x / spot.Width) - 0.5f)
+                                    + x * Mathf.Tan(spot.Tilt * Mathf.Deg2Rad) - config.animals.feetDrop;
+                    Report(cam, "a animal", "bridge " + (bridge.DevBridge.Index + 1), feet,
+                           DevChecks.AnimalFeet(feet.x, feet.y, spot.Left, spot.Right, surface,
+                                                PictureUnder(bridge.DevPicture, feet, settings.animalFeetTolerance, config.animals.feetDrop),
+                                                world.BankX(false, feet.y), world.BankX(true, feet.y), settings.animalFeetTolerance), 0.0);
+                }
+            }
+        }
+
+        // Is there a solid part of the bridge picture at the feet (from a little under them to a little over)?
+        bool PictureUnder(SpriteRenderer picture, Vector3 feet, float tolerance, float drop)
+        {
+            if (picture == null || !picture.enabled || picture.sprite == null) return false;
+            Sprite sprite = picture.sprite;
+            Color32[] all = Pixels(sprite.texture);
+            if (all == null) return true; // cannot be looked at
+            for (float dy = -tolerance; dy <= tolerance + drop; dy += 0.01f)
+            {
+                Vector3 local = picture.transform.InverseTransformPoint(feet + new Vector3(0f, dy, 0f));
+                int x = (int)(sprite.rect.x + sprite.pivot.x + local.x * sprite.pixelsPerUnit);
+                int y = (int)(sprite.rect.y + sprite.pivot.y + local.y * sprite.pixelsPerUnit);
+                if (x < sprite.rect.x || x >= sprite.rect.xMax || y < sprite.rect.y || y >= sprite.rect.yMax) continue;
+                if (all[y * sprite.texture.width + x].a >= 128) return true;
+            }
+            return false;
+        }
+
+        Color32[] Pixels(Texture2D texture)
+        {
+            if (!pixels.TryGetValue(texture, out Color32[] all))
+                pixels[texture] = all = texture.isReadable ? texture.GetPixels32() : null;
+            return all;
+        }
+
+        // b) and c) every frame, every beaver that can be seen
+        void CheckBeavers(SmoothWorld world, Camera cam, VisualCheckSettings settings)
+        {
+            foreach (BeaverSpriteAnimator beaver in FindObjectsByType<BeaverSpriteAnimator>())
+            {
+                if (!beaver.DevVisible)
+                {
+                    last.Remove(beaver);
+                    continue;
+                }
+                Vector3 feet = beaver.transform.position;
+                string who = beaver.transform.parent != null ? beaver.transform.parent.name : beaver.name;
+                Report(cam, "b beaver", who, feet,
+                       DevChecks.BeaverFeet(feet.x, world.BankX(false, feet.y), world.BankX(true, feet.y), settings.beaverWaterTolerance), 1.0);
+
+                Vector2 seen = Visible(beaver.DevSprite);
+                if (seen.y <= seen.x) continue;
+                var now = new Picture
+                {
+                    State = beaver.DevState,
+                    Direction = beaver.DevDirection,
+                    Feet = beaver.DevLift + seen.x,
+                    Height = seen.y - seen.x
+                };
+                if (last.TryGetValue(beaver, out Picture before) && before.Direction == now.Direction)
+                {
+                    bool chop = before.State == BeaverState.Chop || now.State == BeaverState.Chop; // the axe goes up
+                    Report(cam, "c animation", who + " " + now.State, feet,
+                           DevChecks.FrameJump(before.Feet, now.Feet, before.Height, now.Height,
+                                               settings.footJumpThreshold, chop ? 0f : settings.heightJumpThreshold), 1.0);
+                }
+                last[beaver] = now;
+
+                if (now.State != BeaverState.Walk && now.State != BeaverState.Carry) continue;
+                // Walking and carrying are two sets of pictures: compared also from one beaver to the next.
+                if (walking.TryGetValue(now.Direction, out Picture other) && other.State != now.State)
+                    Report(cam, "c animation", "walk and carry", feet,
+                           DevChecks.FrameJump(other.Feet, now.Feet, other.Height, now.Height,
+                                               settings.footJumpThreshold, settings.heightJumpThreshold), 10.0);
+                walking[now.Direction] = now;
+            }
+        }
+
+        // The lowest and highest solid row of a picture, in units from its pivot.
+        Vector2 Visible(Sprite sprite)
+        {
+            if (sprite == null) return Vector2.zero;
+            if (visible.TryGetValue(sprite, out Vector2 found)) return found;
+            Color32[] all = Pixels(sprite.texture);
+            Rect r = sprite.rect;
+            int bottom = -1, top = -1;
+            for (int y = (int)r.y; all != null && y < (int)r.yMax; y++)
+            {
+                for (int x = (int)r.x; x < (int)r.xMax; x++)
+                {
+                    if (all[y * sprite.texture.width + x].a < 128) continue;
+                    if (bottom < 0) bottom = y;
+                    top = y + 1;
+                    break;
+                }
+            }
+            found = bottom < 0 ? Vector2.zero
+                : new Vector2((bottom - r.y - sprite.pivot.y) / sprite.pixelsPerUnit, (top - r.y - sprite.pivot.y) / sprite.pixelsPerUnit);
+            visible[sprite] = found;
+            return found;
+        }
+
+        // d) the bridges
+        void CheckBridges(SmoothWorld world, Camera cam, VisualCheckSettings settings)
+        {
+            ScreenBox counterBox = CounterBox(), panelBox = PanelBox();
+            foreach (BridgeVisuals bridge in BridgeVisuals.DevAll)
+            {
+                SpriteRenderer picture = bridge.DevPicture;
+                if (picture == null || !picture.enabled) continue;
+                string who = "bridge " + (bridge.DevBridge.Index + 1);
+                Bounds b = picture.bounds;
+                BridgeSpot spot = bridge.DevSpot;
+                Report(cam, "d bridge", who, b.center,
+                       DevChecks.Bridge(b.min.x, b.max.x, world.BankX(false, spot.CenterY), world.BankX(true, spot.CenterY),
+                                        picture.transform.eulerAngles.z, settings.bridgeUnevenThreshold, settings.bridgeTiltThreshold), 30.0);
+                Report(cam, "d bridge on screen", who, b.center, DevChecks.Covers(OnScreen(cam, b), counterBox, panelBox), 30.0);
+            }
+        }
+
+        static ScreenBox OnScreen(Camera cam, Bounds b)
+        {
+            Vector3 min = cam.WorldToScreenPoint(b.min), max = cam.WorldToScreenPoint(b.max);
+            return new ScreenBox(min.x, min.y, max.x - min.x, max.y - min.y);
+        }
+
+        static float CanvasScale => Mathf.Sqrt(Screen.width / 1920f * (Screen.height / 1080f));
+
+        static ScreenBox PanelBox()
+        {
+            float w = ProgressUI.LevelCorner.x * CanvasScale, h = ProgressUI.LevelCorner.y * CanvasScale;
+            return new ScreenBox(0f, Screen.height - h, w, h);
+        }
+
+        // Around the icons and numbers that are shown.
+        static ScreenBox CounterBox()
+        {
+            var area = GameObject.Find("ResourceCounter");
+            var box = new ScreenBox(-1f, -1f, 0f, 0f);
+            if (area == null) return box;
+            var corners = new Vector3[4];
+            float x0 = float.MaxValue, y0 = float.MaxValue, x1 = float.MinValue, y1 = float.MinValue;
+            foreach (RectTransform item in area.transform)
+            {
+                if (!item.gameObject.activeInHierarchy) continue;
+                item.GetWorldCorners(corners);
+                x0 = Mathf.Min(x0, corners[0].x);
+                y0 = Mathf.Min(y0, corners[0].y);
+                x1 = Mathf.Max(x1, corners[2].x);
+                y1 = Mathf.Max(y1, corners[2].y);
+            }
+            return x1 > x0 ? new ScreenBox(x0, y0, x1 - x0, y1 - y0) : box;
+        }
+
+        // e) the trees of the forest
+        void CheckTrees(SmoothWorld world, Camera cam, VisualCheckSettings settings)
+        {
+            float margin = world.Config.treeWaterMargin / world.Config.mapPixelsPerUnit;
+            ScreenBox house = BeaverHouse.Instance != null ? Around(BeaverHouse.Instance.gameObject) : new ScreenBox();
+            TreeChopper work = FindAnyObjectByType<TreeChopper>();
+            var trees = new List<GameObject>();
+            if (work != null) trees.Add(work.gameObject);
+            for (int i = 0; i < world.Forest.Count; i++)
+            {
+                GameObject tree = GameObject.Find("ForestTree" + i);
+                if (tree != null) trees.Add(tree);
+            }
+            foreach (GameObject tree in trees)
+            {
+                Vector3 trunk = tree.transform.position;
+                Report(cam, "e tree", tree.name, trunk, DevChecks.Trunk(trunk.x, world.BankX(false, trunk.y), margin), 30.0);
+                if (house.Width > 0f)
+                    Report(cam, "e tree and house", tree.name, trunk, DevChecks.TreeOnHouse(Around(tree), house, settings.treeHouseOverlap), 30.0);
+            }
+        }
+
+        // The box around the visible pictures of an object (world units).
+        static ScreenBox Around(GameObject go)
+        {
+            bool any = false;
+            var bounds = new Bounds();
+            foreach (SpriteRenderer r in go.GetComponentsInChildren<SpriteRenderer>())
+            {
+                // smoke puffs and leaves are not the tree or the house
+                if (!r.enabled || r.sprite == null || r.bounds.size.y < 0.8f) continue;
+                if (!any) bounds = r.bounds;
+                else bounds.Encapsulate(r.bounds);
+                any = true;
+            }
+            return any ? new ScreenBox(bounds.min.x, bounds.min.y, bounds.size.x, bounds.size.y) : new ScreenBox();
+        }
+
+        // f) the texts
+        void CheckTexts(SmoothWorld world, Camera cam)
+        {
+            var screen = new ScreenBox(0f, 0f, Screen.width, Screen.height);
+            ScreenBox panelBox = PanelBox();
+            float min = DevChecks.MinPixels(UiSkin.MinTextPixels, Screen.width, Screen.height);
+            float minInWorld = DevChecks.MinWorldPixels(UiSkin.MinTextPixels, Screen.width, Screen.height);
+            foreach (TMP_Text text in FindObjectsByType<TMP_Text>())
+            {
+                if (!text.isActiveAndEnabled || string.IsNullOrEmpty(text.text) || text.color.a < 0.05f) continue;
+                Canvas canvas = text.canvas;
+                if (canvas == null || !canvas.enabled || canvas.transform.IsChildOf(transform)) continue;
+
+                bool inWorld = canvas.renderMode == RenderMode.WorldSpace;
+                Transform t = text.transform;
+                Bounds b = text.textBounds;
+                if (b.size.x <= 0f || b.size.y <= 0f) continue;
+                Vector3 low = t.TransformPoint(b.min), high = t.TransformPoint(b.max);
+                Vector3 foot = t.TransformPoint(Vector3.zero), head = t.TransformPoint(new Vector3(0f, text.fontSize, 0f));
+                if (inWorld)
+                {
+                    low = cam.WorldToScreenPoint(low);
+                    high = cam.WorldToScreenPoint(high);
+                    foot = cam.WorldToScreenPoint(foot);
+                    head = cam.WorldToScreenPoint(head);
+                }
+                var box = new ScreenBox(low.x, low.y, high.x - low.x, high.y - low.y);
+                // The level panel is on the canvas with order 900: everything under that order can be hidden by it.
+                bool belowPanel = inWorld || canvas.rootCanvas.sortingOrder < 900;
+                string problem = DevChecks.Text(Mathf.Abs(head.y - foot.y), inWorld ? minInWorld : min, box, screen, panelBox, belowPanel);
+                if (problem == null) continue;
+                Vector3 at = inWorld ? t.position : cam.ScreenToWorldPoint(new Vector3(low.x, low.y, 10f));
+                string words = text.text.Replace('\n', ' ');
+                Report(cam, "f text", t.name + " \"" + (words.Length > 30 ? words.Substring(0, 30) : words) + "\"", at, problem, 30.0, text.GetEntityId().ToString());
+            }
+        }
+    }
+}
+#endif

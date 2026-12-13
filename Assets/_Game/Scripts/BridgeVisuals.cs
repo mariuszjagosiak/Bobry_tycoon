@@ -43,6 +43,28 @@ namespace BeaverTown
         bool builderShown;
         int builderWalkersComing;
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        // What the development checks look at.
+        public static IReadOnlyList<BridgeVisuals> DevAll => all;
+        public BridgeSpot DevSpot => spot;
+        public float DevHeight => height;
+        public SpriteRenderer DevPicture => picture;
+        public BridgeManager DevBridge => bridge;
+
+        /// <summary>The animals walking over this bridge now.</summary>
+        public List<Transform> DevAnimals()
+        {
+            var found = new List<Transform>();
+            if (animals == null) return found;
+            foreach (Transform child in animals.transform)
+            {
+                var r = child.GetComponent<SpriteRenderer>();
+                if (child.name == "Animal" && r != null && r.enabled) found.Add(child);
+            }
+            return found;
+        }
+#endif
+
         public void Init(BridgeManager bridgeManager, Transform world, GameBalanceData balanceData)
         {
             bridge = bridgeManager;
