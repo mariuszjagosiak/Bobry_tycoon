@@ -53,6 +53,8 @@ namespace BeaverTown
         public int BuilderCount => bridge.builderIds.Count;
         public long CrossingCount => bridge.crossings;
         public long LastCrossingUtc => bridge.lastCrossingUtc;
+        /// <summary>The wood the player has now.</summary>
+        public double OwnedWood => wallet.Store.Get(ResourceType.Wood);
         /// <summary>The level that can be built next, or null.</summary>
         public BridgeLevel Next => BridgeLogic.NextLevel(levels, bridge);
         /// <summary>The level the bridge works at, or null while not built.</summary>

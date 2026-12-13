@@ -103,6 +103,28 @@ namespace BeaverTown
     /// Rules of the market (no Unity code, testable outside Unity). There are no coins: resources are swapped,
     /// every resource for every other one. Both need an unlocked source.
     /// </summary>
+    /// <summary>"have / need" of a resource, red while there is too little (no Unity code).</summary>
+    public static class CostText
+    {
+        /// <summary>The red for letters on light parchment.</summary>
+        public const string Red = "#C0261A";
+
+        public static string HaveNeed(double have, double need, string red = Red)
+        {
+            string text = NumberFormatter.Format(have) + " / " + NumberFormatter.Format(need);
+            return have < need ? "<color=" + red + ">" + text + "</color>" : text;
+        }
+
+        /// <summary>"Wood: 460 / 120"</summary>
+        public static string Line(ResourceType type, double have, double need, string red = Red) =>
+            Texts.Get("cost.line", type, HaveNeed(have, need, red));
+
+        /// <summary>The amount in the storage window: "460", and with a limit "460 / 500".</summary>
+        public static string Amount(double have, double limit) =>
+            limit > 0.0 ? Texts.Get("storage.amountLimit", NumberFormatter.Format(have), NumberFormatter.Format(limit))
+                        : NumberFormatter.Format(have);
+    }
+
     public static class MarketLogic
     {
         public static bool IsOpen(ResourceType type, ResourceSources sources)
@@ -219,6 +241,21 @@ namespace BeaverTown
             double got = rates.Received(give, get, amount);
             return NumberFormatter.Format(amount) + " " + ResourceNames.Word(give, amount) + " → " +
                    NumberFormatter.Format(got) + " " + ResourceNames.Word(get, got);
+        }
+
+        /// <summary>
+        /// The lines under the trade: what it gives, or why it cannot be done, and what you have of what it needs.
+        /// </summary>
+        public static string StatusText(ResourceWallet wallet, MarketRates rates, ResourceType? give, ResourceType? get,
+                                        ResourceSources sources, double amount)
+        {
+            TradeBlock block = WhyNotTrade(wallet, rates, give, get, sources, amount);
+            if (give == null || get == null || !IsPair(rates, give.Value, get.Value, sources)) return BlockText(block, give);
+            // At least what the smallest trade takes: so a shortage is seen.
+            double need = Math.Max(amount, MinAmount(rates, give.Value, get.Value));
+            string have = CostText.Line(give.Value, wallet.Get(give.Value), need);
+            return (block == TradeBlock.None ? PreviewText(rates, give.Value, get.Value, amount)
+                                             : "<color=" + CostText.Red + ">" + BlockText(block, give) + "</color>") + "\n" + have;
         }
 
         /// <summary>The question of the confirmation window.</summary>

@@ -146,8 +146,12 @@ namespace BeaverTown
         public TreeEffectSettings tree = new TreeEffectSettings();
         public HouseSettings house = new HouseSettings();
 
+        [Header("World labels")]
+        [Tooltip("\"Building\" and \"Upgrading\" get smaller with the map; under this font size on the screen only the time stays on the bridge (screen pixels).")]
+        [Min(8f)] public float minWorldLabelPixels = 14f;
+
         [Header("Messages")]
-        [Tooltip("Where the message row is: this far under the resource counter (pixels of a 1920x1080 screen).")]
+        [Tooltip("Not used since the resource row at the top is gone (the messages are at the top edge).")]
         [Min(0f)] public float messageGap = 60f;
         [Min(0.5f)] public float messageSeconds = 3f;
         [Min(0f)] public float messageFadeSeconds = 0.25f;

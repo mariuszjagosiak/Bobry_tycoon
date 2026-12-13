@@ -139,7 +139,7 @@ static class BankTests
         Check(VillageLayout.HouseX(50, 119, 436, 125, 268, 0.15f) == 50, "far enough already");
         Check(VillageLayout.HouseX(185, 119, 436, 125, 268, -1) == 185 || VillageLayout.HouseX(185, 119, 436, 125, 268, -1) == 436 - 125 - 119, "no negative gap");
         string world = File.ReadAllText(config).Replace("\r\n", "\n");
-        foreach (string line in new[] { "maxBridgeTilt: 0", "bridgeScaleMin: 0.85", "messageGap: 60", "bridgeScaleMax: 1.15", "bridgeWidthTolerance: 0.08", "bridgeMinReach: 40", "minBridgeSpacing: 230", "minTreeHouseGap: 0.15", "treeBankGap: 40" })
+        foreach (string line in new[] { "maxBridgeTilt: 0", "bridgeScaleMin: 0.85", "messageGap: 60", "minWorldLabelPixels: 14", "bridgeScaleMax: 1.15", "bridgeWidthTolerance: 0.08", "bridgeMinReach: 40", "minBridgeSpacing: 230", "minTreeHouseGap: 0.15", "treeBankGap: 40" })
             Check(world.Contains("\n  " + line + "\n"), "asset " + line);
 
         var ramp = new BridgeRamp(0.2f, 0.5f);

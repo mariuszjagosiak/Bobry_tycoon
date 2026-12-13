@@ -152,7 +152,7 @@ namespace BeaverTown
 
         void Open()
         {
-            if (IsOpen || TripWindows.IsOpen || MarketUI.IsOpen) return;
+            if (IsOpen || TripWindows.IsOpen || MarketUI.IsOpen || StorageUI.IsOpen) return;
             panel.SetActive(true);
             IsOpen = true;
             RefreshPanel();
@@ -215,7 +215,7 @@ namespace BeaverTown
                     double have = progress.Owned(r.resource);
                     bool enough = have >= r.amount;
                     sb.Append("<color=#").Append(enough ? Green : Red).Append('>')
-                      .Append(r.resource).Append(' ').Append(NumberFormatter.Format(have)).Append('/').Append(NumberFormatter.Format(r.amount))
+                      .Append(r.resource).Append(' ').Append(CostText.HaveNeed(have, r.amount, "#" + Red))
                       .Append("</color>\n");
                 }
                 card.body.text = sb.ToString().TrimEnd('\n');

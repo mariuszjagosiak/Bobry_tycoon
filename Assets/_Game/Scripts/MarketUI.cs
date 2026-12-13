@@ -121,7 +121,7 @@ namespace BeaverTown
             plusButton.onClick.AddListener(() => SetTimes(times + 1));
             maxButton.onClick.AddListener(() => SetTimes(double.MaxValue));
             slider.onValueChanged.AddListener(v => SetTimes(MarketLogic.TimesFromSlider(v, Max())));
-            previewText = UiKit.MakeText("Preview", back, "", 30, UiKit.Ink, new Vector2(540f, 80f), center, new Vector2(PanelSide, -226f), TextAnchor.MiddleCenter);
+            previewText = UiKit.MakeText("Preview", back, "", 30, UiKit.Ink, new Vector2(540f, 96f), center, new Vector2(PanelSide, -222f), TextAnchor.MiddleCenter);
             UiKit.Shrink(previewText, 20f);
 
             tradeButton = UiKit.MakeButton("TradeButton", back, Texts.Get("market.trade"), ButtonSkin.Green, new Vector2(300f, 84f), center, new Vector2(-170f, -309f), 42, out _);
@@ -306,13 +306,14 @@ namespace BeaverTown
         {
             bool can = MarketLogic.WhyNotTrade(wallet.Store, rates, confirmGive, confirmGet, sources, confirmTimes) == TradeBlock.None;
             confirmText.text = MarketLogic.ConfirmText(rates, confirmGive, confirmGet, confirmTimes) +
-                               (can ? "" : "\n<color=#C0261A>" + Texts.Get("market.notEnough") + "</color>");
+                               "\n" + CostText.Line(confirmGive, wallet.Store.Get(confirmGive), confirmTimes) +
+                               (can ? "" : "\n<color=" + CostText.Red + ">" + Texts.Get("market.notEnough") + "</color>");
             yesButton.interactable = can;
         }
 
         void Open()
         {
-            if (IsOpen || TripWindows.IsOpen || ProgressUI.IsOpen) return;
+            if (IsOpen || TripWindows.IsOpen || ProgressUI.IsOpen || StorageUI.IsOpen) return;
             give = null;
             get = null;
             times = 1;
@@ -392,13 +393,8 @@ namespace BeaverTown
                 previewText.text = message;
             else if (!MarketLogic.HasAnyPair(rates, sources))
                 previewText.text = Texts.Get("market.none");
-            else if (block == TradeBlock.None)
-                previewText.text = MarketLogic.PreviewText(rates, give.Value, get.Value, times);
-            else if (block == TradeBlock.TooSmall) // also what it would give
-                previewText.text = MarketLogic.PreviewText(rates, give.Value, get.Value, times) +
-                                   "\n<color=#C0261A>" + MarketLogic.BlockText(block, give) + "</color>";
             else
-                previewText.text = MarketLogic.BlockText(block, give);
+                previewText.text = MarketLogic.StatusText(store, rates, give, get, sources, times);
         }
 
         // known = the resource can be shown in color; active = it can be clicked now.

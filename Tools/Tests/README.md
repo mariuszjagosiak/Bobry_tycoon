@@ -13,13 +13,13 @@ player, editor, editor scripts). Unity must have opened the project once (`Libra
 ## Expected result
 
 ```
-TOTAL: 47813 checks, 0 failed
+TOTAL: 52952 checks, 0 failed
 compile: 4 builds OK, 0 warnings
 ```
 
 | group  | checks | what |
 |--------|-------:|------|
-| core   | 27361  | saves and their old versions, trips, bridges, XP and orders, market, world layout (signs at every zoom, house, trees, the way of the animals), what a bridge shows and what a tap opens, buildings while built or upgraded |
+| core   | 32500  | saves and their old versions, trips, bridges, XP and orders, market, world layout (signs at every zoom, house, trees, the way of the animals), what a bridge shows and what a tap opens, buildings while built or upgraded |
 | beaver | 20099  | which beaver picture is shown |
 | newer  |   353  | readability, market slider, the "Locked" word, development checks, zoom, navigation |
 

@@ -39,6 +39,7 @@ namespace BeaverTown
         BridgeDust dust;
         TMP_Text signLabel;
         TMP_Text statusLabel; // "Building" / "Upgrading" and the time, over the bridge
+        Vector3 labelScale; // of the label at zoom 1
         NavMap nav;
         NavObstacle signPost; // only while the sign is there
         bool signShown = true;
@@ -101,9 +102,11 @@ namespace BeaverTown
             AddToNav(art);
             BuildBuilder(world);
 
+            // Not screen sized: it gets smaller with the map (ShowStatus).
             statusLabel = WorldText.Create(world, "BridgeStatus" + (bridge.Index + 1),
-                new Vector2(spot.CenterX, spot.CenterY + height * 0.5f + 0.05f), new Vector2(160f, 32f),
-                new Vector2(0.5f, 0f), TextAnchor.LowerCenter, 12, "");
+                new Vector2(spot.CenterX, spot.CenterY + height * 0.5f + WorldLabel.Above), new Vector2(160f, 32f),
+                new Vector2(0.5f, 0f), TextAnchor.LowerCenter, 12, "", false);
+            labelScale = statusLabel.transform.localScale;
             statusLabel.enabled = false;
             var animalsObject = new GameObject("Animals" + (bridge.Index + 1));
             animalsObject.transform.SetParent(world, false);
@@ -271,9 +274,10 @@ namespace BeaverTown
         {
             Vector2 size = statusLabel.GetPreferredValues(statusLabel.text);
             Vector3 scale = statusLabel.transform.lossyScale;
-            Vector3 foot = statusLabel.transform.position;
+            Vector3 at = statusLabel.transform.position;
             float half = size.x * scale.x * 0.5f + reach;
-            return Mathf.Abs(point.x - foot.x) <= half && point.y >= foot.y - reach && point.y <= foot.y + size.y * scale.y + reach;
+            float bottom = at.y - statusLabel.rectTransform.pivot.y * size.y * scale.y; // over the bridge or in its middle
+            return Mathf.Abs(point.x - at.x) <= half && point.y >= bottom - reach && point.y <= bottom + size.y * scale.y + reach;
         }
 
         // Only on the strip of the bridge. While level 0 is built there is no picture yet: the whole strip counts.
@@ -327,8 +331,27 @@ namespace BeaverTown
 
             string key = BridgeUi.LabelKey(phase, bridge.Level);
             statusLabel.enabled = key != null;
-            if (key != null) statusLabel.text = Texts.Get(key) + "\n" + TimeFormatter.Format(bridge.RemainingBuildSeconds());
+            if (key != null) ShowStatus(key);
             UpdateBuilder();
+        }
+
+        // The word and the time over the bridge; very far out only the time, on the bridge.
+        void ShowStatus(string key)
+        {
+            Camera view = Camera.main;
+            WorldConfig config = SmoothWorld.Instance.Config;
+            float zoom = KeepScreenSize.Zoom;
+            float atZoomOne = view != null ? view.pixelHeight / (2f * view.orthographicSize) / zoom : 100f;
+            WorldLabelSize size = WorldLabel.At(zoom, config.startZoom, statusLabel.fontSize / 48f * atZoomOne, config.minWorldLabelPixels);
+
+            statusLabel.transform.localScale = new Vector3(labelScale.x * size.Scale, labelScale.y * size.Scale, labelScale.z);
+            statusLabel.rectTransform.pivot = new Vector2(0.5f, size.Word ? 0f : 0.5f);
+            statusLabel.alignment = UiKit.Alignment(size.Word ? TextAnchor.LowerCenter : TextAnchor.MiddleCenter);
+            float y = size.Word ? spot.CenterY + height * 0.5f + WorldLabel.Above : spot.CenterY;
+            statusLabel.transform.position = new Vector3(spot.CenterX, y, statusLabel.transform.position.z);
+
+            string time = TimeFormatter.Format(bridge.RemainingBuildSeconds());
+            statusLabel.text = size.Word ? Texts.Get(key) + "\n" + time : time;
         }
 
         // Letters as big as the field allows; never under the smallest size, even at the farthest zoom.

@@ -141,7 +141,7 @@ namespace BeaverTown
                     // No sign shows the level and the cost any more, so they are told here too.
                     BridgeLevel next = bridge.Next;
                     ShowMessage(Texts.Get("bridge.levels", bridge.Level, bridge.Level + 1) + "\n" +
-                                Texts.Get("bridge.cost", NumberFormatter.Format(next.woodCost)) + "\n" +
+                                Texts.Get("bridge.cost", CostText.HaveNeed(bridge.OwnedWood, next.woodCost)) + "\n" +
                                 Texts.Get("trip.busy"), bridge.Name);
                     return;
                 }
@@ -270,7 +270,7 @@ namespace BeaverTown
             bodyText.text = Texts.Get("bridge.levels", bridge.Level, bridge.Level + 1) + "   " +
                             (levelOk ? required : "<color=#C0261A>" + required + "</color>") + "\n" +
                             Texts.Get("bridge.freeBuilders", free, next.maxBuilders) + "\n" +
-                            Texts.Get("bridge.cost", NumberFormatter.Format(next.woodCost)) + "\n" +
+                            Texts.Get("bridge.cost", CostText.HaveNeed(bridge.OwnedWood, next.woodCost)) + "\n" +
                             Texts.Get("trip.time", TimeFormatter.Format(bridge.BuildSecondsFor(count)));
             minusButton.interactable = count > 1;
             plusButton.interactable = count < max;

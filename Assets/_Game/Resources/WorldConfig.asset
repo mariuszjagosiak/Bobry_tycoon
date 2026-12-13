@@ -109,6 +109,7 @@ MonoBehaviour:
     smokeStartSize: 0.55
     smokeEndSize: 0.9
     smokeAlpha: 0.85
+  minWorldLabelPixels: 14
   messageGap: 60
   messageSeconds: 3
   messageFadeSeconds: 0.25

@@ -52,7 +52,7 @@ namespace BeaverTown
             windows.Init(trips);
             gameObject.AddComponent<TripVisuals>().Init(trips, world);
             var hud = gameObject.AddComponent<HudUI>();
-            hud.Init(wallet);
+            hud.Init();
             banner = gameObject.AddComponent<ReturnBanner>();
             banner.Init(trips, hud);
             foreach (BridgeManager b in bridges) gameObject.AddComponent<BridgeVisuals>().Init(b, world, balance);
@@ -63,6 +63,7 @@ namespace BeaverTown
             var market = gameObject.AddComponent<MarketUI>();
             market.Init(balance, wallet, saveSystem, sources);
             market.Traded += text => banner.Show(text);
+            gameObject.AddComponent<StorageUI>().Init(wallet, sources);
 
             foreach (BridgeManager b in bridges)
             {

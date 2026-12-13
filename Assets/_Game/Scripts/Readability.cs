@@ -54,6 +54,49 @@ namespace BeaverTown
         }
     }
 
+    /// <summary>How a world label ("Building 1:23") is shown at one zoom.</summary>
+    public struct WorldLabelSize
+    {
+        /// <summary>False = too small for words: only the time, on the thing itself.</summary>
+        public bool Word;
+        /// <summary>The size in the world, as a part of the size at zoom 1.</summary>
+        public float Scale;
+        /// <summary>The font size on the screen.</summary>
+        public float Pixels;
+    }
+
+    /// <summary>
+    /// World labels get smaller with the map (no Unity code). At the start zoom and closer they keep the size
+    /// they have there; farther out they shrink like the things of the world. Under the smallest size the word
+    /// goes and only the time stays, at the smallest size.
+    /// </summary>
+    public static class WorldLabel
+    {
+        /// <summary>The height of a line and the width of a letter, in font sizes (rather too big than too small).</summary>
+        public const float Line = 1.15f, Letter = 0.6f;
+        /// <summary>World units between a bridge and the label over it.</summary>
+        public const float Above = 0.05f;
+
+        /// <summary>basePixels = the font size on the screen at the start zoom.</summary>
+        public static WorldLabelSize At(float zoom, float startZoom, float basePixels, float minPixels)
+        {
+            float pixels = basePixels * Math.Min(1f, zoom / startZoom);
+            if (pixels >= minPixels) return new WorldLabelSize { Word = true, Scale = 1f / Math.Max(zoom, startZoom), Pixels = pixels };
+            return new WorldLabelSize { Word = false, Scale = minPixels / (basePixels * zoom), Pixels = minPixels };
+        }
+
+        /// <summary>
+        /// The room a bridge label takes (world units): two lines over the bridge, or the time alone in the
+        /// middle of it. font = the font size in world units at this zoom; letters = of the longer line.
+        /// </summary>
+        public static ScreenBox Box(float centerX, float centerY, float deckHeight, bool word, float font, int letters)
+        {
+            float width = letters * Letter * font, height = (word ? 2f : 1f) * Line * font;
+            float y = word ? centerY + deckHeight * 0.5f + Above : centerY - height * 0.5f;
+            return new ScreenBox(centerX - width * 0.5f, y, width, height);
+        }
+    }
+
     /// <summary>The colours of the market slider; each is red, green, blue (0..1).</summary>
     public static class SliderLook
     {

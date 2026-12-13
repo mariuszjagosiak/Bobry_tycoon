@@ -383,7 +383,9 @@ namespace BeaverTown
                 var box = new ScreenBox(low.x, low.y, high.x - low.x, high.y - low.y);
                 // The level panel is on the canvas with order 900: everything under that order can be hidden by it.
                 bool belowPanel = inWorld || canvas.rootCanvas.sortingOrder < 900;
-                string problem = DevChecks.Text(Mathf.Abs(head.y - foot.y), inWorld ? minInWorld : min, box, screen, panelBox, belowPanel);
+                // The labels of the bridges get smaller with the map, down to their own smallest size.
+                float need = t.name.StartsWith("BridgeStatus") ? world.Config.minWorldLabelPixels - 0.5f : inWorld ? minInWorld : min;
+                string problem = DevChecks.Text(Mathf.Abs(head.y - foot.y), need, box, screen, panelBox, belowPanel);
                 if (problem == null) continue;
                 Vector3 at = inWorld ? t.position : cam.ScreenToWorldPoint(new Vector3(low.x, low.y, 10f));
                 string words = text.text.Replace('\n', ' ');

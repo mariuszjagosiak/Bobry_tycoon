@@ -267,6 +267,8 @@ static class WorldTests
         Village(bin, banks, spots, forest, houseX, houseRow, houseTall, cam, zoom);
         Animals(banks, spots, forest, houseX, houseRow);
         States();
+        Labels(spots);
+        Costs();
         var w0 = forest[work];
         Check(w0.X - 40 > left && w0.X < right && w0.Row - 260 > top && w0.Row < buttons, "working tree on screen " + w0.X);
         // Its beaver stands right of the trunk: no nearer tree hides it (crown about 268 x 260 px).
@@ -364,9 +366,9 @@ static class WorldTests
             float halfH = SpriteSheetMath.OrthographicSize(screen[0], screen[1]) * Ppu / zoom, halfW = halfH * screen[0] / screen[1];
             var view = new MapRect(cam[0] - halfW, cam[1] - halfH, cam[0] + halfW, cam[1] + halfH);
             float unit = 2f * halfH / (float)(screen[1] / Math.Sqrt(screen[0] / 1920.0 * (screen[1] / 1080.0)));
-            var buttons = new[] { 60f, 370f }.Select(x => new MapRect(view.Left + x * unit, view.Bottom - 155 * unit, view.Left + (x + 280) * unit, view.Bottom - 45 * unit)).ToArray();
+            var buttons = new[] { 60f, 370f, 680f }.Select(x => new MapRect(view.Left + x * unit, view.Bottom - 155 * unit, view.Left + (x + 280) * unit, view.Bottom - 45 * unit)).ToArray();
             foreach (MapRect s in signs)
-                Check(s.Left > view.Left && s.Right < view.Right && s.Top > view.Top && s.Bottom < view.Bottom && !s.Near(buttons[0], 0f) && !s.Near(buttons[1], 0f),
+                Check(s.Left > view.Left && s.Right < view.Right && s.Top > view.Top && s.Bottom < view.Bottom && !buttons.Any(b => s.Near(b, 0f)),
                       "sign on the start screen " + screen[0] + " " + s.Left + ".." + s.Right);
             Check(signs.All(s => s.Top >= view.Top + 80 * unit), "signs under the counter row " + screen[0]);
             Check(house.Left > view.Left && house.Right < view.Right && house.Top >= view.Top + 80 * unit, "house under the counter " + screen[0]);
@@ -479,6 +481,80 @@ static class WorldTests
         }
         Check(BridgeUi.InBand(0, 0, -2, 2, -0.5f, 1, 0.1f) && BridgeUi.InBand(2, 0.6f, -2, 2, -0.5f, 1, 0.1f), "in the band");
         Check(!BridgeUi.InBand(2.05f, 0, -2, 2, -0.5f, 1, 0.1f) && !BridgeUi.InBand(0, 0.7f, -2, 2, -0.5f, 1, 0.1f) && !BridgeUi.InBand(0, -0.7f, -2, 2, -0.5f, 1, 0.1f), "beside the band");
+    }
+
+    // The labels of the bridges at every zoom: their size, and that they never meet each other.
+    static void Labels(List<BridgeSpot> spots)
+    {
+        float min = num("minWorldLabelPixels"), start = num("startZoom");
+        Check(min == 14, "smallest label");
+        int letters = Math.Max(Texts.Get("sign.upgrading").Length, "1:00:00".Length);
+        float deck = spots[0].Width * 240f / 1441f;
+        bool hidden = false;
+        // Phones, a full HD screen and two small windows.
+        foreach (int[] screen in new[] { new[] { 2688, 1242 }, new[] { 1920, 1080 }, new[] { 1280, 720 }, new[] { 800, 450 } })
+        {
+            float basePixels = 12f / 48f * Readability.PixelsPerUnit(screen[0], screen[1], 1f), last = 0f;
+            for (float z = num("minZoom"); z <= num("maxZoom") + 0.001f; z += 0.01f)
+            {
+                WorldLabelSize size = WorldLabel.At(z, start, basePixels, min);
+                Check(size.Pixels >= min - 0.001f && size.Pixels <= Math.Max(min, basePixels) + 0.001f, "label pixels " + z + " " + size.Pixels);
+                Check(Near(size.Pixels, basePixels * size.Scale * z, 0.01f), "scale gives the pixels " + z);
+                Check(size.Word == (basePixels * Math.Min(1f, z / start) >= min), "word only while big enough " + z);
+                if (size.Word && z <= start) Check(Near(size.Scale, 1f / start, 0.0001f), "shrinks with the map " + z);
+                if (size.Word && z >= start) Check(Near(size.Pixels, basePixels, 0.01f), "as at the start zoom when closer " + z);
+                if (size.Word)
+                {
+                    Check(size.Pixels >= last - 0.001f, "never bigger when farther out " + z);
+                    last = size.Pixels;
+                }
+                hidden |= !size.Word;
+
+                float font = 12f / 48f * size.Scale;
+                var boxes = spots.Select(s => WorldLabel.Box(s.CenterX, s.CenterY, deck, size.Word, font, size.Word ? letters : 7)).ToArray();
+                Check(!boxes[0].Overlaps(boxes[1]), "labels apart " + screen[0] + " zoom " + z);
+                // Nor over the other bridge, where its time stands when its word is gone.
+                for (int i = 0; i < 2; i++)
+                {
+                    var other = spots[1 - i];
+                    Check(!boxes[i].Overlaps(new ScreenBox(other.CenterX - other.Width / 2, other.CenterY - deck / 2, other.Width, deck)),
+                          "label " + i + " off the other bridge " + screen[0] + " zoom " + z);
+                }
+            }
+        }
+        Check(hidden, "the word goes on a small screen far out");
+        Check(!WorldLabel.At(0.3f, start, 24f, min).Word && WorldLabel.At(0.57f, start, 24f, min).Word, "the word at 720p");
+    }
+
+    // "have / need" in the windows with costs, and the amount of the storage.
+    static void Costs()
+    {
+        Check(CostText.HaveNeed(460, 120) == "460 / 120", "enough");
+        Check(CostText.HaveNeed(120, 120) == "120 / 120", "just enough");
+        Check(CostText.HaveNeed(100, 120) == "<color=#C0261A>100 / 120</color>", "too little is red");
+        Check(CostText.HaveNeed(0, 1, "#FF7B6B") == "<color=#FF7B6B>0 / 1</color>", "another red");
+        Check(CostText.Line(ResourceType.Wood, 460, 120) == "Wood: 460 / 120", "line");
+        Check(Texts.Get("bridge.cost", CostText.HaveNeed(5, 10)).Contains("Wood: <color=#C0261A>5 / 10"), "bridge cost");
+        Check(CostText.Amount(460, 0) == "460" && CostText.Amount(460, 500) == "460 / 500", "amount and a later limit");
+        Check(Texts.Get("storage.button") == "Storage" && Texts.Get("storage.title") == "Storage", "storage texts");
+
+        var sources = new ResourceSources();
+        var rates = new MarketRates(new GameBalanceData().tradeValues, 0);
+        var wallet = new ResourceWallet();
+        wallet.Set(ResourceType.Wood, 460);
+        Func<ResourceType?, ResourceType?, double, string> status = (give, get, amount) => MarketLogic.StatusText(wallet, rates, give, get, sources, amount);
+        Check(status(null, null, 1) == Texts.Get("market.chooseGive"), "choose first");
+        for (int i = 1; i < ResourceWallet.TypeCount; i++)
+        {
+            var type = (ResourceType)i;
+            if (!MarketLogic.IsPair(rates, ResourceType.Wood, type, sources)) continue;
+            double least = MarketLogic.MinAmount(rates, ResourceType.Wood, type);
+            string ok = status(ResourceType.Wood, type, least);
+            Check(ok.Contains("→") && ok.EndsWith("\n" + "Wood: 460 / " + NumberFormatter.Format(least)), "trade and have / need " + ok);
+            wallet.Set(ResourceType.Wood, 0);
+            Check(status(ResourceType.Wood, type, 1).EndsWith("Wood: <color=#C0261A>0 / " + NumberFormatter.Format(least) + "</color>"), "nothing to give");
+            wallet.Set(ResourceType.Wood, 460);
+        }
     }
 
     static void Dust()
