@@ -141,13 +141,15 @@ namespace BeaverTown
 
             if (treeBeaverShown && countLabel != null)
             {
-                countLabel.enabled = true;
+                countLabel.enabled = KeepScreenSize.Zoom >= SmallLabelsMinZoom;
                 countLabel.text = working.ToString();
                 // Over the head of the beaver. It is far below the trip list above the tree crown.
                 Vector3 feet = treeBeaver.transform.position;
                 countLabel.transform.position = new Vector3(feet.x, feet.y + treeBeaver.HeadHeight + 0.03f, 0f);
             }
         }
+
+        static float SmallLabelsMinZoom => SmoothWorld.Instance != null ? SmoothWorld.Instance.Config.smallLabelsMinZoom : 0f;
 
         // One beaver walks for the whole group. toTree = true: it vanishes at the tree (joins the beaver there).
         IEnumerator Walk(Vector3 from, Vector3 to, bool toTree)

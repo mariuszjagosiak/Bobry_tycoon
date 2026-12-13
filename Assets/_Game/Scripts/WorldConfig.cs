@@ -53,7 +53,11 @@ namespace BeaverTown
         [Range(0f, 0.5f)] public float bridgeMargin = 0.12f;
 
         [Header("Zoom (1 = the view of 10 x 5.6 units; smaller shows more)")]
-        [Range(0.3f, 1f)] public float minZoom = 0.7f;
+        [Range(0.3f, 1f)] public float minZoom = 0.4f;
+        [Tooltip("Farther out than this the bridge signs grow, so their letters stay readable.")]
+        [Range(0.3f, 1f)] public float signFullSizeZoom = 0.7f;
+        [Tooltip("Farther out than this the numbers over the working beavers are hidden.")]
+        [Range(0.3f, 1f)] public float smallLabelsMinZoom = 0.55f;
         [Range(1f, 4f)] public float maxZoom = 2f;
         [Range(0.3f, 4f)] public float startZoom = 0.75f;
         [Tooltip("One notch of the mouse wheel changes the zoom this many times.")]

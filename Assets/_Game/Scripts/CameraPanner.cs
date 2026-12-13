@@ -25,7 +25,7 @@ namespace BeaverTown
             config = settings;
             hud = hudAnchor;
             world = worldBounds;
-            zoom = target = ZoomMath.Clamp(config.startZoom, config.minZoom, config.maxZoom);
+            zoom = target = ZoomMath.Clamp(config.startZoom, MinZoom, config.maxZoom);
             Resize();
             pan.X = start.x;
             pan.Y = start.y;
@@ -33,9 +33,22 @@ namespace BeaverTown
             Apply();
         }
 
+        /// <summary>minZoom, or more on a screen whose view would not fit into the world there.</summary>
+        public float MinZoom
+        {
+            get
+            {
+                float half = SpriteSheetMath.OrthographicSize(view.pixelWidth, view.pixelHeight);
+                return ZoomMath.Smallest(config.minZoom, half * view.aspect, half, world.width, world.height);
+            }
+        }
+
         void Update()
         {
             if (view == null) return;
+            // The window may have changed its size.
+            zoom = Mathf.Max(zoom, MinZoom);
+            target = Mathf.Max(target, MinZoom);
             TapInput.ThresholdFraction = config.tapThreshold;
             TapInput.Poll();
 
@@ -47,7 +60,7 @@ namespace BeaverTown
                     float unit = Unit();
                     pan.X -= TapInput.PinchDelta.x * unit;
                     pan.Y -= TapInput.PinchDelta.y * unit;
-                    target = ZoomMath.Clamp(zoom * TapInput.PinchFactor, config.minZoom, config.maxZoom);
+                    target = ZoomMath.Clamp(zoom * TapInput.PinchFactor, MinZoom, config.maxZoom);
                     ZoomTo(target, TapInput.PinchCenter);
                 }
             }
@@ -86,7 +99,7 @@ namespace BeaverTown
             if (TapInput.IsOnInterface(at) || !view.pixelRect.Contains(at)) return;
             focus = at;
             target = ZoomMath.Clamp(target * (scroll > 0f ? config.wheelZoomStep : 1f / config.wheelZoomStep),
-                                    config.minZoom, config.maxZoom);
+                                    MinZoom, config.maxZoom);
         }
 
         // One screen pixel in world units.

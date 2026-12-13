@@ -59,6 +59,31 @@ namespace BeaverTown
 
     public static class ZoomMath
     {
+        /// <summary>
+        /// The smallest zoom at which the view is not larger than the world. halfWidth and halfHeight are half
+        /// of the view at zoom 1, in world units.
+        /// </summary>
+        public static float Fit(float halfWidth, float halfHeight, float worldWidth, float worldHeight)
+        {
+            if (!(worldWidth > 0f) || !(worldHeight > 0f)) return 0f;
+            return Math.Max(2f * halfWidth / worldWidth, 2f * halfHeight / worldHeight);
+        }
+
+        /// <summary>How far out the camera may go on this screen.</summary>
+        public static float Smallest(float minZoom, float halfWidth, float halfHeight, float worldWidth, float worldHeight)
+        {
+            return Math.Max(minZoom, Fit(halfWidth, halfHeight, worldWidth, worldHeight));
+        }
+
+        /// <summary>
+        /// A thing of the world that must stay readable: full size down to fullSizeZoom, farther out it grows so
+        /// that it keeps the size it had on the screen there.
+        /// </summary>
+        public static float Grow(float zoom, float fullSizeZoom)
+        {
+            return zoom > 0f && zoom < fullSizeZoom ? fullSizeZoom / zoom : 1f;
+        }
+
         public static float Clamp(float zoom, float min, float max)
         {
             if (float.IsNaN(zoom)) return min;

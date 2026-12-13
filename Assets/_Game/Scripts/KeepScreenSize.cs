@@ -8,6 +8,9 @@ namespace BeaverTown
         /// <summary>1 / zoom, set by the camera.</summary>
         public static float Factor = 1f;
 
+        /// <summary>The zoom of the camera now.</summary>
+        public static float Zoom => Factor > 0f ? 1f / Factor : 1f;
+
         Vector3 normal;
         float used;
 

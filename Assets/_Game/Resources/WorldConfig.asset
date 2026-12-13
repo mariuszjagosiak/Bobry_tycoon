@@ -23,7 +23,9 @@ MonoBehaviour:
   bridgeShift: 0.04
   bridgeStretchMax: 0.2
   bridgeMargin: 0.12
-  minZoom: 0.7
+  minZoom: 0.4
+  signFullSizeZoom: 0.7
+  smallLabelsMinZoom: 0.55
   maxZoom: 2
   startZoom: 0.75
   wheelZoomStep: 1.15
