@@ -32,6 +32,23 @@ namespace BeaverTown
             return Mathf.Max(0, populationCap);
         }
 
+        [Header("Storage")]
+        [Tooltip("The limit of each resource at player level 1.")]
+        [Min(0f)] public double storageBase = 200;
+
+        [Tooltip("The limit grows by this much with every player level.")]
+        [Min(0f)] public double storagePerLevel = 100;
+
+        [Tooltip("Resources with their own numbers. A resource not listed here uses the two numbers above.")]
+        public List<StorageOverride> storageOverrides = new List<StorageOverride>();
+
+        [Tooltip("For the storage building that will come later: the limit is multiplied by this. 1 = no building.")]
+        [Min(0f)] public double storageBuildingMultiplier = 1;
+
+        /// <summary>How much of a resource fits at this player level.</summary>
+        public double StorageCapacity(ResourceType type, int level) =>
+            StorageRules.Capacity(type, level, storageBase, storagePerLevel, storageOverrides, storageBuildingMultiplier);
+
         [Header("Bridges")]
         [Tooltip("How many bridges there are. All of them are there from the start.")]
         [Min(1)] public int bridgeCount = 2;

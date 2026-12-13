@@ -46,6 +46,8 @@ namespace BeaverTown
                 b.LevelProvider = () => progress.Level;
             }
             saveSystem.Init(wallet, Snapshot);
+            // The limit of every resource grows with the player level.
+            wallet.Store.CapacityProvider = type => balance.StorageCapacity(type, progress.Level);
 
             // Everything that listens is created before the trips and the bridges start.
             var windows = gameObject.AddComponent<TripWindows>();
@@ -99,8 +101,8 @@ namespace BeaverTown
             // The trips first (the builders are beavers of the trips), then the bridges.
             // Nothing is saved before all have started (Snapshot gives null until then).
             // The progress loads before the bridges start (it listens for them being built) and draws orders after them.
+            progress.Load(data); // first: the storage limit depends on the player level
             trips.Begin(data);
-            progress.Load(data);
             foreach (BridgeManager b in bridges)
             {
                 b.Begin(data);
@@ -136,7 +138,7 @@ namespace BeaverTown
             {
                 if (pendingToll[i] <= 0.0) continue;
                 if (parts > 0) text.Append(",");
-                text.Append(" +").Append(NumberFormatter.Format(pendingToll[i])).Append(' ').Append(((ResourceType)i).ToString().ToLowerInvariant());
+                text.Append(" +").Append(NumberFormatter.Amount(pendingToll[i])).Append(' ').Append(((ResourceType)i).ToString().ToLowerInvariant());
                 pendingToll[i] = 0.0;
                 parts++;
             }

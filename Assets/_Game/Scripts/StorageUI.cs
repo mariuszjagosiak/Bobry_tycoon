@@ -7,8 +7,8 @@ namespace BeaverTown
 {
     /// <summary>
     /// The storage (uGUI, built from code): the "Storage" button next to "Market" and the window with every
-    /// resource: its icon, name and amount; a locked one is dimmed. In the style of the market window.
-    /// There is no limit of the storage yet (CostText.Amount takes one).
+    /// resource: its icon, name, "amount / limit" and a bar (red when full); a locked one is dimmed. With a full
+    /// resource a hint says how to raise the limit. In the style of the market window.
     /// </summary>
     public class StorageUI : MonoBehaviour
     {
@@ -21,11 +21,17 @@ namespace BeaverTown
             public TMP_Text amount;
             public Image padlock;
             public TMP_Text note;
+            public Image bar;
+            public Image fill;
         }
 
         const int Columns = 3; // three in each inner panel of the window picture
         const float CellWidth = 172f;
         const float PanelSide = 292f;
+        const float BarWidth = 140f, BarHeight = 18f;
+        static readonly Color BarBack = new Color(0.35f, 0.22f, 0.12f, 0.85f);
+        static readonly Color FullRed = new Color(0.82f, 0.17f, 0.12f);
+        TMP_Text hint;
 
         /// <summary>True while the storage window is open (taps in the world are ignored then).</summary>
         public static bool IsOpen { get; private set; }
@@ -70,6 +76,8 @@ namespace BeaverTown
             Transform back = UiKit.MakePicture("StoragePanel", dim, UiSkin.MarketWindow, new Vector2(1410f, 940f), Vector2.zero, 0f, true).transform;
             UiKit.MakeText("StorageTitle", back, Texts.Get("storage.title"), 46, Color.white, new Vector2(500f, 80f), center, new Vector2(0f, 383f), TextAnchor.MiddleCenter, true);
             for (int i = 0; i < ResourceWallet.TypeCount; i++) cells.Add(BuildCell(back, (ResourceType)i, i));
+            hint = UiKit.MakeText("Hint", back, "", 32, FullRed, new Vector2(1000f, 44f), center, new Vector2(0f, -205f), TextAnchor.MiddleCenter, true);
+            UiKit.Shrink(hint, 20f);
             Button close = UiKit.MakeButton("CloseButton", back, Texts.Get("common.close"), ButtonSkin.Brown, new Vector2(300f, 84f), center, new Vector2(0f, -309f), 42, out _);
             close.onClick.AddListener(Close);
             panel.SetActive(false);
@@ -91,6 +99,14 @@ namespace BeaverTown
             cell.icon.preserveAspect = true;
             cell.amount = UiKit.MakeText("Amount", root, "", 36, UiKit.Ink, new Vector2(CellWidth - 4f, 40f), center, new Vector2(0f, -98f), TextAnchor.MiddleCenter, true);
             UiKit.Shrink(cell.amount, 18f);
+            RectTransform bar = UiKit.MakeImage("Bar", root, BarBack, new Vector2(BarWidth, BarHeight), center, new Vector2(0f, -132f), false);
+            cell.bar = bar.GetComponent<Image>();
+            cell.bar.sprite = UiSkin.Rounded;
+            // From the left end of the bar.
+            RectTransform fill = UiKit.MakeImage("Fill", bar, Color.white, new Vector2(0f, BarHeight - 6f), new Vector2(0f, 0.5f), new Vector2(3f, 0f), false);
+            fill.pivot = new Vector2(0f, 0.5f);
+            fill.anchoredPosition = new Vector2(3f, 0f);
+            cell.fill = fill.GetComponent<Image>();
             cell.padlock = UiKit.MakePicture("Padlock", cell.frame.transform, UiSkin.Padlock, new Vector2(38f, 45f), new Vector2(0f, 20f));
             cell.note = UiKit.MakeText("Note", cell.frame.transform, "", Readability.LockedFontSize, Color.white,
                                        new Vector2(132f, 34f), center, new Vector2(0f, -36f), TextAnchor.MiddleCenter, true);
@@ -118,8 +134,24 @@ namespace BeaverTown
             if (IsOpen) Refresh(); // tolls and returning beavers change the amounts
         }
 
+        // The green of the Trade button; red when full.
+        static void PaintBar(Cell cell, float part, bool full)
+        {
+            cell.fill.enabled = part > 0f;
+            cell.fill.rectTransform.sizeDelta = new Vector2(Mathf.Max(BarHeight - 6f, (BarWidth - 6f) * part), BarHeight - 6f);
+            if (full)
+            {
+                cell.fill.sprite = UiSkin.Rounded;
+                cell.fill.type = Image.Type.Sliced;
+                cell.fill.pixelsPerUnitMultiplier = 3f;
+                cell.fill.color = FullRed;
+            }
+            else UiSkin.Dress(cell.fill, UiSkin.SliderFill, (BarHeight - 6f) * 0.5f);
+        }
+
         void Refresh()
         {
+            bool anyFull = false;
             foreach (Cell cell in cells)
             {
                 // Without the tolls that the animals still carry.
@@ -131,13 +163,20 @@ namespace BeaverTown
                 var ink = UiKit.Ink;
                 ink.a = known ? 1f : 0.6f;
                 cell.name.color = ink;
-                cell.amount.text = known ? CostText.Amount(have, 0.0) : "";
+                double limit = wallet.Store.Capacity(cell.type);
+                bool full = known && have >= limit - 1e-6;
+                anyFull |= full;
+                cell.amount.text = known ? CostText.Amount(have, double.IsInfinity(limit) ? 0.0 : limit) : "";
+                cell.amount.color = full ? FullRed : ink;
+                cell.bar.gameObject.SetActive(known);
+                if (known) PaintBar(cell, limit > 0.0 ? Mathf.Clamp01((float)(have / limit)) : 1f, full);
                 // Locked: a smaller, higher icon makes room for the word.
                 cell.icon.rectTransform.sizeDelta = known ? new Vector2(100f, 100f) : new Vector2(76f, 76f);
                 cell.icon.rectTransform.anchoredPosition = known ? Vector2.zero : new Vector2(0f, 20f);
                 cell.padlock.enabled = !known;
                 cell.note.text = known ? "" : Texts.Get("market.lockedShort");
             }
+            hint.text = anyFull ? Texts.Get("storage.hint") : "";
         }
     }
 }

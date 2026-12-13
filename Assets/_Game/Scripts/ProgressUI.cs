@@ -17,6 +17,7 @@ namespace BeaverTown
             public TMP_Text body;
             public TMP_Text reward;
             public Button deliver;
+            public TMP_Text deliverLabel;
             public Button skip;
         }
 
@@ -138,7 +139,7 @@ namespace BeaverTown
                 c.reward = UiKit.MakeText("CardReward", card, "", 48, new Color(1f, 0.85f, 0.3f), new Vector2(width, 60f), center, new Vector2(0f, -95f), TextAnchor.MiddleCenter, true);
                 int index = i;
                 var size = new Vector2((step - 90f) * 0.5f, 90f);
-                c.deliver = UiKit.MakeButton("DeliverButton", card, Texts.Get("orders.deliver"), ButtonSkin.Green, size, center, new Vector2(-size.x * 0.5f - 4f, -185f), 34, out _);
+                c.deliver = UiKit.MakeButton("DeliverButton", card, Texts.Get("orders.deliver"), ButtonSkin.Green, size, center, new Vector2(-size.x * 0.5f - 4f, -185f), 34, out c.deliverLabel);
                 c.skip = UiKit.MakeButton("SkipButton", card, Texts.Get("orders.skip"), ButtonSkin.Brown, size, center, new Vector2(size.x * 0.5f + 4f, -185f), 34, out _);
                 c.deliver.onClick.AddListener(() => progress.Deliver(index));
                 c.skip.onClick.AddListener(() => progress.Skip(index));
@@ -205,6 +206,7 @@ namespace BeaverTown
                     card.body.text = Texts.Get("orders.wait", TimeFormatter.Format(slot == null ? 0.0 : OrderBoard.WaitRemaining(slot, now)));
                     card.reward.text = "";
                     card.deliver.interactable = false;
+                    card.deliverLabel.text = Texts.Get("orders.deliver");
                     card.skip.interactable = false;
                     continue;
                 }
@@ -219,8 +221,12 @@ namespace BeaverTown
                       .Append("</color>\n");
                 }
                 card.body.text = sb.ToString().TrimEnd('\n');
-                card.reward.text = Texts.Get("orders.reward", NumberFormatter.Format(slot.xpReward));
+                string reward = Texts.Get("orders.reward", NumberFormatter.Format(slot.xpReward));
+                foreach (OrderRequirement r in slot.rewards)
+                    reward += ", +" + NumberFormatter.Format(r.amount) + " " + r.resource;
+                card.reward.text = reward;
                 card.deliver.interactable = progress.CanDeliver(i);
+                card.deliverLabel.text = Texts.Get(progress.RewardBlocked(i) ? "storage.full" : "orders.deliver");
                 card.skip.interactable = true;
             }
         }

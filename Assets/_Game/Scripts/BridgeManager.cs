@@ -162,7 +162,9 @@ namespace BeaverTown
         {
             double now = TripManager.NowSeconds();
             BridgeLogic.NormalizeClock(bridge, now);
-            BridgeAdvance result = BridgeLogic.Advance(bridge, now, levels, balance.bridgeOfflineCapHours, trips.Logic);
+            var room = new double[ResourceWallet.TypeCount];
+            for (int i = 0; i < room.Length; i++) room[i] = wallet.Store.Free((ResourceType)i);
+            BridgeAdvance result = BridgeLogic.Advance(bridge, now, levels, balance.bridgeOfflineCapHours, trips.Logic, room);
 
             double sum = 0.0;
             for (int i = 0; i < result.Amounts.Length; i++)

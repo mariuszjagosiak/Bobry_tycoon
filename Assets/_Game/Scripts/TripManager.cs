@@ -25,6 +25,8 @@ namespace BeaverTown
         public event Action<Trip, bool> TripReturned;
         /// <summary>Wood came back from one or more trips (total, animate).</summary>
         public event Action<double, bool> WoodReturned;
+        /// <summary>Beavers came back and their wood does not fit.</summary>
+        public event Action StorageWaiting;
 
         public static double NowSeconds()
         {
@@ -78,10 +80,18 @@ namespace BeaverTown
             return logic == null ? null : logic.ToSave(wallet.Wood, SaveSystem.NowUtc());
         }
 
+        /// <summary>No new trip starts while the wood store is full.</summary>
+        public bool StorageFull => !StorageRules.CanStartTrip(wallet.Store);
+
         public bool IsRunning(Trip trip)
         {
             return logic != null && logic.Trips.Contains(trip);
         }
+
+        /// <summary>The beavers are back and hold wood that does not fit.</summary>
+        public bool IsWaiting(Trip trip) => TripLogic.IsWaiting(trip, NowSeconds());
+
+        public int RunningCount => logic == null ? 0 : logic.RunningCount(NowSeconds());
 
         public double RemainingSeconds(Trip trip)
         {
@@ -91,6 +101,7 @@ namespace BeaverTown
         /// <summary>Sends count free beavers to the forest. False (and a warning) if it is not possible.</summary>
         public bool Send(int count)
         {
+            if (StorageFull) return false;
             long now = (long)Math.Floor(NowSeconds());
             if (!logic.TrySend(count, now, (long)Math.Round(TripSeconds), out Trip trip, out string error,
                               balance.forestMaxBeavers, FreeSlots))
@@ -122,20 +133,19 @@ namespace BeaverTown
             FinishDue(true);
         }
 
+        // Also called while loads wait: they go in as soon as there is room.
         void FinishDue(bool animate)
         {
-            List<Trip> finished = logic.CompleteFinished(NowSeconds());
-            if (finished.Count == 0) return;
-
-            double total = 0.0;
-            foreach (Trip trip in finished) total += trip.load;
+            TripDelivery delivery = logic.Deliver(NowSeconds(), wallet.Store.Free(ResourceType.Wood));
+            if (!delivery.Changed) return;
 
             // The wood goes into the store at once and is saved, so nothing is lost if the game closes now.
-            wallet.Add(total);
+            if (delivery.Stored > 0.0) wallet.Add(delivery.Stored);
             saveSystem.SaveNow();
 
-            foreach (Trip trip in finished) TripReturned?.Invoke(trip, animate);
-            WoodReturned?.Invoke(total, animate);
+            foreach (Trip trip in delivery.Arrived) TripReturned?.Invoke(trip, animate);
+            if (delivery.Stored > 0.0) WoodReturned?.Invoke(delivery.Stored, animate);
+            if (delivery.Arrived.Exists(t => logic.Trips.Contains(t))) StorageWaiting?.Invoke();
         }
     }
 }

@@ -26,6 +26,8 @@ namespace BeaverTown
                     foreach (OrderRequirement r in source.requirements ?? new List<OrderRequirement>())
                         slot.requirements.Add(new OrderRequirement { resource = r.resource, amount = r.amount });
                     slot.xpReward = source.xpReward;
+                    foreach (OrderRequirement r in source.rewards ?? new List<OrderRequirement>())
+                        slot.rewards.Add(new OrderRequirement { resource = r.resource, amount = r.amount });
                     slot.state = source.state;
                     slot.waitEndUtc = source.waitEndUtc;
                     slot.waitTotalSeconds = source.waitTotalSeconds;
@@ -48,6 +50,7 @@ namespace BeaverTown
             slot.templateId = "";
             slot.requirements = new List<OrderRequirement>();
             slot.xpReward = 0.0;
+            slot.rewards = new List<OrderRequirement>();
             slot.waitEndUtc = waitEndUtc;
             slot.waitTotalSeconds = waitTotal;
         }
@@ -77,6 +80,9 @@ namespace BeaverTown
                     slot.state = OrderState.Active;
                     slot.templateId = chosen.id;
                     slot.xpReward = chosen.xpReward;
+                    slot.rewards = new List<OrderRequirement>();
+                    foreach (OrderRequirement r in chosen.rewards ?? new List<OrderRequirement>())
+                        slot.rewards.Add(new OrderRequirement { resource = r.resource, amount = r.amount });
                     slot.requirements = new List<OrderRequirement>();
                     foreach (OrderRequirement r in chosen.requirements)
                         slot.requirements.Add(new OrderRequirement { resource = r.resource, amount = r.amount });
@@ -119,7 +125,26 @@ namespace BeaverTown
             return pool[rng.Next(pool.Count)];
         }
 
-        public bool CanDeliver(int index, ResourceWallet wallet)
+        /// <summary>Enough of everything, and the resources given back fit.</summary>
+        public bool CanDeliver(int index, ResourceWallet wallet) => HasEnough(index, wallet) && RewardFits(index, wallet);
+
+        /// <summary>The resources of the reward fit after the cost is taken (xp has no limit).</summary>
+        public bool RewardFits(int index, ResourceWallet wallet)
+        {
+            if (index < 0 || index >= Slots.Count) return false;
+            var cost = new double[ResourceWallet.TypeCount];
+            var reward = new double[ResourceWallet.TypeCount];
+            foreach (OrderRequirement r in Slots[index].requirements) cost[(int)r.resource] += r.amount;
+            foreach (OrderRequirement r in Slots[index].rewards) reward[(int)r.resource] += r.amount;
+            for (int i = 0; i < reward.Length; i++)
+            {
+                var type = (ResourceType)i;
+                if (reward[i] > 0.0 && wallet.Get(type) - cost[i] + reward[i] > wallet.Capacity(type) + 1e-6) return false;
+            }
+            return true;
+        }
+
+        public bool HasEnough(int index, ResourceWallet wallet)
         {
             if (index < 0 || index >= Slots.Count) return false;
             OrderSlot slot = Slots[index];
@@ -158,9 +183,11 @@ namespace BeaverTown
             if (index < 0 || index >= Slots.Count) { error = "no such order"; return false; }
             OrderSlot slot = Slots[index];
             if (slot.state != OrderState.Active) { error = "there is no order in this slot"; return false; }
-            if (!CanDeliver(index, wallet)) { error = "not enough resources"; return false; }
+            if (!HasEnough(index, wallet)) { error = "not enough resources"; return false; }
+            if (!RewardFits(index, wallet)) { error = "storage full"; return false; }
 
             foreach (OrderRequirement r in slot.requirements) wallet.TrySpend(r.resource, r.amount);
+            foreach (OrderRequirement r in slot.rewards) wallet.Add(r.resource, r.amount);
             xpReward = slot.xpReward;
             long wait = (long)Math.Ceiling(Math.Max(0.0, refillSeconds));
             Empty(slot, nowUtc + wait, wait);

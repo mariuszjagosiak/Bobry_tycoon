@@ -70,6 +70,12 @@ namespace BeaverTown
             if (IsOpen || trips == null) return;
             EnsureBuilt();
 
+            if (trips.StorageFull)
+            {
+                ShowMessage(Texts.Get("storage.full"), Texts.Get("trip.title"));
+                return;
+            }
+
             if (trips.FreeCount < 1)
             {
                 ShowMessage(Texts.Get("trip.busy"));
@@ -90,6 +96,12 @@ namespace BeaverTown
         {
             if (IsOpen || trips == null || trip == null) return;
             EnsureBuilt();
+
+            if (trips.IsWaiting(trip))
+            {
+                ShowMessage(Texts.Get("trip.waiting"));
+                return;
+            }
 
             if (trip.boosted)
             {
@@ -166,7 +178,7 @@ namespace BeaverTown
                 {
                     if (i > 0) pays.Append(Texts.Get("bridge.and"));
                     TollPart part = animal.Pays[i];
-                    pays.Append(NumberFormatter.Format(part.Amount)).Append(' ')
+                    pays.Append(NumberFormatter.Amount(part.Amount)).Append(' ')
                         .Append(ResourceNames.Word(part.Resource, part.Amount).ToLowerInvariant());
                 }
                 sb.Append(Texts.Get("bridge.pays", animal.Name, pays.ToString())).Append('\n');
@@ -219,7 +231,7 @@ namespace BeaverTown
             }
             else if (mode == Mode.Boost && !adRunning)
             {
-                if (!trips.IsRunning(boostTrip)) Close(); // the trip came back while the window was open
+                if (!trips.IsRunning(boostTrip) || trips.IsWaiting(boostTrip)) Close(); // the trip came back while the window was open
                 else RefreshBoost();
             }
         }
@@ -244,6 +256,12 @@ namespace BeaverTown
             count = Mathf.Clamp(count, 1, max);
             bool slot = trips.FreeSlots > 0;
             if (ApplySlotsFull(!slot)) return;
+            if (trips.StorageFull) // tolls filled the store while the window was open
+            {
+                bodyText.text = Texts.Get("storage.full");
+                primaryButton.interactable = false;
+                return;
+            }
 
             countText.text = count.ToString();
             bodyText.text = (trips.MaxBeavers > 0 ? Texts.Get("trip.freeMax", free, trips.MaxBeavers) : Texts.Get("trip.free", free)) + "\n" +

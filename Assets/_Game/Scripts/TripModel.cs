@@ -34,5 +34,7 @@ namespace BeaverTown
         public double load;
         /// <summary>True after the trip was boosted (one boost per trip).</summary>
         public bool boosted;
+        /// <summary>The beavers are back (the return was announced). Not saved.</summary>
+        [NonSerialized] public bool home;
     }
 }

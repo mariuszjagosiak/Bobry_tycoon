@@ -409,7 +409,7 @@ namespace BeaverTown
         }
 
         /// <summary>What the counter shows for this amount in the store.</summary>
-        public static double Shown(ResourceType type, double stored) => Math.Max(0.0, stored - held[(int)type]);
+        public static double Shown(ResourceType type, double stored) => Math.Max(0.0, Math.Round(stored - held[(int)type], 6));
 
         static void Move(double[] amounts, double sign)
         {

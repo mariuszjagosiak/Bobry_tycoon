@@ -232,7 +232,7 @@ namespace BeaverTown
         // How much can be given: 0 until both squares are picked.
         double Max()
         {
-            return give == null || get == null ? 0 : MarketLogic.MaxAmount(wallet.Store, give.Value);
+            return give == null || get == null ? 0 : MarketLogic.MaxFitting(wallet.Store, rates, give.Value, get.Value);
         }
 
         // A new pair starts with the smallest amount that gives 1 piece (or with all there is, if that is less).
@@ -304,10 +304,12 @@ namespace BeaverTown
 
         void RefreshConfirm()
         {
-            bool can = MarketLogic.WhyNotTrade(wallet.Store, rates, confirmGive, confirmGet, sources, confirmTimes) == TradeBlock.None;
+            TradeBlock block = MarketLogic.WhyNotTrade(wallet.Store, rates, confirmGive, confirmGet, sources, confirmTimes);
+            bool can = block == TradeBlock.None;
             confirmText.text = MarketLogic.ConfirmText(rates, confirmGive, confirmGet, confirmTimes) +
                                "\n" + CostText.Line(confirmGive, wallet.Store.Get(confirmGive), confirmTimes) +
-                               (can ? "" : "\n<color=" + CostText.Red + ">" + Texts.Get("market.notEnough") + "</color>");
+                               (can ? "" : "\n<color=" + CostText.Red + ">" + (block == TradeBlock.NotEnough ? Texts.Get("market.notEnough")
+                                   : MarketLogic.BlockText(block, confirmGive, MarketLogic.Space(wallet.Store, confirmGet))) + "</color>");
             yesButton.interactable = can;
         }
 

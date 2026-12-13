@@ -28,6 +28,8 @@ namespace BeaverTown
             { "storage.button", "Storage" },
             { "storage.title", "Storage" },
             { "storage.amountLimit", "{0} / {1}" },
+            { "storage.full", "Storage full" },
+            { "storage.hint", "Level up or build storage to raise the limit" },
             { "cost.line", "{0}: {1}" },
             { "market.title", "Riverside Market" },
             { "market.give", "You give" },
@@ -45,6 +47,7 @@ namespace BeaverTown
             { "market.notEnoughOf", "Not enough {0}" },
             { "market.setAmount", "Set an amount" },
             { "market.tooSmall", "Amount too small" },
+            { "market.onlyFit", "Only {0} fit" },
             { "market.done", "Traded: {0} {1} → {2} {3}" },
 
             { "trip.title", "Send beavers to the forest" },
@@ -58,6 +61,9 @@ namespace BeaverTown
             { "trip.busy", "All beavers are busy." },
             { "trip.line", "{0} beaver {1}" },
             { "trip.lines", "{0} beavers {1}" },
+            { "trip.lineWaiting", "{0} beaver waiting" },
+            { "trip.linesWaiting", "{0} beavers waiting" },
+            { "trip.waiting", "Storage full. The beavers wait with the wood." },
 
             { "boost.watch", "Boost (watch ad)" },
             { "boost.no", "No thanks" },

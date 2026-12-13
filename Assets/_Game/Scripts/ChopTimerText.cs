@@ -106,7 +106,9 @@ namespace BeaverTown
 
                 Trip t = sorted[i];
                 int n = t.beaverIds.Count;
-                lines[i].text = Texts.Get(n == 1 ? "trip.line" : "trip.lines", n, TimeFormatter.Format(trips.RemainingSeconds(t)));
+                lines[i].text = trips.IsWaiting(t)
+                    ? Texts.Get(n == 1 ? "trip.lineWaiting" : "trip.linesWaiting", n)
+                    : Texts.Get(n == 1 ? "trip.line" : "trip.lines", n, TimeFormatter.Format(trips.RemainingSeconds(t)));
                 widest = Mathf.Max(widest, lines[i].preferredWidth);
                 count++;
             }

@@ -43,10 +43,13 @@ namespace BeaverTown
         public double Owned(ResourceType type) => wallet.Store.Get(type);
         public int ReadyCount => board == null ? 0 : board.ReadyCount(wallet.Store);
         public bool CanDeliver(int index) => board != null && board.CanDeliver(index, wallet.Store);
+        /// <summary>Everything is there, only the reward does not fit.</summary>
+        public bool RewardBlocked(int index) =>
+            board != null && board.HasEnough(index, wallet.Store) && !board.RewardFits(index, wallet.Store);
 
         public int SlotsForLevel(int level) => TaskSlotLogic.SlotsForLevel(level, balance.taskSlotUnlockLevels);
         public int TotalSlots => SlotsForLevel(Level);
-        public int UsedSlots => TaskSlotLogic.Used(trips.Logic == null ? 0 : trips.Logic.Trips.Count, BuildingCount());
+        public int UsedSlots => TaskSlotLogic.Used(trips.RunningCount, BuildingCount());
         int BuildingCount()
         {
             int count = 0;

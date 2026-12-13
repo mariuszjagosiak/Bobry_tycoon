@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace BeaverTown
 {
@@ -61,6 +62,12 @@ namespace BeaverTown
         /// <summary>One-time xp of each bridge for reaching this level.</summary>
         public double xpReward;
         public float tollIntervalSeconds = 20f;
+        /// <summary>
+        /// What one crossing pays: every good of the animal (its guest line, usually 1) is multiplied by this.
+        /// First balance step (income per hour of one bridge, levels 1-5): 180, 240, 300, 300, 375 before;
+        /// 108, 120, 132, 141, 150 now (60 % at level 1, 40 % at level 5, and an upgrade never lowers it).
+        /// </summary>
+        public double tollPerCrossing = 1.0;
         /// <summary>Where the animals walk on the picture of this level: 0 = its bottom, 1 = its top.</summary>
         public float walkLine = 0.82f;
         /// <summary>The animals cross in turns, in the order they first appear here.</summary>
@@ -107,19 +114,19 @@ namespace BeaverTown
         {
             return new List<BridgeLevel>
             {
-                Level(50, 240f, 1, 5, 30, 20f, SourceIds.TwigDam, Small(), 0.82f),
-                Level(120, 480f, 2, 5, 50, 15f, SourceIds.TwigDam, Small(), 0.82f),
-                Level(200, 900f, 3, 8, 80, 15f, SourceIds.LogDam, Big(), 0.58f),
-                Level(500, 1800f, 5, 5, 120, 15f, SourceIds.LogDam, Big(), 0.58f),
-                Level(1200, 3600f, 7, 5, 200, 12f, SourceIds.LogDam, Big(), 0.58f)
+                Level(50, 240f, 1, 5, 30, 20f, 0.6, SourceIds.TwigDam, Small(), 0.82f),
+                Level(120, 480f, 2, 5, 50, 15f, 0.5, SourceIds.TwigDam, Small(), 0.82f),
+                Level(200, 900f, 3, 8, 80, 15f, 0.44, SourceIds.LogDam, Big(), 0.58f),
+                Level(500, 1800f, 5, 5, 120, 15f, 0.47, SourceIds.LogDam, Big(), 0.58f),
+                Level(1200, 3600f, 7, 5, 200, 12f, 0.4, SourceIds.LogDam, Big(), 0.58f)
             };
         }
 
         static BridgeLevel Level(double wood, float seconds, int playerLevel, int builders, double xp, float interval,
-                                 string source, List<BridgeGuest> guests, float walkLine)
+                                 double toll, string source, List<BridgeGuest> guests, float walkLine)
         {
             return new BridgeLevel { woodCost = wood, buildSeconds = seconds, requiredPlayerLevel = playerLevel, maxBuilders = builders,
-                                     xpReward = xp, tollIntervalSeconds = interval, sourceId = source, guests = guests, walkLine = walkLine };
+                                     xpReward = xp, tollIntervalSeconds = interval, tollPerCrossing = toll, sourceId = source, guests = guests, walkLine = walkLine };
         }
 
         static List<BridgeGuest> Small()
@@ -237,7 +244,7 @@ namespace BeaverTown
                         names.Add(g.animal);
                         pays.Add(new List<TollPart>());
                     }
-                    pays[i].Add(new TollPart(g.resource, g.amount));
+                    pays[i].Add(new TollPart(g.resource, g.amount * Math.Max(0.0, level.tollPerCrossing)));
                 }
             }
             var animals = new TollAnimal[names.Count];
@@ -410,9 +417,11 @@ namespace BeaverTown
         /// One animal crosses every intervalSeconds, in turns (the order of the animals list).
         /// Only the newest capHours of them pay a toll (the older ones still count as crossings).
         /// A negative time counts as 0.
+        /// room = how much of each resource still fits (null = no limit) and is used up here: an animal that pays
+        /// a resource with no room does not come in its turn (nothing is made up for later), the others do.
         /// </summary>
         public static CrossingResult Calculate(BridgeData bridge, double nowUtc, double intervalSeconds, double capHours,
-                                               IList<TollAnimal> animals)
+                                               IList<TollAnimal> animals, double[] room = null)
         {
             var result = new CrossingResult { Amounts = new double[ResourceWallet.TypeCount],
                                               AnimalCounts = new long[animals == null ? 0 : animals.Count] };
@@ -433,7 +442,29 @@ namespace BeaverTown
             long first = bridge.crossings + skipped;
             int kinds = animals.Count;
             int firstAnimal = (int)(first % kinds);
-            for (int i = 0; i < kinds; i++)
+            if (Limited(room))
+            {
+                bool any = false;
+                for (long n = 0; n < counted; n++) // ends early: the room runs out
+                {
+                    int a = (int)((first + n) % kinds);
+                    if (!Fits(animals[a], room))
+                    {
+                        if (!animals.Any(x => Fits(x, room))) break;
+                        continue;
+                    }
+                    if (!any) { any = true; firstAnimal = a; }
+                    result.AnimalCounts[a]++;
+                    foreach (TollPart part in animals[a].Pays)
+                    {
+                        int r = (int)part.Resource;
+                        double paid = Math.Min(Math.Max(0.0, part.Amount), room[r]);
+                        room[r] -= paid;
+                        result.Amounts[r] = Math.Round(result.Amounts[r] + paid, 6);
+                    }
+                }
+            }
+            else for (int i = 0; i < kinds; i++)
             {
                 int offset = (i - firstAnimal + kinds) % kinds; // how many turns after the first one
                 long times = counted / kinds + (offset < counted % kinds ? 1 : 0);
@@ -448,11 +479,26 @@ namespace BeaverTown
             return result;
         }
 
+        static bool Limited(double[] room)
+        {
+            if (room == null) return false;
+            foreach (double r in room) if (!double.IsPositiveInfinity(r)) return true;
+            return false;
+        }
+
+        /// <summary>The animal comes only if every resource it pays still has room.</summary>
+        static bool Fits(TollAnimal animal, double[] room)
+        {
+            foreach (TollPart part in animal.Pays)
+                if (part.Amount > 0.0 && !(room[(int)part.Resource] > 1e-6)) return false;
+            return true;
+        }
+
         /// <summary>Counts the crossings and moves the bridge forward (keeps the part of an interval that is not over yet).</summary>
         public static CrossingResult Apply(BridgeData bridge, double nowUtc, double intervalSeconds, double capHours,
-                                           IList<TollAnimal> animals)
+                                           IList<TollAnimal> animals, double[] room = null)
         {
-            CrossingResult result = Calculate(bridge, nowUtc, intervalSeconds, capHours, animals);
+            CrossingResult result = Calculate(bridge, nowUtc, intervalSeconds, capHours, animals, room);
             if (result.Total > 0)
             {
                 bridge.crossings += result.Total;
@@ -465,31 +511,33 @@ namespace BeaverTown
         /// Brings the bridge up to now. Nothing is paid while it is built or upgraded: the tolls of the old level
         /// count until the start of the upgrade, the tolls of the new level from its end. Only the newest capHours pay.
         /// </summary>
-        public static BridgeAdvance Advance(BridgeData bridge, double nowUtc, IList<BridgeLevel> levels, double capHours, TripLogic beavers)
+        public static BridgeAdvance Advance(BridgeData bridge, double nowUtc, IList<BridgeLevel> levels, double capHours, TripLogic beavers,
+                                            double[] room = null)
         {
             var advance = new BridgeAdvance { Amounts = new double[ResourceWallet.TypeCount], Animal = "" };
             if (bridge.Phase == BridgePhase.Building)
             {
                 // What was earned before the upgrade started.
                 double start = Math.Min(bridge.buildStartUtc, nowUtc);
-                Collect(ref advance, bridge, start, levels, capHours - (nowUtc - start) / 3600.0);
+                Collect(ref advance, bridge, start, levels, capHours - (nowUtc - start) / 3600.0, room);
                 if (bridge.buildEndUtc > nowUtc) return advance;
                 advance.Finished = TryFinishBuild(bridge, nowUtc, beavers);
             }
-            Collect(ref advance, bridge, nowUtc, levels, capHours);
+            Collect(ref advance, bridge, nowUtc, levels, capHours, room);
             return advance;
         }
 
-        static void Collect(ref BridgeAdvance advance, BridgeData bridge, double untilUtc, IList<BridgeLevel> levels, double capHours)
+        static void Collect(ref BridgeAdvance advance, BridgeData bridge, double untilUtc, IList<BridgeLevel> levels, double capHours,
+                            double[] room)
         {
             BridgeLevel level = ForLevel(levels, bridge.level);
             if (level == null) return;
             TollAnimal[] animals = Animals(level);
-            CrossingResult result = Apply(bridge, untilUtc, Interval(level), capHours, animals);
+            CrossingResult result = Apply(bridge, untilUtc, Interval(level), capHours, animals, room);
             if (result.Total == 0) return;
             advance.Total += result.Total;
             for (int i = 0; i < result.Amounts.Length; i++) advance.Amounts[i] += result.Amounts[i];
-            if (result.Counted > 0 && advance.Animal.Length == 0) advance.Animal = animals[result.FirstAnimal].Name;
+            if (result.AnimalCounts[result.FirstAnimal] > 0 && advance.Animal.Length == 0) advance.Animal = animals[result.FirstAnimal].Name;
         }
 
         /// <summary>The xp of the levels reached and not yet rewarded. Gives it only once.</summary>

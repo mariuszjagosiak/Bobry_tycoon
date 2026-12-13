@@ -26,7 +26,15 @@ static class Tests
         if (!ok) { failed++; Console.WriteLine("FAIL: " + what); }
     }
 
-    static readonly GameBalanceData B = new GameBalanceData();
+    // The older tests count the tolls in whole pieces (as the old dams did): 1 per crossing. The real numbers
+    // are tested in StorageTests.
+    static readonly GameBalanceData B = WholeTolls(new GameBalanceData());
+
+    static GameBalanceData WholeTolls(GameBalanceData balance)
+    {
+        foreach (BridgeLevel level in balance.bridgeLevels) level.tollPerCrossing = 1;
+        return balance;
+    }
     static IList<BridgeLevel> L => B.GetBridgeLevels();
 
     static ResourceWallet Wallet(double wood)
@@ -57,6 +65,9 @@ static class Tests
         VillageTests.Run(args[2], args[3]);
         checks += VillageTests.checks;
         failed += VillageTests.failed;
+        StorageTests.Run();
+        checks += StorageTests.checks;
+        failed += StorageTests.failed;
         BankTests.Run(args[2], args[1], args[3]);
         checks += BankTests.checks;
         failed += BankTests.failed;
@@ -66,7 +77,7 @@ static class Tests
 
     static string Show(BridgeLevel l)
     {
-        return l.woodCost + " " + l.buildSeconds + " " + l.requiredPlayerLevel + " " + l.maxBuilders + " " + l.xpReward + " " + l.tollIntervalSeconds + " " + l.sourceId + " " + l.walkLine + " "
+        return l.woodCost + " " + l.buildSeconds + " " + l.requiredPlayerLevel + " " + l.maxBuilders + " " + l.xpReward + " " + l.tollIntervalSeconds + " " + l.sourceId + " " + l.walkLine + " " + l.tollPerCrossing + " "
                + string.Join(",", l.guests.Select(g => g.animal + ":" + g.resource + ":" + g.amount));
     }
 
@@ -90,7 +101,8 @@ static class Tests
             var level = new BridgeLevel { woodCost = int.Parse(part.Substring(0, part.IndexOf('\n'))), buildSeconds = int.Parse(get("buildSeconds")),
                 requiredPlayerLevel = int.Parse(get("requiredPlayerLevel")), maxBuilders = int.Parse(get("maxBuilders")), xpReward = int.Parse(get("xpReward")),
                 tollIntervalSeconds = int.Parse(get("tollIntervalSeconds")), sourceId = get("sourceId"),
-                walkLine = float.Parse(get("walkLine"), System.Globalization.CultureInfo.InvariantCulture) };
+                walkLine = float.Parse(get("walkLine"), System.Globalization.CultureInfo.InvariantCulture),
+                tollPerCrossing = double.Parse(get("tollPerCrossing"), System.Globalization.CultureInfo.InvariantCulture) };
             foreach (Match m in Regex.Matches(part, @"- animal: (\w+)\n\s+resource: (\d+)\n\s+amount: (\d+)"))
                 level.guests.Add(new BridgeGuest(m.Groups[1].Value, (ResourceType)int.Parse(m.Groups[2].Value), int.Parse(m.Groups[3].Value)));
             parsed.Add(level);

@@ -16,6 +16,7 @@ namespace BeaverTown
             trips = tripManager;
             hud = screen;
             trips.WoodReturned += OnWoodReturned;
+            trips.StorageWaiting += OnStorageWaiting;
         }
 
         public void Show(string text)
@@ -28,9 +29,13 @@ namespace BeaverTown
             Show("Beavers returned: +" + NumberFormatter.Format(wood) + " wood");
         }
 
+        void OnStorageWaiting() => Show(Texts.Get("trip.waiting"));
+
         void OnDestroy()
         {
-            if (trips != null) trips.WoodReturned -= OnWoodReturned;
+            if (trips == null) return;
+            trips.WoodReturned -= OnWoodReturned;
+            trips.StorageWaiting -= OnStorageWaiting;
         }
     }
 }

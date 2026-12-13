@@ -36,6 +36,13 @@ namespace BeaverTown
             return Truncate(mantissa) + "e" + exponent.ToString(CultureInfo.InvariantCulture);
         }
 
+        /// <summary>Like Format, but a part of a piece is kept below 1000: tolls pay "0.6".</summary>
+        public static string Amount(double value)
+        {
+            return value > 0 && value < 1000 && value != Math.Floor(value)
+                ? value.ToString("0.##", CultureInfo.InvariantCulture) : Format(value);
+        }
+
         // Cut (not round) to one decimal, so 999.99K never shows as "1000K".
         static string Truncate(double number)
         {

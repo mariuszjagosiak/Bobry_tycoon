@@ -97,7 +97,7 @@ namespace BeaverTown
     }
 
     /// <summary>Why the Trade button cannot be pressed (None = it can).</summary>
-    public enum TradeBlock { None, ChooseGive, ChooseGet, NoOffer, NotEnough, SetAmount, TooSmall }
+    public enum TradeBlock { None, ChooseGive, ChooseGet, NoOffer, NotEnough, SetAmount, TooSmall, StorageFull, OnlyFit }
 
     /// <summary>
     /// Rules of the market (no Unity code, testable outside Unity). There are no coins: resources are swapped,
@@ -156,6 +156,24 @@ namespace BeaverTown
             return wallet == null ? 0.0 : Math.Floor(wallet.Get(give));
         }
 
+        /// <summary>How many whole pieces of a resource still fit (infinity = no limit).</summary>
+        public static double Space(ResourceWallet wallet, ResourceType get) => Math.Floor(wallet.Free(get));
+
+        /// <summary>The most that can be given so that what comes back still fits (0 = nothing).</summary>
+        public static double MaxFitting(ResourceWallet wallet, MarketRates rates, ResourceType give, ResourceType get)
+        {
+            double owned = MaxAmount(wallet, give);
+            double rate = rates == null ? 0.0 : rates.Rate(give, get);
+            if (wallet == null || !(rate > 0.0)) return owned;
+            double space = Space(wallet, get);
+            if (space < 1.0) return 0.0;
+            if (double.IsPositiveInfinity(space) || rates.Received(give, get, owned) <= space) return owned;
+            double n = Math.Min(owned, Math.Floor((space + 1.0) / rate));
+            while (n > 0.0 && rates.Received(give, get, n) > space) n -= 1.0;
+            while (n < owned && rates.Received(give, get, n + 1.0) <= space) n += 1.0;
+            return n;
+        }
+
         /// <summary>The smallest amount that gives at least 1 piece (0 = never).</summary>
         public static double MinAmount(MarketRates rates, ResourceType give, ResourceType get)
         {
@@ -207,13 +225,17 @@ namespace BeaverTown
             if (get == null) return TradeBlock.ChooseGet;
             if (!IsPair(rates, give.Value, get.Value, sources)) return TradeBlock.NoOffer;
             if (MaxAmount(wallet, give.Value) < 1.0) return TradeBlock.NotEnough;
+            double space = Space(wallet, get.Value);
+            if (space < 1.0) return TradeBlock.StorageFull;
             if (!IsWholePositive(amount)) return TradeBlock.SetAmount;
             if (!wallet.CanAfford(give.Value, amount)) return TradeBlock.NotEnough;
-            return rates.Received(give.Value, get.Value, amount) < 1.0 ? TradeBlock.TooSmall : TradeBlock.None;
+            double gain = rates.Received(give.Value, get.Value, amount);
+            if (gain < 1.0) return TradeBlock.TooSmall;
+            return gain > space ? TradeBlock.OnlyFit : TradeBlock.None;
         }
 
         /// <summary>The words for it ("" for None).</summary>
-        public static string BlockText(TradeBlock block, ResourceType? give)
+        public static string BlockText(TradeBlock block, ResourceType? give, double space = 0.0)
         {
             switch (block)
             {
@@ -223,6 +245,8 @@ namespace BeaverTown
                 case TradeBlock.NotEnough: return Texts.Get("market.notEnoughOf", give);
                 case TradeBlock.SetAmount: return Texts.Get("market.setAmount");
                 case TradeBlock.TooSmall: return Texts.Get("market.tooSmall");
+                case TradeBlock.StorageFull: return Texts.Get("storage.full");
+                case TradeBlock.OnlyFit: return Texts.Get("market.onlyFit", NumberFormatter.Format(space));
                 default: return "";
             }
         }
@@ -254,8 +278,13 @@ namespace BeaverTown
             // At least what the smallest trade takes: so a shortage is seen.
             double need = Math.Max(amount, MinAmount(rates, give.Value, get.Value));
             string have = CostText.Line(give.Value, wallet.Get(give.Value), need);
-            return (block == TradeBlock.None ? PreviewText(rates, give.Value, get.Value, amount)
-                                             : "<color=" + CostText.Red + ">" + BlockText(block, give) + "</color>") + "\n" + have;
+            double space = Space(wallet, get.Value);
+            string first = block == TradeBlock.None ? PreviewText(rates, give.Value, get.Value, amount)
+                : "<color=" + CostText.Red + ">" + BlockText(block, give, space) + "</color>";
+            // The amount is held down by the storage: say so.
+            if (block == TradeBlock.None && MaxFitting(wallet, rates, give.Value, get.Value) < MaxAmount(wallet, give.Value))
+                first += "  (" + Texts.Get("market.onlyFit", NumberFormatter.Format(space)) + ")";
+            return first + "\n" + have;
         }
 
         /// <summary>The question of the confirmation window.</summary>
@@ -279,6 +308,7 @@ namespace BeaverTown
             if (!IsWholePositive(amount)) { error = "the amount must be a whole number above 0"; return false; }
             double gain = rates.Received(give, get, amount);
             if (gain < 1.0) { error = "amount too small"; return false; }
+            if (gain > Space(wallet, get)) { error = "storage full"; return false; }
             if (!wallet.TrySpend(give, amount)) { error = "not enough resources"; return false; }
             wallet.Add(get, gain);
             received = gain;

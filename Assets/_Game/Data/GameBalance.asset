@@ -226,6 +226,10 @@ MonoBehaviour:
   - resource: 5
     sources:
     - dam_log
+  storageBase: 200
+  storagePerLevel: 100
+  storageOverrides: []
+  storageBuildingMultiplier: 1
   bridgeCount: 2
   bridgeLevels:
   - woodCost: 50
@@ -233,6 +237,7 @@ MonoBehaviour:
     requiredPlayerLevel: 1
     maxBuilders: 5
     xpReward: 30
+    tollPerCrossing: 0.6
     tollIntervalSeconds: 20
     guests:
     - animal: mouse
@@ -248,6 +253,7 @@ MonoBehaviour:
     requiredPlayerLevel: 2
     maxBuilders: 5
     xpReward: 50
+    tollPerCrossing: 0.5
     tollIntervalSeconds: 15
     guests:
     - animal: mouse
@@ -263,6 +269,7 @@ MonoBehaviour:
     requiredPlayerLevel: 3
     maxBuilders: 8
     xpReward: 80
+    tollPerCrossing: 0.44
     tollIntervalSeconds: 15
     guests:
     - animal: mouse
@@ -287,6 +294,7 @@ MonoBehaviour:
     requiredPlayerLevel: 5
     maxBuilders: 5
     xpReward: 120
+    tollPerCrossing: 0.47
     tollIntervalSeconds: 15
     guests:
     - animal: mouse
@@ -311,6 +319,7 @@ MonoBehaviour:
     requiredPlayerLevel: 7
     maxBuilders: 5
     xpReward: 200
+    tollPerCrossing: 0.4
     tollIntervalSeconds: 12
     guests:
     - animal: mouse

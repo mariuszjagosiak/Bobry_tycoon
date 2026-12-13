@@ -3,6 +3,15 @@ using System.Collections.Generic;
 
 namespace BeaverTown
 {
+    /// <summary>What TripLogic.Deliver did.</summary>
+    public struct TripDelivery
+    {
+        public List<Trip> Arrived;
+        public double Stored;
+        /// <summary>Something changed (save it).</summary>
+        public bool Changed;
+    }
+
     /// <summary>
     /// All rules for beavers and trips (no Unity code, testable outside Unity):
     /// sending a trip, remaining time, finishing trips and the boost.
@@ -280,6 +289,74 @@ namespace BeaverTown
             }
             finished.Sort((a, b) => a.endUtc.CompareTo(b.endUtc));
             return finished;
+        }
+
+        /// <summary>A trip whose beavers are back but whose wood does not fit yet (or is not handled yet).</summary>
+        public static bool IsWaiting(Trip trip, double nowUtc) => trip.endUtc <= nowUtc;
+
+        /// <summary>The trips that are still out: only these take a task slot.</summary>
+        public int RunningCount(double nowUtc)
+        {
+            int count = 0;
+            foreach (Trip t in Trips) if (!IsWaiting(t, nowUtc)) count++;
+            return count;
+        }
+
+        /// <summary>
+        /// Brings home the loads of the trips that are over, as far as there is room (oldest first). Nothing is lost:
+        /// what does not fit stays with the trip, and the beavers that still hold wood stay busy (the others are
+        /// free again). Arrived = the trips that came back now, Stored = the wood to put into the store.
+        /// </summary>
+        public TripDelivery Deliver(double nowUtc, double room)
+        {
+            var result = new TripDelivery { Arrived = new List<Trip>() };
+            var due = Trips.FindAll(t => IsWaiting(t, nowUtc));
+            due.Sort((a, b) => a.endUtc != b.endUtc ? a.endUtc.CompareTo(b.endUtc) : a.id.CompareTo(b.id));
+            foreach (Trip trip in due)
+            {
+                if (!trip.home)
+                {
+                    trip.home = true;
+                    result.Arrived.Add(trip);
+                    result.Changed = true;
+                }
+                double take = Math.Max(0.0, Math.Min(trip.load, room));
+                if (take > 0.0)
+                {
+                    trip.load -= take;
+                    room -= take;
+                    result.Stored += take;
+                    result.Changed = true;
+                }
+                if (trip.load <= 1e-6)
+                {
+                    foreach (int id in trip.beaverIds) Release(id);
+                    Trips.Remove(trip);
+                    result.Changed = true;
+                    continue;
+                }
+                // The last beavers of the group whose share is gone are free.
+                while (trip.beaverIds.Count > 1)
+                {
+                    double others = 0.0;
+                    for (int i = 0; i < trip.beaverIds.Count - 1; i++)
+                    {
+                        Beaver b = FindBeaver(trip.beaverIds[i]);
+                        if (b != null) others += b.capacity;
+                    }
+                    if (others < trip.load - 1e-6) break;
+                    Release(trip.beaverIds[trip.beaverIds.Count - 1]);
+                    trip.beaverIds.RemoveAt(trip.beaverIds.Count - 1);
+                    result.Changed = true;
+                }
+            }
+            return result;
+        }
+
+        void Release(int beaverId)
+        {
+            Beaver beaver = FindBeaver(beaverId);
+            if (beaver != null) beaver.onTrip = false;
         }
 
         /// <summary>

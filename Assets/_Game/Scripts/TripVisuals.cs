@@ -27,6 +27,9 @@ namespace BeaverTown
         TMP_Text countLabel;
         bool treeBeaverShown;
         int walkersGoingToTree; // walkers that have not reached the tree yet
+        int walkersGoingHome;
+        GameObject waiting; // the beaver at the house with wood that does not fit
+        TMP_Text waitingLabel;
         Vector3 doorPosition;
         Vector3 treePosition;
 
@@ -111,7 +114,8 @@ namespace BeaverTown
         {
             if (!animate) return; // it ended while the game was closed: no animation
             // The tree beaver is hidden by Update when the last trip is over, at the same moment.
-            if (treeBeaver != null && trips.Trips.Count == 0) HideTreeBeaver();
+            if (treeBeaver != null && trips.RunningCount == 0) HideTreeBeaver();
+            walkersGoingHome++;
             StartCoroutine(Walk(TreeSpot, doorPosition, false));
         }
 
@@ -122,12 +126,51 @@ namespace BeaverTown
             if (countLabel != null) countLabel.enabled = false;
         }
 
+        void ShowWaiting(int count)
+        {
+            bool show = count > 0 && walkersGoingHome == 0;
+            if (waiting == null)
+            {
+                if (!show) return;
+                waiting = BuildWaiting();
+            }
+            waiting.SetActive(show);
+            waitingLabel.enabled = show && KeepScreenSize.Zoom >= SmallLabelsMinZoom;
+            waitingLabel.text = count.ToString();
+        }
+
+        // A standing beaver in front of the house with the wood icon over its head and how many wait.
+        GameObject BuildWaiting()
+        {
+            var go = new GameObject("WaitingBeaver");
+            if (world != null) go.transform.SetParent(world, true);
+            go.transform.position = doorPosition + new Vector3(-0.3f, -0.35f, 0f);
+            BeaverSpriteAnimator smooth = BeaverSpriteAnimator.Create(go.transform, 8);
+            if (smooth != null) smooth.Play(BeaverState.Idle, Vector2.down);
+            else if (beaverSprite != null)
+                ShapeFactory.Create("Sprite", go.transform, beaverSprite, Color.white, Vector2.zero, Vector2.one, 8);
+            DepthSorted.Add(go);
+
+            float head = smooth != null ? smooth.HeadHeight : 0.6f;
+            ShapeFactory.Create("Logs", go.transform, ResourceIcons.Get(ResourceType.Wood), Color.white,
+                                new Vector2(0f, head + 0.2f), new Vector2(0.35f, 0.35f), DepthOrder.Floating);
+            waitingLabel = WorldText.Create(go.transform, "WaitingCountText", new Vector2(0.24f, head + 0.2f), new Vector2(40f, 14f),
+                                            new Vector2(0f, 0.5f), TextAnchor.MiddleLeft, 12, "");
+            return go;
+        }
+
         void Update()
         {
-            if (treeBeaver == null || trips == null) return;
+            if (trips == null) return;
 
-            int working = 0;
-            foreach (Trip trip in trips.Trips) working += trip.beaverIds.Count;
+            int working = 0, waitingCount = 0;
+            foreach (Trip trip in trips.Trips)
+            {
+                if (trips.IsWaiting(trip)) waitingCount += trip.beaverIds.Count;
+                else working += trip.beaverIds.Count;
+            }
+            ShowWaiting(waitingCount);
+            if (treeBeaver == null) return;
 
             if (!treeBeaverShown && working > 0 && walkersGoingToTree == 0)
             {
@@ -172,6 +215,7 @@ namespace BeaverTown
 
             Destroy(go);
             if (toTree) walkersGoingToTree--;
+            else walkersGoingHome--;
         }
     }
 }

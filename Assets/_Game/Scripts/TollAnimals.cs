@@ -278,7 +278,7 @@ namespace BeaverTown
                                           headHeight + settings.iconSize * 0.5f + 0.05f, 0f);
                 popup.Icon.sprite = ResourceIcons.Get((ResourceType)paid[n]);
                 popup.Icon.transform.localScale = new Vector3(settings.iconSize, settings.iconSize, 1f);
-                popup.Label.text = "+" + NumberFormatter.Format(walker.Amounts[paid[n]]);
+                popup.Label.text = "+" + NumberFormatter.Amount(walker.Amounts[paid[n]]);
                 popup.Icon.enabled = true;
                 popup.Label.enabled = true;
                 Float(popup);

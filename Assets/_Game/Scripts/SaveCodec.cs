@@ -81,7 +81,18 @@ namespace BeaverTown
                     if (i > 0) sb.Append(", ");
                     sb.Append("{ \"resource\": \"").Append(o.requirements[i].resource.ToString()).Append("\", \"amount\": ").Append(Num(o.requirements[i].amount)).Append(" }");
                 }
-                sb.Append("] }");
+                sb.Append("]");
+                if (o.rewards != null && o.rewards.Count > 0) // optional
+                {
+                    sb.Append(", \"rewards\": [");
+                    for (int i = 0; i < o.rewards.Count; i++)
+                    {
+                        if (i > 0) sb.Append(", ");
+                        sb.Append("{ \"resource\": \"").Append(o.rewards[i].resource.ToString()).Append("\", \"amount\": ").Append(Num(o.rewards[i].amount)).Append(" }");
+                    }
+                    sb.Append("]");
+                }
+                sb.Append(" }");
             }
             sb.Append(firstOrder ? "],\n" : "\n  ],\n");
             sb.Append("  \"nextTripId\": ").Append(Int(data.nextTripId)).Append(",\n");
@@ -305,16 +316,25 @@ namespace BeaverTown
 
                 var order = new OrderSlot { slot = (int)slot, templateId = templateId, xpReward = reward, state = state,
                                             waitEndUtc = waitEnd, waitTotalSeconds = waitTotal };
-                foreach (object reqItem in reqList)
-                {
-                    var r = reqItem as Dictionary<string, object>;
-                    if (r == null || !(Get(r, "resource") is string resName) || !Enum.TryParse(resName, false, out ResourceType resource)
-                        || !Enum.IsDefined(typeof(ResourceType), resource)
-                        || !GetNumber(r, "amount", out double amount) || amount <= 0.0)
-                    { error = "bad order requirement"; return false; }
-                    order.requirements.Add(new OrderRequirement { resource = resource, amount = amount });
-                }
+                if (!ReadAmounts(reqList, order.requirements)) { error = "bad order requirement"; return false; }
+                if (d.TryGetValue("rewards", out object rewards)
+                    && (!(rewards is List<object> rewardList) || !ReadAmounts(rewardList, order.rewards)))
+                { error = "bad order reward"; return false; }
                 result.orders.Add(order);
+            }
+            return true;
+        }
+
+        static bool ReadAmounts(List<object> list, List<OrderRequirement> into)
+        {
+            foreach (object item in list)
+            {
+                var r = item as Dictionary<string, object>;
+                if (r == null || !(Get(r, "resource") is string resName) || !Enum.TryParse(resName, false, out ResourceType resource)
+                    || !Enum.IsDefined(typeof(ResourceType), resource)
+                    || !GetNumber(r, "amount", out double amount) || amount <= 0.0)
+                    return false;
+                into.Add(new OrderRequirement { resource = resource, amount = amount });
             }
             return true;
         }

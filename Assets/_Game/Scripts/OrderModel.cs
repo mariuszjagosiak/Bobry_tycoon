@@ -20,6 +20,8 @@ namespace BeaverTown
         public string id = "";
         public List<OrderRequirement> requirements = new List<OrderRequirement>();
         public double xpReward;
+        /// <summary>Resources given for the order (none in the built-in list). They must fit in the store.</summary>
+        public List<OrderRequirement> rewards = new List<OrderRequirement>();
         /// <summary>The player needs at least this level to get this order.</summary>
         public int minLevel = 1;
         /// <summary>True: only after the Twig Dam is built (orders with acorns and nuts).</summary>
@@ -36,6 +38,7 @@ namespace BeaverTown
         public string templateId = "";
         public List<OrderRequirement> requirements = new List<OrderRequirement>();
         public double xpReward;
+        public List<OrderRequirement> rewards = new List<OrderRequirement>();
         public OrderState state = OrderState.Waiting;
         /// <summary>UTC seconds when the waiting is over (while Waiting).</summary>
         public long waitEndUtc;
