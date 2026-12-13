@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace BeaverTown
 {
-    /// <summary>One barter offer of the Riverside Market: give some of one resource, get some of another.</summary>
+    /// <summary>One offer of the old market table. Not used any more; the data is still in GameBalance.</summary>
     [Serializable]
     public class MarketOffer
     {
@@ -11,104 +11,147 @@ namespace BeaverTown
         public double giveAmount;
         public ResourceType receive;
         public double receiveAmount;
+    }
 
-        public MarketOffer() { }
+    /// <summary>What one piece of a resource is worth at the market.</summary>
+    [Serializable]
+    public class ResourceTradeValue
+    {
+        public ResourceType resource;
+        public double tradeValue;
 
-        public MarketOffer(ResourceType give, double giveAmount, ResourceType receive, double receiveAmount)
+        public ResourceTradeValue() { }
+
+        public ResourceTradeValue(ResourceType resource, double tradeValue)
         {
-            this.give = give;
-            this.giveAmount = giveAmount;
-            this.receive = receive;
-            this.receiveAmount = receiveAmount;
+            this.resource = resource;
+            this.tradeValue = tradeValue;
         }
     }
 
-    /// <summary>Why the Trade button cannot be pressed (None = it can).</summary>
-    public enum TradeBlock { None, ChooseGive, ChooseGet, NoOffer, NotEnough, SetAmount }
-
     /// <summary>
-    /// Rules of the market (no Unity code, testable outside Unity). There are no coins: resources are swapped.
-    /// The rates are balanced around these values: 1 Wood = 1 unit, 1 Acorn = 1 Nut = 10/3 units, 1 Apple = 1 Mushroom = 1 Carrot = 4 units.
-    /// No offer gives more value than it takes, so trading in a circle never makes a profit.
+    /// The rates of the market, made from one value for each resource and the fee of the market (no Unity code).
+    /// For one piece of X the player gets value(X) / value(Y) * (1 - fee) pieces of Y.
     /// </summary>
-    public static class MarketLogic
+    public class MarketRates
     {
-        public static List<MarketOffer> DefaultOffers()
+        public const double DefaultFee = 0.30;
+        /// <summary>The fee is kept in these limits: above 0, so trading in a circle always loses.</summary>
+        public const double MinFee = 0.01, MaxFee = 0.95;
+
+        readonly double[] values = new double[ResourceWallet.TypeCount];
+
+        public double Fee { get; }
+
+        /// <param name="custom">Values from the balance. A resource without one has the built-in value, if there is one.</param>
+        public MarketRates(IList<ResourceTradeValue> custom = null, double fee = DefaultFee)
         {
-            return new List<MarketOffer>
+            Fee = double.IsNaN(fee) ? DefaultFee : Math.Max(MinFee, Math.Min(MaxFee, fee));
+            Set(DefaultValues());
+            Set(custom);
+        }
+
+        public static List<ResourceTradeValue> DefaultValues()
+        {
+            return new List<ResourceTradeValue>
             {
-                new MarketOffer(ResourceType.Wood, 12, ResourceType.Acorns, 2),
-                new MarketOffer(ResourceType.Wood, 12, ResourceType.Nuts, 2),
-                new MarketOffer(ResourceType.Acorns, 3, ResourceType.Wood, 10),
-                new MarketOffer(ResourceType.Nuts, 3, ResourceType.Wood, 10),
-                new MarketOffer(ResourceType.Acorns, 3, ResourceType.Nuts, 2),
-                new MarketOffer(ResourceType.Nuts, 3, ResourceType.Acorns, 2),
-                new MarketOffer(ResourceType.Wood, 15, ResourceType.Apples, 2),
-                new MarketOffer(ResourceType.Wood, 15, ResourceType.Mushrooms, 2),
-                new MarketOffer(ResourceType.Wood, 15, ResourceType.Carrots, 2),
-                new MarketOffer(ResourceType.Apples, 3, ResourceType.Wood, 10),
-                new MarketOffer(ResourceType.Mushrooms, 3, ResourceType.Wood, 10),
-                new MarketOffer(ResourceType.Carrots, 3, ResourceType.Wood, 10),
-                new MarketOffer(ResourceType.Apples, 3, ResourceType.Carrots, 2),
-                new MarketOffer(ResourceType.Carrots, 3, ResourceType.Apples, 2)
+                new ResourceTradeValue(ResourceType.Wood, 1),
+                new ResourceTradeValue(ResourceType.Acorns, 5),
+                new ResourceTradeValue(ResourceType.Nuts, 5),
+                new ResourceTradeValue(ResourceType.Apples, 7.5),
+                new ResourceTradeValue(ResourceType.Mushrooms, 7.5),
+                new ResourceTradeValue(ResourceType.Carrots, 7.5)
             };
         }
 
-        /// <summary>
-        /// The resource received needs a source. The resource given needs a source too, unless the player
-        /// already has some of it in store (so it can always be traded away).
-        /// </summary>
-        public static bool IsOfferAvailable(MarketOffer offer, ResourceSources sources, ResourceWallet wallet)
+        void Set(IList<ResourceTradeValue> list)
         {
-            if (!IsValid(offer) || sources == null || wallet == null) return false;
-            return sources.IsResourceAvailable(offer.receive)
-                   && (sources.IsResourceAvailable(offer.give) || wallet.Get(offer.give) > 0.0);
-        }
-
-        /// <summary>The indexes of the offers the player can see.</summary>
-        public static List<int> VisibleOffers(IList<MarketOffer> offers, ResourceSources sources, ResourceWallet wallet)
-        {
-            var visible = new List<int>();
-            for (int i = 0; i < offers.Count; i++)
+            if (list == null) return;
+            foreach (ResourceTradeValue v in list)
             {
-                if (IsOfferAvailable(offers[i], sources, wallet)) visible.Add(i);
+                if (v == null || !IsType(v.resource) || !(v.tradeValue > 0.0) || double.IsInfinity(v.tradeValue)) continue;
+                values[(int)v.resource] = v.tradeValue;
             }
-            return visible;
         }
 
-        /// <summary>A resource can be picked as the one to give: it has a source, or some of it is in store.</summary>
-        public static bool CanGive(ResourceType type, ResourceSources sources, ResourceWallet wallet)
+        /// <summary>0 = this resource has no value and cannot be traded.</summary>
+        public double Value(ResourceType type) => IsType(type) ? values[(int)type] : 0.0;
+
+        /// <summary>Pieces of get for one piece of give (0 = no trade).</summary>
+        public double Rate(ResourceType give, ResourceType get)
         {
-            return sources != null && wallet != null && IsType(type)
-                   && (sources.IsResourceAvailable(type) || wallet.Get(type) > 0.0);
+            if (give == get || Value(give) <= 0.0 || Value(get) <= 0.0) return 0.0;
+            return Value(give) / Value(get) * (1.0 - Fee);
         }
 
-        /// <summary>The indexes of the available offers that take this resource.</summary>
-        public static List<int> GetOffersFor(IList<MarketOffer> offers, ResourceType giveType, ResourceSources sources, ResourceWallet wallet)
+        /// <summary>The whole pieces received for this amount (rounded down).</summary>
+        public double Received(ResourceType give, ResourceType get, double amount)
         {
-            var found = VisibleOffers(offers, sources, wallet);
-            found.RemoveAll(i => offers[i].give != giveType);
-            return found;
+            if (!(amount > 0.0)) return 0.0;
+            double exact = amount * Rate(give, get);
+            if (double.IsInfinity(exact)) return double.MaxValue;
+            return Math.Floor(exact * (1.0 + 1e-12) + 1e-9); // 349.99999999999997 is 350
         }
 
-        /// <summary>The index of the first available offer for this pair, or -1.</summary>
-        public static int FindOffer(IList<MarketOffer> offers, ResourceType giveType, ResourceType getType, ResourceSources sources, ResourceWallet wallet)
+        static bool IsType(ResourceType type) => (int)type >= 0 && (int)type < ResourceWallet.TypeCount;
+    }
+
+    /// <summary>Why the Trade button cannot be pressed (None = it can).</summary>
+    public enum TradeBlock { None, ChooseGive, ChooseGet, NoOffer, NotEnough, SetAmount, TooSmall }
+
+    /// <summary>
+    /// Rules of the market (no Unity code, testable outside Unity). There are no coins: resources are swapped,
+    /// every resource for every other one. Both need an unlocked source.
+    /// </summary>
+    public static class MarketLogic
+    {
+        public static bool IsOpen(ResourceType type, ResourceSources sources)
         {
-            foreach (int i in GetOffersFor(offers, giveType, sources, wallet))
+            return sources != null && (int)type >= 0 && (int)type < ResourceWallet.TypeCount && sources.IsResourceAvailable(type);
+        }
+
+        /// <summary>Two different resources, both unlocked and both with a value.</summary>
+        public static bool IsPair(MarketRates rates, ResourceType give, ResourceType get, ResourceSources sources)
+        {
+            return rates != null && IsOpen(give, sources) && IsOpen(get, sources) && rates.Rate(give, get) > 0.0;
+        }
+
+        public static bool HasAnyPair(MarketRates rates, ResourceSources sources)
+        {
+            for (int i = 0; i < ResourceWallet.TypeCount; i++)
             {
-                if (offers[i].receive == getType) return i;
+                for (int j = 0; j < ResourceWallet.TypeCount; j++)
+                {
+                    if (IsPair(rates, (ResourceType)i, (ResourceType)j, sources)) return true;
+                }
             }
-            return -1;
+            return false;
         }
 
-        /// <summary>The number of trades kept between 1 and max (1 also when nothing can be paid).</summary>
+        /// <summary>The most that can be given: the whole pieces in store.</summary>
+        public static double MaxAmount(ResourceWallet wallet, ResourceType give)
+        {
+            return wallet == null ? 0.0 : Math.Floor(wallet.Get(give));
+        }
+
+        /// <summary>The smallest amount that gives at least 1 piece (0 = never).</summary>
+        public static double MinAmount(MarketRates rates, ResourceType give, ResourceType get)
+        {
+            double rate = rates == null ? 0.0 : rates.Rate(give, get);
+            if (!(rate > 0.0)) return 0.0;
+            double n = Math.Max(1.0, Math.Floor(1.0 / rate));
+            while (rates.Received(give, get, n) < 1.0) n += 1.0;
+            return n;
+        }
+
+        /// <summary>The amount kept between 1 and max (1 also when there is nothing to give).</summary>
         public static double ClampTimes(double times, double max)
         {
             if (!(times >= 1.0) || !(max >= 1.0)) return 1.0;
             return Math.Floor(Math.Min(times, max));
         }
 
-        /// <summary>The number of trades at this slider position (0..1 stands for 1..max).</summary>
+        /// <summary>The amount at this slider position (0..1 stands for 1..max).</summary>
         public static double TimesFromSlider(double position, double max)
         {
             if (!(max > 1.0) || !(position > 0.0)) return 1.0;
@@ -122,15 +165,9 @@ namespace BeaverTown
             return (ClampTimes(times, max) - 1.0) / (max - 1.0);
         }
 
-        /// <summary>The "Trade" button: both sides picked (index), at least 1 trade and enough to pay for it.</summary>
-        public static bool CanPressTrade(ResourceWallet wallet, IList<MarketOffer> offers, int index, double times)
-        {
-            return offers != null && index >= 0 && index < offers.Count && times >= 1.0 && CanTrade(wallet, offers[index], times);
-        }
-
         /// <summary>
         /// The one number under the icon of a square: what you own (You give) or what you would get (You get;
-        /// receive = per trade, 0 = no trade for this pair). A locked resource shows no number at all.
+        /// receive = for the chosen amount, 0 = none). A locked resource shows no number at all.
         /// </summary>
         public static string CellNumber(bool isGive, bool available, double owned, double receive, bool selected, double times)
         {
@@ -141,16 +178,16 @@ namespace BeaverTown
         }
 
         /// <summary>The first thing that keeps the Trade button gray, in the order the player does things.</summary>
-        public static TradeBlock WhyNotTrade(ResourceWallet wallet, IList<MarketOffer> offers, ResourceType? give, ResourceType? get,
-                                             ResourceSources sources, double times)
+        public static TradeBlock WhyNotTrade(ResourceWallet wallet, MarketRates rates, ResourceType? give, ResourceType? get,
+                                             ResourceSources sources, double amount)
         {
             if (give == null) return TradeBlock.ChooseGive;
             if (get == null) return TradeBlock.ChooseGet;
-            int index = offers == null ? -1 : FindOffer(offers, give.Value, get.Value, sources, wallet);
-            if (index < 0) return TradeBlock.NoOffer;
-            if (MaxTrades(wallet, offers[index]) < 1.0) return TradeBlock.NotEnough;
-            if (!IsWholePositive(times)) return TradeBlock.SetAmount;
-            return CanTrade(wallet, offers[index], times) ? TradeBlock.None : TradeBlock.NotEnough;
+            if (!IsPair(rates, give.Value, get.Value, sources)) return TradeBlock.NoOffer;
+            if (MaxAmount(wallet, give.Value) < 1.0) return TradeBlock.NotEnough;
+            if (!IsWholePositive(amount)) return TradeBlock.SetAmount;
+            if (!wallet.CanAfford(give.Value, amount)) return TradeBlock.NotEnough;
+            return rates.Received(give.Value, get.Value, amount) < 1.0 ? TradeBlock.TooSmall : TradeBlock.None;
         }
 
         /// <summary>The words for it ("" for None).</summary>
@@ -163,119 +200,57 @@ namespace BeaverTown
                 case TradeBlock.NoOffer: return Texts.Get("market.noPair");
                 case TradeBlock.NotEnough: return Texts.Get("market.notEnoughOf", give);
                 case TradeBlock.SetAmount: return Texts.Get("market.setAmount");
+                case TradeBlock.TooSmall: return Texts.Get("market.tooSmall");
                 default: return "";
             }
         }
 
         /// <summary>What a tap on a "You get" square says when it cannot be picked, or null when it can.</summary>
-        public static string TapText(IList<MarketOffer> offers, ResourceType? give, ResourceType get, ResourceSources sources, ResourceWallet wallet)
+        public static string TapText(MarketRates rates, ResourceType? give, ResourceType get, ResourceSources sources)
         {
-            if (sources == null || !sources.IsResourceAvailable(get)) return Texts.Get("market.locked");
-            if (give == null) return Texts.Get("market.chooseGive");
-            return FindOffer(offers, give.Value, get, sources, wallet) < 0 ? Texts.Get("market.noPair") : null;
+            if (!IsOpen(get, sources)) return Texts.Get("market.locked");
+            return give != null && !IsPair(rates, give.Value, get, sources) ? Texts.Get("market.noPair") : null;
         }
 
-        /// <summary>"36 Wood → 6 Acorns"</summary>
-        public static string PreviewText(MarketOffer offer, double times)
+        /// <summary>"15 Wood → 1 Apple"</summary>
+        public static string PreviewText(MarketRates rates, ResourceType give, ResourceType get, double amount)
         {
-            if (!IsValid(offer) || !IsWholePositive(times)) return "";
-            double paid = offer.giveAmount * times, got = offer.receiveAmount * times;
-            return NumberFormatter.Format(paid) + " " + ResourceNames.Word(offer.give, paid) + " → " +
-                   NumberFormatter.Format(got) + " " + ResourceNames.Word(offer.receive, got);
+            if (rates == null || rates.Rate(give, get) <= 0.0 || !IsWholePositive(amount)) return "";
+            double got = rates.Received(give, get, amount);
+            return NumberFormatter.Format(amount) + " " + ResourceNames.Word(give, amount) + " → " +
+                   NumberFormatter.Format(got) + " " + ResourceNames.Word(get, got);
         }
 
-        public static bool IsValid(MarketOffer offer)
+        /// <summary>The question of the confirmation window.</summary>
+        public static string ConfirmText(MarketRates rates, ResourceType give, ResourceType get, double amount)
         {
-            return offer != null && offer.give != offer.receive
-                   && IsType(offer.give) && IsType(offer.receive)
-                   && IsPositive(offer.giveAmount) && IsPositive(offer.receiveAmount);
-        }
-
-        /// <summary>
-        /// The offers the game uses: the valid ones from the list, or the built-in ones if there are none.
-        /// Wood can always be traded for everything else (so the player cannot get stuck):
-        /// a missing Wood offer is added from the built-in list.
-        /// </summary>
-        public static List<MarketOffer> ResolveOffers(IList<MarketOffer> custom)
-        {
-            var offers = new List<MarketOffer>();
-            if (custom != null)
-            {
-                foreach (MarketOffer offer in custom)
-                {
-                    if (IsValid(offer)) offers.Add(offer);
-                }
-            }
-            if (offers.Count == 0) return DefaultOffers();
-
-            foreach (MarketOffer fallback in DefaultOffers())
-            {
-                if (fallback.give != ResourceType.Wood) continue;
-                if (!offers.Exists(o => o.give == ResourceType.Wood && o.receive == fallback.receive)) offers.Add(fallback);
-            }
-            return offers;
-        }
-
-        /// <summary>How many times the offer can be paid for now (a whole number, 0 = not even once).</summary>
-        public static double MaxTrades(ResourceWallet wallet, MarketOffer offer)
-        {
-            if (wallet == null || !IsValid(offer)) return 0.0;
-            double have = wallet.Get(offer.give);
-            double times = Math.Floor(have / offer.giveAmount);
-            if (double.IsInfinity(times)) times = double.MaxValue;
-            if (times > 0.0 && times * offer.giveAmount > have) times -= 1.0; // rounding
-            return times > 0.0 ? times : 0.0;
-        }
-
-        public static bool CanTrade(ResourceWallet wallet, MarketOffer offer, double times)
-        {
-            return wallet != null && IsValid(offer) && IsWholePositive(times)
-                   && wallet.CanAfford(offer.give, offer.giveAmount * times);
-        }
-
-        /// <summary>The question of the confirmation window, with the amounts of all the trades together.</summary>
-        public static string ConfirmText(MarketOffer offer, double times)
-        {
-            if (!IsValid(offer) || !IsWholePositive(times)) return "";
-            return "Are you sure?\nTrade " + NumberFormatter.Format(offer.giveAmount * times) + " " + offer.give +
-                   " for " + NumberFormatter.Format(offer.receiveAmount * times) + " " + offer.receive + "?";
+            if (PreviewText(rates, give, get, amount).Length == 0) return "";
+            return "Are you sure?\nTrade " + NumberFormatter.Format(amount) + " " + give +
+                   " for " + NumberFormatter.Format(rates.Received(give, get, amount)) + " " + get + "?";
         }
 
         /// <summary>
-        /// Trades offers[index] several times at once. All or nothing: on an error the wallet is not changed.
+        /// Gives amount pieces and receives the whole pieces they are worth. All or nothing: on an error the
+        /// wallet is not changed. A trade that would give 0 pieces is refused.
         /// </summary>
-        public static bool TryTrade(ResourceWallet wallet, IList<MarketOffer> offers, int index, double times, ResourceSources sources, out string error)
+        public static bool TryTrade(ResourceWallet wallet, MarketRates rates, ResourceType give, ResourceType get, double amount,
+                                    ResourceSources sources, out double received, out string error)
         {
+            received = 0.0;
             error = null;
-            if (wallet == null || offers == null || index < 0 || index >= offers.Count || !IsValid(offers[index]))
-            {
-                error = "unknown offer";
-                return false;
-            }
-            if (!IsWholePositive(times)) { error = "the number of trades must be a whole number above 0"; return false; }
-
-            MarketOffer offer = offers[index];
-            if (sources == null || !sources.IsResourceAvailable(offer.receive)) { error = "resource not available yet"; return false; }
-            if (!wallet.TrySpend(offer.give, offer.giveAmount * times)) { error = "not enough resources"; return false; }
-            double gain = offer.receiveAmount * times;
-            if (double.IsInfinity(gain)) gain = double.MaxValue;
-            wallet.Add(offer.receive, gain);
+            if (wallet == null || !IsPair(rates, give, get, sources)) { error = "no such trade"; return false; }
+            if (!IsWholePositive(amount)) { error = "the amount must be a whole number above 0"; return false; }
+            double gain = rates.Received(give, get, amount);
+            if (gain < 1.0) { error = "amount too small"; return false; }
+            if (!wallet.TrySpend(give, amount)) { error = "not enough resources"; return false; }
+            wallet.Add(get, gain);
+            received = gain;
             return true;
         }
 
-        static bool IsType(ResourceType type)
+        static bool IsWholePositive(double amount)
         {
-            return (int)type >= 0 && (int)type < ResourceWallet.TypeCount;
-        }
-
-        static bool IsPositive(double value)
-        {
-            return value > 0.0 && !double.IsInfinity(value); // false for NaN
-        }
-
-        static bool IsWholePositive(double times)
-        {
-            return IsPositive(times) && Math.Floor(times) == times;
+            return amount > 0.0 && !double.IsInfinity(amount) && Math.Floor(amount) == amount;
         }
     }
 }

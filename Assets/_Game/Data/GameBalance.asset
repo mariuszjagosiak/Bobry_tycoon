@@ -196,6 +196,20 @@ MonoBehaviour:
     giveAmount: 3
     receive: 3
     receiveAmount: 2
+  tradeValues:
+  - resource: 0
+    tradeValue: 1
+  - resource: 1
+    tradeValue: 5
+  - resource: 2
+    tradeValue: 5
+  - resource: 3
+    tradeValue: 7.5
+  - resource: 4
+    tradeValue: 7.5
+  - resource: 5
+    tradeValue: 7.5
+  marketFee: 0.3
   resourceUnlockRules:
   - resource: 1
     sources:

@@ -39,6 +39,7 @@ namespace BeaverTown
             { "market.noPair", "No trade offered for this pair" },
             { "market.notEnoughOf", "Not enough {0}" },
             { "market.setAmount", "Set an amount" },
+            { "market.tooSmall", "Amount too small" },
             { "market.done", "Traded: {0} {1} → {2} {3}" },
 
             { "trip.title", "Send beavers to the forest" },

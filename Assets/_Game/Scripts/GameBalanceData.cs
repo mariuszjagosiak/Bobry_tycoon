@@ -97,8 +97,15 @@ namespace BeaverTown
         [Min(0.1f)] public float buildPowerExponent = 0.5f;
 
         [Header("Riverside Market")]
-        [Tooltip("Barter offers. Empty = the built-in list. Wood offers for Acorns and Nuts are always there.")]
+        [Tooltip("NOT USED any more: the old table of offers. The market works with the values below.")]
         public List<MarketOffer> marketOffers = new List<MarketOffer>();
+
+        [Tooltip("The value of one piece of each resource: for one X the player gets value(X) / value(Y) * (1 - fee) of Y. A new resource needs one entry with one number; without it, it cannot be traded.")]
+        public List<ResourceTradeValue> tradeValues = MarketRates.DefaultValues();
+
+        // Later the fee should depend on how hard a resource is to get; for now it is one value for all.
+        [Tooltip("The part of the value the market keeps (0.3 = 30 %). Above 0, so trading in a circle always loses. Later it should depend on how hard a resource is to get; for now it is the same for all.")]
+        public double marketFee = MarketRates.DefaultFee;
 
         [Tooltip("Which sources unlock which resource (one of them is enough). A resource not listed here uses the built-in rule. Wood is always available. Source ids: dam_twig, dam_log.")]
         public List<ResourceUnlockRule> resourceUnlockRules = ResourceSources.DefaultRules();

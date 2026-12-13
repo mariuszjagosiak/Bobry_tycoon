@@ -219,67 +219,61 @@ static class Tests
         Check(xp == 130 && x.xpLevel == 3 && BridgeLogic.ClaimXp(x, L) == 0, "xp levels 2 and 3 once");
     }
 
-    static void TradeReasons(string asset)
+    static List<ResourceTradeValue> ReadValues(string asset)
+    {
+        return Regex.Matches(File.ReadAllText(asset).Replace("\r", ""), @"- resource: (\d+)\n\s*tradeValue: ([\d.]+)").Cast<Match>()
+            .Select(m => new ResourceTradeValue((ResourceType)int.Parse(m.Groups[1].Value),
+                                                double.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture))).ToList();
+    }
+
+    static readonly ResourceType[] Six = { ResourceType.Wood, ResourceType.Acorns, ResourceType.Nuts, ResourceType.Apples, ResourceType.Mushrooms, ResourceType.Carrots };
+
+    static ResourceSources BothDams()
     {
         var all = new ResourceSources();
         all.Unlock(SourceIds.TwigDam); all.Unlock(SourceIds.LogDam);
-        var offers = MarketLogic.DefaultOffers();
-
-        // The whole table of pairs: a rate or none.
-        var pairs = new Dictionary<ResourceType, string>
-        {
-            { ResourceType.Wood, "Acorns Nuts Apples Mushrooms Carrots" }, { ResourceType.Acorns, "Wood Nuts" }, { ResourceType.Nuts, "Wood Acorns" },
-            { ResourceType.Apples, "Wood Carrots" }, { ResourceType.Mushrooms, "Wood" }, { ResourceType.Carrots, "Wood Apples" }
-        };
-        var full = new ResourceWallet();
-        full.AddToAll(1000);
-        foreach (var row in pairs)
-            foreach (ResourceType get in row.Value.Split(' ').Select(n => (ResourceType)Enum.Parse(typeof(ResourceType), n)))
-                Check(MarketLogic.WhyNotTrade(full, offers, row.Key, get, all, 1) == TradeBlock.None, "trade on " + row.Key + " " + get);
-        foreach (var row in pairs)
-            foreach (ResourceType get in new[] { ResourceType.Wood, ResourceType.Acorns, ResourceType.Nuts, ResourceType.Apples, ResourceType.Mushrooms, ResourceType.Carrots })
-                if (!row.Value.Split(' ').Contains(get.ToString()))
-                    Check(MarketLogic.WhyNotTrade(full, offers, row.Key, get, all, 1) == TradeBlock.NoOffer
-                          && MarketLogic.TapText(offers, row.Key, get, all, full) == "No trade offered for this pair", "no rate " + row.Key + " " + get);
-
-        // Each reason and its words.
-        ResourceType? wood = ResourceType.Wood, apples = ResourceType.Apples, none = null;
-        var poor = Wallet(14);
-        Func<ResourceWallet, ResourceType?, ResourceType?, double, string> why = (w, g, r, n) =>
-            MarketLogic.BlockText(MarketLogic.WhyNotTrade(w, offers, g, r, all, n), g);
-        Check(why(full, none, none, 1) == "Choose what you give" && why(full, none, apples, 1) == "Choose what you give", "choose give");
-        Check(why(full, wood, none, 1) == "Choose what you get", "choose get");
-        Check(why(full, wood, wood, 1) == "No trade offered for this pair", "no pair");
-        Check(why(poor, wood, apples, 1) == "Not enough Wood", "not enough for one");
-        Check(why(Wallet(15), wood, apples, 2) == "Not enough Wood", "not enough for two");
-        Check(why(full, wood, apples, 0) == "Set an amount" && why(full, wood, apples, 1.5) == "Set an amount", "set an amount");
-        Check(why(Wallet(15), wood, apples, 1) == "", "wood for apples is on with 15 wood");
-        Check(MarketLogic.WhyNotTrade(full, null, wood, apples, all, 1) == TradeBlock.NoOffer, "no offer list");
-
-        // Also with the offers of the balance file, as in the game.
-        var balance = new GameBalanceData { marketOffers = ReadOffers(asset) };
-        var real = MarketLogic.ResolveOffers(balance.marketOffers);
-        Check(balance.marketOffers.Count == 14, "offers read from the asset " + balance.marketOffers.Count);
-        Check(MarketLogic.WhyNotTrade(Wallet(500), real, wood, apples, all, 3) == TradeBlock.None
-              && MarketLogic.PreviewText(real[MarketLogic.FindOffer(real, ResourceType.Wood, ResourceType.Apples, all, full)], 3) == "45 Wood → 6 Apples", "asset: wood for apples");
-
-        // Summary words, one and many.
-        Check(MarketLogic.PreviewText(new MarketOffer(ResourceType.Apples, 1, ResourceType.Wood, 1), 1) == "1 Apple → 1 Wood", "one apple");
-
-        // Before the Log Dam: apples are locked, a tap says so.
-        var early = new ResourceSources();
-        early.Unlock(SourceIds.TwigDam);
-        Check(MarketLogic.TapText(offers, wood, ResourceType.Apples, early, full) == "Not available yet"
-              && MarketLogic.TapText(offers, none, ResourceType.Acorns, early, full) == "Choose what you give"
-              && MarketLogic.TapText(offers, wood, ResourceType.Acorns, early, full) == null, "taps");
+        return all;
     }
 
-    static List<MarketOffer> ReadOffers(string asset)
+    static void TradeReasons(string asset)
     {
-        string block = Regex.Match(File.ReadAllText(asset).Replace("\r", ""), @"  marketOffers:\n((?:  - .*\n|    .*\n)+)").Groups[1].Value;
-        return Regex.Matches(block, @"give: (\d+)\n\s*giveAmount: ([\d.]+)\n\s*receive: (\d+)\n\s*receiveAmount: ([\d.]+)").Cast<Match>()
-            .Select(m => new MarketOffer((ResourceType)int.Parse(m.Groups[1].Value), double.Parse(m.Groups[2].Value),
-                                         (ResourceType)int.Parse(m.Groups[3].Value), double.Parse(m.Groups[4].Value))).ToList();
+        var all = BothDams();
+        var rates = new MarketRates();
+        var full = new ResourceWallet();
+        full.AddToAll(1000);
+        ResourceType? wood = ResourceType.Wood, apples = ResourceType.Apples, none = null;
+        Func<ResourceWallet, ResourceType?, ResourceType?, double, string> why = (w, g, r, n) =>
+            MarketLogic.BlockText(MarketLogic.WhyNotTrade(w, rates, g, r, all, n), g);
+
+        // Every pair of different resources is open.
+        foreach (var g in Six)
+            foreach (var r in Six)
+                Check(MarketLogic.WhyNotTrade(full, rates, g, r, all, 100) == (g == r ? TradeBlock.NoOffer : TradeBlock.None)
+                      && (MarketLogic.TapText(rates, g, r, all) == null) == (g != r), "pair " + g + " " + r);
+
+        // Each reason and its words.
+        Check(why(full, none, none, 1) == "Choose what you give" && why(full, none, apples, 1) == "Choose what you give", "choose give");
+        Check(why(full, wood, none, 1) == "Choose what you get", "choose get");
+        Check(why(full, wood, wood, 1) == "No trade offered for this pair", "same resource");
+        Check(why(Wallet(0), wood, apples, 1) == "Not enough Wood" && why(Wallet(0.5), wood, apples, 1) == "Not enough Wood", "nothing to give");
+        Check(why(Wallet(15), wood, apples, 16) == "Not enough Wood", "more than there is");
+        Check(why(full, wood, apples, 0) == "Set an amount" && why(full, wood, apples, 1.5) == "Set an amount", "set an amount");
+        Check(why(full, wood, apples, 10) == "Amount too small" && why(full, wood, apples, 11) == "", "amount too small under 11 wood");
+        Check(why(Wallet(15), wood, apples, 15) == "", "15 wood for apples");
+
+        Check(MarketLogic.PreviewText(rates, ResourceType.Wood, ResourceType.Apples, 15) == "15 Wood → 1 Apple", "preview one");
+        Check(MarketLogic.PreviewText(rates, ResourceType.Apples, ResourceType.Wood, 1) == "1 Apple → 5 Wood", "preview one apple");
+        Check(MarketLogic.PreviewText(rates, ResourceType.Wood, ResourceType.Acorns, 100) == "100 Wood → 14 Acorns", "preview many");
+        Check(MarketLogic.PreviewText(rates, ResourceType.Wood, ResourceType.Wood, 5) == "" && MarketLogic.PreviewText(rates, ResourceType.Wood, ResourceType.Apples, 0) == "", "no preview");
+
+        // Before the Log Dam: apples are locked, a tap says so; "You get" can be picked first.
+        var early = new ResourceSources();
+        early.Unlock(SourceIds.TwigDam);
+        Check(MarketLogic.TapText(rates, wood, ResourceType.Apples, early) == "Not available yet"
+              && MarketLogic.TapText(rates, none, ResourceType.Acorns, early) == null
+              && MarketLogic.TapText(rates, wood, ResourceType.Acorns, early) == null, "taps");
+        Check(MarketLogic.WhyNotTrade(full, rates, apples, wood, early, 5) == TradeBlock.NoOffer, "a locked resource cannot be given, also from a stock");
+        Check(!MarketLogic.HasAnyPair(rates, new ResourceSources()) && MarketLogic.HasAnyPair(rates, early), "any pair");
     }
 
     static void Buildings()
@@ -601,78 +595,113 @@ static class Tests
         Check(one.TryDeliver(0, w, 0, 30, out double xp, out _) && xp == 60 && w.Get(ResourceType.Apples) == 0 && w.Get(ResourceType.Carrots) == 0, "deliver");
     }
 
-    static double Value(ResourceType t) => t == ResourceType.Wood ? 1 : (t == ResourceType.Acorns || t == ResourceType.Nuts) ? 10.0 / 3 : 4;
-
     static void Market(string asset)
     {
-        string text = File.ReadAllText(asset).Replace("\r\n", "\n");
-        var custom = new List<MarketOffer>();
-        foreach (Match m in Regex.Matches(text, @"- give: (\d+)\n\s+giveAmount: (\d+)\n\s+receive: (\d+)\n\s+receiveAmount: (\d+)"))
-            custom.Add(new MarketOffer((ResourceType)int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value), (ResourceType)int.Parse(m.Groups[3].Value), int.Parse(m.Groups[4].Value)));
-        var offers = MarketLogic.ResolveOffers(custom);
-        Func<MarketOffer, string> show = o => o.giveAmount + " " + o.give + ">" + o.receiveAmount + " " + o.receive;
-        Check(offers.Count == 14 && offers.Select(show).SequenceEqual(MarketLogic.DefaultOffers().Select(show)), "asset offers = built-in, 14");
+        // The balance file has the built-in values and fee.
+        var read = ReadValues(asset);
+        Check(read.Count == 6 && read.Select(v => v.resource + ":" + v.tradeValue).SequenceEqual(MarketRates.DefaultValues().Select(v => v.resource + ":" + v.tradeValue)), "asset values = built-in");
+        Check(Regex.IsMatch(File.ReadAllText(asset), @"marketFee: 0\.3\r?\n"), "asset fee");
+        var rates = new MarketRates(read, B.marketFee);
+        Check(rates.Fee == 0.3 && B.tradeValues.Count == 6, "fee");
+        var all = BothDams();
 
-        for (int i = 0; i < offers.Count; i++)
+        // For 100 pieces given.
+        double[,] table =
         {
-            double gets = offers[i].receiveAmount * Value(offers[i].receive), pays = offers[i].giveAmount * Value(offers[i].give);
-            Check(i < 6 ? gets <= pays + 1e-9 : gets < pays, "offer value: " + show(offers[i]));
-        }
-        // No cycle of offers gains: longest path of log(rate) must settle (Bellman-Ford).
-        int n = ResourceWallet.TypeCount;
-        var way = new double[n, n];
-        for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) way[i, j] = double.NegativeInfinity;
-        foreach (var o in offers) way[(int)o.give, (int)o.receive] = Math.Max(way[(int)o.give, (int)o.receive], Math.Log(o.receiveAmount / o.giveAmount));
-        for (int k = 0; k < n; k++) for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) way[i, j] = Math.Max(way[i, j], way[i, k] + way[k, j]);
-        for (int i = 0; i < n; i++) Check(!(way[i, i] >= 0), "no profitable cycle " + i);
+            {   0,  14,  14,   9,   9,   9 },
+            { 350,   0,  70,  46,  46,  46 },
+            { 350,  70,   0,  46,  46,  46 },
+            { 525, 105, 105,   0,  70,  70 },
+            { 525, 105, 105,  70,   0,  70 },
+            { 525, 105, 105,  70,  70,   0 }
+        };
+        for (int i = 0; i < 6; i++)
+            for (int j = 0; j < 6; j++)
+                Check(rates.Received(Six[i], Six[j], 100) == table[i, j], "100 " + Six[i] + " -> " + Six[j] + " = " + rates.Received(Six[i], Six[j], 100));
 
-        var all = new ResourceSources(); all.Unlock(SourceIds.TwigDam); all.Unlock(SourceIds.LogDam);
-        Check(MarketLogic.VisibleOffers(offers, all, new ResourceWallet()).Count == 14, "all offers with both dams");
-        Check(MarketLogic.ConfirmText(offers[7], 10) == "Are you sure?\nTrade 150 Wood for 20 Mushrooms?", "confirm text");
+        // Never a gain: every circle of 2 and of 3 trades, with many amounts, comes back with less.
+        Func<double, ResourceType[], double> round = (amount, way) =>
+        {
+            for (int k = 0; k < way.Length; k++) amount = rates.Received(way[k], way[(k + 1) % way.Length], amount);
+            return amount;
+        };
+        var amounts = Enumerable.Range(1, 2000).Select(n => (double)n).Concat(new[] { 1e6, 1e9, 1e15, 1e300 }).ToArray();
+        foreach (var a in Six)
+            foreach (var b in Six)
+            {
+                if (a == b) continue;
+                Check(amounts.All(n => round(n, new[] { a, b }) < n), "no gain " + a + " " + b);
+                foreach (var c in Six)
+                    if (c != a && c != b)
+                        Check(amounts.All(n => round(n, new[] { a, b, c }) < n), "no gain " + a + " " + b + " " + c);
+            }
+
+        // The smallest amount that gives 1 piece.
+        foreach (var a in Six)
+            foreach (var b in Six)
+            {
+                if (a == b) continue;
+                double min = MarketLogic.MinAmount(rates, a, b);
+                Check(rates.Received(a, b, min) >= 1 && (min == 1 || rates.Received(a, b, min - 1) == 0), "min " + a + " " + b + " " + min);
+            }
+        Check(MarketLogic.MinAmount(rates, ResourceType.Wood, ResourceType.Apples) == 11 && MarketLogic.MinAmount(rates, ResourceType.Wood, ResourceType.Wood) == 0, "min wood");
+
+        // Trading.
         var w = Wallet(15);
-        Check(MarketLogic.TryTrade(w, offers, 6, 1, all, out _) && w.Get(ResourceType.Apples) == 2 && w.Get(ResourceType.Wood) == 0, "trade wood to apples");
-        Check(!MarketLogic.TryTrade(w, offers, 9, 1, all, out _) && w.Get(ResourceType.Apples) == 2, "refused trade");
+        Check(MarketLogic.TryTrade(w, rates, ResourceType.Wood, ResourceType.Apples, 15, all, out double got, out _) && got == 1
+              && w.Get(ResourceType.Apples) == 1 && w.Get(ResourceType.Wood) == 0, "trade wood for an apple");
+        Check(!MarketLogic.TryTrade(w, rates, ResourceType.Wood, ResourceType.Apples, 15, all, out got, out string err) && err == "not enough resources" && got == 0, "not enough");
+        w.Set(ResourceType.Wood, 10);
+        Check(!MarketLogic.TryTrade(w, rates, ResourceType.Wood, ResourceType.Apples, 10, all, out _, out err) && err == "amount too small"
+              && w.Get(ResourceType.Wood) == 10 && w.Get(ResourceType.Apples) == 1, "nothing for too little");
+        Check(!MarketLogic.TryTrade(w, rates, ResourceType.Wood, ResourceType.Wood, 5, all, out _, out _)
+              && !MarketLogic.TryTrade(w, rates, ResourceType.Wood, ResourceType.Acorns, 2.5, all, out _, out _)
+              && !MarketLogic.TryTrade(w, rates, ResourceType.Wood, ResourceType.Acorns, 8, null, out _, out _) && w.Get(ResourceType.Wood) == 10, "refused trades");
+        Check(MarketLogic.ConfirmText(rates, ResourceType.Wood, ResourceType.Mushrooms, 150) == "Are you sure?\nTrade 150 Wood for 14 Mushrooms?", "confirm text");
+
+        // A new resource is one number; bad numbers and fees are not used.
+        var more = MarketRates.DefaultValues();
+        more.Add(new ResourceTradeValue(ResourceType.TestResource, 20));
+        Check(new MarketRates(more).Received(ResourceType.TestResource, ResourceType.Wood, 1) == 14 && rates.Value(ResourceType.TestResource) == 0
+              && rates.Rate(ResourceType.Wood, ResourceType.TestResource) == 0, "new resource");
+        var odd = new MarketRates(new List<ResourceTradeValue> { new ResourceTradeValue(ResourceType.Wood, -3), new ResourceTradeValue(ResourceType.Nuts, double.NaN), null }, 0);
+        Check(odd.Value(ResourceType.Wood) == 1 && odd.Value(ResourceType.Nuts) == 5 && odd.Fee == MarketRates.MinFee
+              && new MarketRates(null, double.NaN).Fee == 0.3 && new MarketRates(null, 5).Fee == MarketRates.MaxFee, "bad input");
+
+        Console.WriteLine("rates for 100: " + string.Join(" | ", Six.Select(g => g + " " + string.Join("/", Six.Select(r => g == r ? "-" : rates.Received(g, r, 100).ToString())))));
     }
 
     static void Sources(string root, string asset)
     {
-        var offers = MarketLogic.DefaultOffers();
+        var rates = new MarketRates();
         var types = Enumerable.Range(0, ResourceWallet.TypeCount).Select(i => (ResourceType)i).ToArray();
-        Func<ResourceSources, ResourceWallet, List<MarketOffer>> visible = (s, w) => MarketLogic.VisibleOffers(offers, s, w).Select(i => offers[i]).ToList();
-        var empty = new ResourceWallet();
+        Func<ResourceSources, int> pairs = s => types.Sum(g => types.Count(r => MarketLogic.IsPair(rates, g, r, s)));
 
         var none = new ResourceSources(B.resourceUnlockRules);
         Check(none.IsResourceAvailable(ResourceType.Wood) && types.Skip(1).All(t => !none.IsResourceAvailable(t)), "only wood at start");
-        Check(visible(none, empty).Count == 0, "no source, no offers");
+        Check(pairs(none) == 0, "no source, no trade");
 
         var twig = new ResourceSources(B.resourceUnlockRules);
         int events = 0; twig.Unlocked += id => events++;
         Check(twig.Unlock("dam_twig") && !twig.Unlock("dam_twig") && !twig.Unlock("") && !twig.Unlock(null) && events == 1 && twig.IsUnlocked("dam_twig"), "unlock once");
-        Check(visible(twig, empty).Count == 6 && visible(twig, empty).All(o => o.give <= ResourceType.Nuts && o.receive <= ResourceType.Nuts), "twig: 6 offers");
+        Check(pairs(twig) == 6, "twig: wood, acorns, nuts");
 
         var logOnly = new ResourceSources(); logOnly.Unlock("dam_log");
-        Check(visible(logOnly, empty).Count == 8 && visible(logOnly, empty).All(o => new[] { o.give, o.receive }.All(t => t == ResourceType.Wood || t >= ResourceType.Apples)), "log: 8 offers");
+        Check(pairs(logOnly) == 12, "log: wood, apples, mushrooms, carrots");
 
-        // Every offer, with a full store: never receive a resource without a source.
+        // With a full store: only between two unlocked resources.
         foreach (var src in new[] { none, twig, logOnly })
         {
             var full = new ResourceWallet(); foreach (var t in types) full.Set(t, 1000);
-            for (int i = 0; i < offers.Count; i++)
-            {
-                var o = offers[i]; double before = full.Get(o.receive), had = full.Get(o.give);
-                bool ok = MarketLogic.TryTrade(full, offers, i, 1, src, out string err);
-                Check(ok == src.IsResourceAvailable(o.receive), "trade allowed " + i);
-                if (!ok) Check(full.Get(o.receive) == before && full.Get(o.give) == had && err == "resource not available yet", "refused unchanged " + i);
-            }
-            Check(!MarketLogic.TryTrade(full, offers, 0, 1, null, out _), "no sources object");
+            foreach (var g in types)
+                foreach (var r in types)
+                {
+                    double before = full.Get(r), had = full.Get(g);
+                    bool ok = MarketLogic.TryTrade(full, rates, g, r, 100, src, out double got, out _);
+                    Check(ok == (g != r && g != ResourceType.TestResource && r != ResourceType.TestResource && src.IsResourceAvailable(g) && src.IsResourceAvailable(r)), "trade allowed " + g + " " + r);
+                    if (!ok) Check(full.Get(r) == before && full.Get(g) == had && got == 0, "refused unchanged " + g + " " + r);
+                }
         }
-
-        // A stock of a resource without a source can be traded away, never received.
-        var stock = new ResourceWallet(); stock.Set(ResourceType.Apples, 3);
-        var shown = visible(none, stock);
-        Check(shown.Count == 1 && shown[0].give == ResourceType.Apples && shown[0].receive == ResourceType.Wood, "leftover apples to wood");
-        Check(visible(twig, stock).All(o => o.receive != ResourceType.Apples), "never receive apples");
-        Check(MarketLogic.TryTrade(stock, offers, offers.IndexOf(shown[0]), 1, none, out _) && stock.Get(ResourceType.Wood) == 10 && visible(none, stock).Count == 0, "gone when empty");
 
         // Persistence.
         var data = new SaveData { beavers = new List<Beaver>(), sources = twig.Snapshot() };
@@ -706,14 +735,14 @@ static class Tests
         // A new source and a new resource by configuration only (the test adds one entry to ResourceType).
         var balance = new GameBalanceData();
         balance.resourceUnlockRules.Add(new ResourceUnlockRule(ResourceType.TestResource, "test_source", "other_source"));
-        balance.marketOffers.Add(new MarketOffer(ResourceType.Wood, 20, ResourceType.TestResource, 1));
+        balance.tradeValues.Add(new ResourceTradeValue(ResourceType.TestResource, 14));
         var mine = new ResourceSources(balance.resourceUnlockRules);
-        var list = MarketLogic.ResolveOffers(balance.marketOffers);
+        var list = new MarketRates(balance.tradeValues, balance.marketFee);
         var wood = Wallet(20);
-        Check(ResourceWallet.TypeCount == 7 && !mine.IsResourceAvailable(ResourceType.TestResource) && MarketLogic.VisibleOffers(list, mine, wood).Count == 0, "test resource locked");
+        Check(ResourceWallet.TypeCount == 7 && !mine.IsResourceAvailable(ResourceType.TestResource)
+              && !MarketLogic.TryTrade(wood, list, ResourceType.Wood, ResourceType.TestResource, 20, mine, out _, out _), "test resource locked");
         mine.Unlock("test_source");
-        var now = MarketLogic.VisibleOffers(list, mine, wood);
-        Check(now.Count == 1 && MarketLogic.TryTrade(wood, list, now[0], 1, mine, out _) && wood.Get(ResourceType.TestResource) == 1, "test_source unlocks and trades");
+        Check(MarketLogic.TryTrade(wood, list, ResourceType.Wood, ResourceType.TestResource, 20, mine, out _, out _) && wood.Get(ResourceType.TestResource) == 1, "test_source unlocks and trades");
         Check(ResourceNames.One(ResourceType.TestResource) == "TestResource" && ResourceNames.One(ResourceType.Wood) == "Wood", "names");
         var other = new ResourceSources(new List<ResourceUnlockRule> { new ResourceUnlockRule(ResourceType.Apples, "test_source") });
         other.Unlock("test_source");
@@ -727,58 +756,29 @@ static class Tests
         Check(rules.SequenceEqual(ResourceSources.DefaultRules().Select(r => r.resource + ":" + string.Join(",", r.sources))), "asset rules = built-in");
     }
 
-    // The new window: every selection, slider numbers and texts.
+    // The window: every selection, slider numbers and texts.
     static void Layout()
     {
-        var offers = MarketLogic.DefaultOffers();
-        var types = Enumerable.Range(0, 6).Select(i => (ResourceType)i).ToArray();
+        var rates = new MarketRates();
         var states = new[] { new string[0], new[] { "dam_twig" }, new[] { "dam_log" }, new[] { "dam_twig", "dam_log" } };
         foreach (var state in states)
-        foreach (bool stocked in new[] { false, true })
         {
             var src = new ResourceSources(); foreach (var id in state) src.Unlock(id);
-            var w = new ResourceWallet(); if (stocked) foreach (var x in types) w.Set(x, 100);
-            foreach (var g in types)
-            {
-                var from = MarketLogic.GetOffersFor(offers, g, src, w);
-                Check(from.All(i => offers[i].give == g && src.IsResourceAvailable(offers[i].receive)), "offers for " + g);
-                var expected = offers.Where(o => o.give == g && src.IsResourceAvailable(o.receive) && (src.IsResourceAvailable(g) || w.Get(g) > 0)).ToList();
-                Check(from.Select(i => offers[i]).SequenceEqual(expected), "all offers for " + g);
-                Check(MarketLogic.CanGive(g, src, w) == (src.IsResourceAvailable(g) || stocked), "can give " + g);
-                foreach (var r in types)
-                {
-                    int found = MarketLogic.FindOffer(offers, g, r, src, w);
-                    var match = expected.FirstOrDefault(o => o.receive == r);
-                    Check(match == null ? found == -1 : offers[found] == match, "find " + g + ">" + r);
-                    if (found >= 0) Check(src.IsResourceAvailable(r), "never receive locked " + r);
-                }
-            }
+            foreach (var g in Six)
+                foreach (var r in Six)
+                    Check(MarketLogic.IsPair(rates, g, r, src) == (g != r && src.IsResourceAvailable(g) && src.IsResourceAvailable(r)), "pair " + g + ">" + r);
         }
-        var none = new ResourceSources(); var stock = new ResourceWallet(); stock.Set(ResourceType.Apples, 7);
-        Check(MarketLogic.CanGive(ResourceType.Apples, none, stock) && !MarketLogic.CanGive(ResourceType.Carrots, none, stock), "leftover give");
-        Check(MarketLogic.FindOffer(offers, ResourceType.Apples, ResourceType.Wood, none, stock) >= 0 && MarketLogic.FindOffer(offers, ResourceType.Wood, ResourceType.Apples, none, stock) == -1, "leftover: give yes, get no");
-        Check(MarketLogic.FindOffer(offers, ResourceType.Wood, ResourceType.Wood, none, stock) == -1 && !MarketLogic.CanGive((ResourceType)99, none, stock) && !MarketLogic.CanGive(ResourceType.Wood, null, stock), "no offer / bad input");
+        Check(!MarketLogic.IsOpen((ResourceType)99, BothDams()) && !MarketLogic.IsOpen(ResourceType.Wood, null), "bad input");
 
-        // Slider numbers.
-        var full = new ResourceSources(); full.Unlock("dam_twig"); full.Unlock("dam_log");
-        var wallet = Wallet(100);
-        var o0 = offers[MarketLogic.FindOffer(offers, ResourceType.Wood, ResourceType.Acorns, full, wallet)];
-        double max = MarketLogic.MaxTrades(wallet, o0);
+        // Slider numbers: the amount given, 1 to everything in store.
+        double max = MarketLogic.MaxAmount(Wallet(8.7), ResourceType.Wood);
         Check(max == 8 && MarketLogic.TimesFromSlider(0, max) == 1 && MarketLogic.TimesFromSlider(1, max) == 8 && MarketLogic.TimesFromSlider(2, max) == 8 && MarketLogic.TimesFromSlider(-1, max) == 1, "slider ends");
         for (int n = 1; n <= 8; n++) Check(MarketLogic.TimesFromSlider((float)MarketLogic.SliderFromTimes(n, max), max) == n, "slider round trip " + n);
         for (int n = 1; n <= 5000; n++) Check(MarketLogic.TimesFromSlider((float)MarketLogic.SliderFromTimes(n, 5000), 5000) == n, "big slider " + n);
-        Check(MarketLogic.MaxTrades(Wallet(11), o0) == 0 && MarketLogic.ClampTimes(5, 0) == 1 && MarketLogic.TimesFromSlider(0.7, 0) == 1 && MarketLogic.SliderFromTimes(1, 0) == 0 && MarketLogic.SliderFromTimes(1, 1) == 1, "max 0 and 1");
+        Check(MarketLogic.MaxAmount(Wallet(0.9), ResourceType.Wood) == 0 && MarketLogic.ClampTimes(5, 0) == 1 && MarketLogic.TimesFromSlider(0.7, 0) == 1 && MarketLogic.SliderFromTimes(1, 0) == 0 && MarketLogic.SliderFromTimes(1, 1) == 1, "max 0 and 1");
         Check(MarketLogic.ClampTimes(0, 8) == 1 && MarketLogic.ClampTimes(9, 8) == 8 && MarketLogic.ClampTimes(double.MaxValue, 8) == 8 && MarketLogic.ClampTimes(double.NaN, 8) == 1 && MarketLogic.ClampTimes(2.7, 8) == 2, "clamp");
-        double huge = MarketLogic.MaxTrades(Wallet(1e300), o0);
-        var rich = Wallet(1e300);
-        Check(MarketLogic.TimesFromSlider(1, huge) == huge && MarketLogic.TryTrade(rich, offers, 0, huge, full, out _) , "huge max");
-        var t = Wallet(36);
-        int i0 = MarketLogic.FindOffer(offers, ResourceType.Wood, ResourceType.Acorns, full, t);
-        Check(MarketLogic.CanPressTrade(t, offers, i0, 1) && MarketLogic.CanPressTrade(t, offers, i0, 3), "trade button on");
-        Check(!MarketLogic.CanPressTrade(t, offers, i0, 4) && !MarketLogic.CanPressTrade(Wallet(11), offers, i0, 1), "trade button off: not enough");
-        Check(!MarketLogic.CanPressTrade(t, offers, -1, 1) && !MarketLogic.CanPressTrade(t, offers, i0, 0) && !MarketLogic.CanPressTrade(t, offers, i0, 1.5)
-              && !MarketLogic.CanPressTrade(t, offers, 99, 1) && !MarketLogic.CanPressTrade(null, offers, i0, 1) && !MarketLogic.CanPressTrade(t, null, i0, 1), "trade button off: no selection / bad");
-        Check(MarketLogic.PreviewText(o0, 3) == "36 Wood → 6 Acorns" && MarketLogic.PreviewText(o0, 0) == "" && MarketLogic.PreviewText(null, 1) == "", "preview");
+        double huge = MarketLogic.MaxAmount(Wallet(1e300), ResourceType.Wood);
+        Check(MarketLogic.TimesFromSlider(1, huge) == huge && MarketLogic.TryTrade(Wallet(1e300), rates, ResourceType.Wood, ResourceType.Acorns, huge, BothDams(), out _, out _), "huge max");
     }
 
     static void TripsSlotsXp()

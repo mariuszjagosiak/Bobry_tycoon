@@ -40,7 +40,7 @@ namespace BeaverTown
 
         WoodWallet wallet;
         SaveSystem saveSystem;
-        List<MarketOffer> offers;
+        MarketRates rates;
         Transform panelCanvas;
         GameObject panel;
         ResourceSources sources;
@@ -63,7 +63,8 @@ namespace BeaverTown
         GameObject confirm;
         TMP_Text confirmText;
         Button yesButton;
-        int confirmIndex;
+        ResourceType confirmGive;
+        ResourceType confirmGet;
         double confirmTimes;
 
         void Awake()
@@ -81,7 +82,7 @@ namespace BeaverTown
             sources = resourceSources;
             wallet = woodWallet;
             saveSystem = save;
-            offers = MarketLogic.ResolveOffers(balance.marketOffers);
+            rates = new MarketRates(balance.tradeValues, balance.marketFee);
             UiKit.EnsureEventSystem();
 
             // The button is UNDER the order panel (900), so that panel covers it. The market panel is above it.
@@ -118,7 +119,7 @@ namespace BeaverTown
             minusButton.onClick.AddListener(() => SetTimes(times - 1));
             plusButton.onClick.AddListener(() => SetTimes(times + 1));
             maxButton.onClick.AddListener(() => SetTimes(double.MaxValue));
-            slider.onValueChanged.AddListener(v => SetTimes(MarketLogic.TimesFromSlider(v, Max(Selected()))));
+            slider.onValueChanged.AddListener(v => SetTimes(MarketLogic.TimesFromSlider(v, Max())));
             previewText = UiKit.MakeText("Preview", back, "", 30, UiKit.Ink, new Vector2(540f, 80f), center, new Vector2(PanelSide, -226f), TextAnchor.MiddleCenter);
             UiKit.Shrink(previewText, 20f);
 
@@ -224,16 +225,17 @@ namespace BeaverTown
             confirm.SetActive(false);
         }
 
-        // The offer for the two selected squares, or -1.
-        int Selected()
+        // How much can be given: 0 until both squares are picked.
+        double Max()
         {
-            if (give == null || get == null) return -1;
-            return MarketLogic.FindOffer(offers, give.Value, get.Value, sources, wallet.Store);
+            return give == null || get == null ? 0 : MarketLogic.MaxAmount(wallet.Store, give.Value);
         }
 
-        double Max(int index)
+        // A new pair starts with the smallest amount that gives 1 piece (or with all there is, if that is less).
+        void StartAmount()
         {
-            return index < 0 ? 0 : MarketLogic.MaxTrades(wallet.Store, offers[index]);
+            times = give == null || get == null ? 1
+                : MarketLogic.ClampTimes(MarketLogic.MinAmount(rates, give.Value, get.Value), Max());
         }
 
         void PickGive(ResourceType type)
@@ -241,8 +243,8 @@ namespace BeaverTown
             if (give != type)
             {
                 give = type;
-                get = null;
-                times = 1;
+                if (get == type) get = null;
+                StartAmount();
             }
             message = null;
             Refresh();
@@ -251,7 +253,7 @@ namespace BeaverTown
         void PickGet(ResourceType type)
         {
             // A gray square cannot be picked, a tap on it says why.
-            message = MarketLogic.TapText(offers, give, type, sources, wallet.Store);
+            message = MarketLogic.TapText(rates, give, type, sources);
             if (message != null)
             {
                 messageHideAt = Time.unscaledTime + TapMessageSeconds;
@@ -261,22 +263,22 @@ namespace BeaverTown
             if (get != type)
             {
                 get = type;
-                times = 1;
+                StartAmount();
             }
             Refresh();
         }
 
         void SetTimes(double value)
         {
-            times = MarketLogic.ClampTimes(value, Max(Selected()));
+            times = MarketLogic.ClampTimes(value, Max());
             Refresh();
         }
 
         void Ask()
         {
-            int index = Selected();
-            if (index < 0 || Max(index) < 1) return;
-            confirmIndex = index;
+            if (MarketLogic.WhyNotTrade(wallet.Store, rates, give, get, sources, times) != TradeBlock.None) return;
+            confirmGive = give.Value;
+            confirmGet = get.Value;
             confirmTimes = times;
             confirm.SetActive(true);
             panelGroup.interactable = false;
@@ -287,7 +289,7 @@ namespace BeaverTown
         {
             if (!confirm.activeSelf) return;
             CloseConfirm();
-            Trade(confirmIndex, confirmTimes);
+            Trade(confirmGive, confirmGet, confirmTimes);
         }
 
         void CloseConfirm()
@@ -298,9 +300,8 @@ namespace BeaverTown
 
         void RefreshConfirm()
         {
-            MarketOffer offer = offers[confirmIndex];
-            bool can = MarketLogic.CanTrade(wallet.Store, offer, confirmTimes);
-            confirmText.text = MarketLogic.ConfirmText(offer, confirmTimes) +
+            bool can = MarketLogic.WhyNotTrade(wallet.Store, rates, confirmGive, confirmGet, sources, confirmTimes) == TradeBlock.None;
+            confirmText.text = MarketLogic.ConfirmText(rates, confirmGive, confirmGet, confirmTimes) +
                                (can ? "" : "\n<color=#C0261A>" + Texts.Get("market.notEnough") + "</color>");
             yesButton.interactable = can;
         }
@@ -324,21 +325,20 @@ namespace BeaverTown
             IsOpen = false;
         }
 
-        void Trade(int index, double amount)
+        void Trade(ResourceType from, ResourceType to, double amount)
         {
-            if (!MarketLogic.TryTrade(wallet.Store, offers, index, amount, sources, out string error))
+            if (!MarketLogic.TryTrade(wallet.Store, rates, from, to, amount, sources, out double received, out string error))
             {
                 Debug.LogWarning("Market: could not trade: " + error);
                 return;
             }
             saveSystem.SaveNow();
-            MarketOffer o = offers[index];
-            string text = Texts.Get("market.done", NumberFormatter.Format(o.giveAmount * amount), o.give,
-                                    NumberFormatter.Format(o.receiveAmount * amount), o.receive);
+            string text = Texts.Get("market.done", NumberFormatter.Format(amount), ResourceNames.Word(from, amount),
+                                    NumberFormatter.Format(received), ResourceNames.Word(to, received));
             Traded?.Invoke(text);
             message = text; // the messages of the game are hidden behind the panel
             messageHideAt = Time.unscaledTime + MessageSeconds;
-            times = 1;
+            StartAmount();
             Refresh();
         }
 
@@ -353,46 +353,45 @@ namespace BeaverTown
         void Refresh()
         {
             ResourceWallet store = wallet.Store;
-            // A selection can stop being possible (the last leftover of a locked resource is traded away).
-            if (give != null && !MarketLogic.CanGive(give.Value, sources, store)) { give = null; get = null; }
-            if (get != null && Selected() < 0) get = null;
+            if (give != null && !MarketLogic.IsOpen(give.Value, sources)) give = null;
+            if (get != null && (!MarketLogic.IsOpen(get.Value, sources) || get == give)) get = null;
+
+            double max = Max();
+            times = MarketLogic.ClampTimes(times, max);
 
             foreach (Cell cell in giveCells)
             {
-                bool open = MarketLogic.CanGive(cell.type, sources, store);
+                bool open = MarketLogic.IsOpen(cell.type, sources);
                 Paint(cell, open, open, give == cell.type,
                       MarketLogic.CellNumber(true, open, store.Get(cell.type), 0.0, false, 1.0));
             }
             foreach (Cell cell in getCells)
             {
-                bool open = sources.IsResourceAvailable(cell.type);
-                int offer = give == null ? -1 : MarketLogic.FindOffer(offers, give.Value, cell.type, sources, store);
-                double receive = offer >= 0 ? offers[offer].receiveAmount : 0.0;
-                Paint(cell, open, offer >= 0, get == cell.type,
-                      MarketLogic.CellNumber(false, open, store.Get(cell.type), receive, get == cell.type, times));
+                bool open = MarketLogic.IsOpen(cell.type, sources);
+                // Under each square: what the chosen amount would give.
+                double receive = give != null && get != null ? rates.Received(give.Value, cell.type, times) : 0.0;
+                Paint(cell, open, open && give != cell.type, get == cell.type,
+                      MarketLogic.CellNumber(false, open, store.Get(cell.type), receive, false, 1.0));
                 cell.button.interactable = true; // also the gray ones answer a tap (the looks do not change)
             }
 
-            int index = Selected();
-            double max = Max(index);
-            times = MarketLogic.ClampTimes(times, max);
             slider.interactable = max >= 1;
             slider.SetValueWithoutNotify((float)MarketLogic.SliderFromTimes(times, max));
             minusButton.interactable = max >= 1 && times > 1;
             plusButton.interactable = times < max;
             maxButton.interactable = times < max;
             // Gray while something is missing (the button swaps its picture itself); the text says what.
-            TradeBlock block = MarketLogic.WhyNotTrade(store, offers, give, get, sources, times);
+            TradeBlock block = MarketLogic.WhyNotTrade(store, rates, give, get, sources, times);
             tradeButton.interactable = block == TradeBlock.None;
 
             if (message != null)
                 previewText.text = message;
-            else if (MarketLogic.VisibleOffers(offers, sources, store).Count == 0)
+            else if (!MarketLogic.HasAnyPair(rates, sources))
                 previewText.text = Texts.Get("market.none");
             else if (block == TradeBlock.None)
-                previewText.text = MarketLogic.PreviewText(offers[index], times);
-            else if (block == TradeBlock.NotEnough) // also what one trade takes
-                previewText.text = MarketLogic.PreviewText(offers[index], times) +
+                previewText.text = MarketLogic.PreviewText(rates, give.Value, get.Value, times);
+            else if (block == TradeBlock.TooSmall) // also what it would give
+                previewText.text = MarketLogic.PreviewText(rates, give.Value, get.Value, times) +
                                    "\n<color=#C0261A>" + MarketLogic.BlockText(block, give) + "</color>";
             else
                 previewText.text = MarketLogic.BlockText(block, give);
