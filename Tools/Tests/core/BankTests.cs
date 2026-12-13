@@ -26,30 +26,29 @@ static class BankTests
         Check(gap.BankX(false, 0) == 100 && gap.BankX(true, 50) == 300, "rows without water");
         Check(RiverBanks.Find((x, y) => false, 400, 400) == null, "no river");
 
-        var place = BridgeRows.At(straight, 200, 0.12f, 6, 0.17f);
-        Check(place.Tilt == 0 && Near(place.Left, 76) && Near(place.Right, 324) && place.Uneven < 0.01f, "bridge over a straight river");
-        place = BridgeRows.Best(straight, 200, 60, 0.12f, 6, 0.17f);
-        Check(place.Row == 200, "equal rows: the base row");
-        place = BridgeRows.At(slanted, 200, 0.12f, 6, 0.17f);
+        var place = BridgeRows.At(straight, 200, 0.12f, 0, 6, 0.17f);
+        Check(place.Tilt == 0 && Near(place.Left, 76) && Near(place.Right, 324) && place.Uneven < 0.01f && place.Scale == 1, "bridge over a straight river");
+        place = BridgeRows.At(straight, 200, 0.12f, 40, 6, 0.17f);
+        Check(Near(place.Left, 60) && Near(place.Right, 340), "at least 40 px onto each bank");
+        place = BridgeRows.At(slanted, 200, 0.12f, 0, 6, 0.17f);
         Check(Near(place.Tilt, -5.71, 0.2) && place.Uneven < 3, "tilt follows the river " + place.Tilt + " " + place.Uneven);
-        Check(Near(BridgeRows.At(slanted, 200, 0.12f, 2, 0.17f).Tilt, -2) && BridgeRows.At(slanted, 200, 0.12f, 0, 0.17f).Tilt == 0, "tilt is limited");
-        // Banks that bulge above row 200: the bridge moves below, to where the two sides match.
-        var bulge = RiverBanks.Find((x, y) => x >= 100 + (y < 215 && y > 150 ? (215 - y) : 0) && x < 300, 400, 400);
-        place = BridgeRows.Best(bulge, 200, 60, 0.12f, 0, 0.17f);
-        Check(place.Uneven < BridgeRows.At(bulge, 200, 0.12f, 0, 0.17f).Uneven && place.Row > 200 && place.Row <= 260, "best row " + place.Row);
+        Check(Near(BridgeRows.At(slanted, 200, 0.12f, 0, 2, 0.17f).Tilt, -2) && BridgeRows.At(slanted, 200, 0.12f, 0, 0, 0.17f).Tilt == 0, "tilt is limited");
 
         // Flat bridges: the banks are read where the ends touch the ground, a little under the middle.
-        var flat = BridgeRows.At(slanted, 200, 0.12f, 0, 0.17f);
-        int down = (int)Math.Round(flat.BaseWidth * 0.17f * BridgeRows.Ground);
+        var flat = BridgeRows.At(slanted, 200, 0.12f, 0, 0, 0.17f);
+        int down = (int)Math.Round(flat.Width * 0.17f * BridgeRows.Ground);
         Check(flat.Tilt == 0 && Math.Abs((slanted.BankX(false, 200 + down) - flat.Left) - (flat.Right - slanted.BankX(true, 200 + down))) < 0.01f, "flat bridge, equal ends on a slanted river");
-        var wide = RiverBanks.Find((x, y) => x >= 100 && x < (y >= 205 ? 360 : 300), 400, 400);
-        var soft = BridgeRows.At(wide, 200, 0.12f, 0, 0.17f, 0.12f, 0.04f, 0.12f);
-        var hard = BridgeRows.At(wide, 200, 0.12f, 0, 0.17f, 0.12f, 0.04f, 0.2f);
-        Func<BridgePlace, float> uneven = f => Math.Abs((100 - f.Left) - (f.Right - 360));
-        Check(Math.Abs(soft.Right - soft.Left - soft.BaseWidth * 1.12f) < 0.01f && uneven(soft) > 5, "12% is not enough here " + uneven(soft));
-        Check(Math.Abs(hard.Right - hard.Left - hard.BaseWidth * 1.2f) < 0.01f && uneven(hard) < 0.01f, "20% makes it equal " + uneven(hard));
-        var rigid = BridgeRows.At(wide, 200, 0.12f, 0, 0.17f, 0f, 0f, 0f);
-        Check(Math.Abs(rigid.Right - rigid.Left - rigid.BaseWidth) < 0.01f && Math.Abs((rigid.Left + rigid.Right) * 0.5f - 200) < 0.01f, "no stretch, no shift");
+
+        // Two bridges: one base size, each scaled within the limits, always reaching far enough.
+        var wide = RiverBanks.Find((x, y) => x >= 100 && x < (y >= 300 ? 360 : 300), 400, 400);
+        var pair = BridgeRows.Fit(wide, new[] { 100, 340 }, 0.12f, 20, 0.85f, 1.15f, 0, 0.17f);
+        Check(pair[0].BaseWidth == pair[1].BaseWidth && Near(pair[0].BaseWidth, (pair[0].Width + pair[1].Width) / 2), "one base size");
+        Check(pair.All(p => p.Scale > 0.849f && p.Scale < 1.151f) && pair[1].Width > pair[0].Width, "scaled to their rivers " + pair[0].Scale + " " + pair[1].Scale);
+        Check(Near(100 - pair[0].Left, pair[0].Right - 300) && Near(100 - pair[1].Left, pair[1].Right - 360) && 100 - pair[0].Left >= 20, "equal reach");
+        var tight = BridgeRows.Fit(wide, new[] { 100, 340 }, 0.12f, 20, 0.99f, 1.01f, 0, 0.17f);
+        Check(100 - tight[0].Left >= 19.99f && 100 - tight[1].Left >= 19.99f && Near(100 - tight[1].Left, tight[1].Right - 360), "limits never leave an end in the water");
+        Check(BridgeRows.Trouble(pair, 0.35f, 200) == null && BridgeRows.Trouble(pair, 0.08f, 200).Contains("differ") && BridgeRows.Trouble(pair, 0.35f, 250).Contains("close"), "trouble with the rows");
+        Check(BridgeRows.PictureScale(5.3f, 14.41f) == 5.3f / 14.41f, "picture scale");
 
         // Drawing order: lower feet are nearer and drawn over; the ranks keep the parts of one object in order.
         Check(DepthOrder.Of(-1, 3) > DepthOrder.Of(0, 3) && DepthOrder.Of(0, 3) > DepthOrder.Of(1, 3), "lower = over");
@@ -140,7 +139,7 @@ static class BankTests
         Check(VillageLayout.HouseX(50, 119, 436, 125, 268, 0.15f) == 50, "far enough already");
         Check(VillageLayout.HouseX(185, 119, 436, 125, 268, -1) == 185 || VillageLayout.HouseX(185, 119, 436, 125, 268, -1) == 436 - 125 - 119, "no negative gap");
         string world = File.ReadAllText(config).Replace("\r\n", "\n");
-        foreach (string line in new[] { "maxBridgeTilt: 0", "bridgeStretchMax: 0.2", "messageGap: 60", "bridgeStretch: 0.12", "bridgeShift: 0.04", "minTreeHouseGap: 0.15", "treeBankGap: 40" })
+        foreach (string line in new[] { "maxBridgeTilt: 0", "bridgeScaleMin: 0.85", "messageGap: 60", "bridgeScaleMax: 1.15", "bridgeWidthTolerance: 0.08", "bridgeMinReach: 40", "minBridgeSpacing: 230", "minTreeHouseGap: 0.15", "treeBankGap: 40" })
             Check(world.Contains("\n  " + line + "\n"), "asset " + line);
 
         var ramp = new BridgeRamp(0.2f, 0.5f);

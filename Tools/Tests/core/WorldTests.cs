@@ -32,7 +32,7 @@ static class WorldTests
         num = key => float.Parse(Regex.Match(c, @"\b" + key + @": ([\d.]+)").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
         Func<string, float[]> vec = key => { var m = Regex.Match(c, key + @": \{x: (-?\d+), y: (\d+)\}"); return new[] { float.Parse(m.Groups[1].Value), float.Parse(m.Groups[2].Value) }; };
         int[] rows = Regex.Matches(c, @"(?m)^  - (\d+)").Cast<Match>().Select(m => int.Parse(m.Groups[1].Value)).ToArray();
-        Check(rows.SequenceEqual(new[] { 470, 760 }) && num("mapPixelsPerUnit") == 100 && num("bridgeMargin") == 0.12f && num("maxPuffs") == 24, "config asset");
+        Check(rows.SequenceEqual(new[] { 400, 640 }) && num("mapPixelsPerUnit") == 100 && num("bridgeMargin") == 0.12f && num("maxPuffs") == 24, "config asset");
         River(bin, rows, num("bridgeMargin"), vec);
         Dust();
         Levels(asset);
@@ -152,29 +152,47 @@ static class WorldTests
         }
         var banks = RiverBanks.Find(water, W, H);
         var spots = new List<BridgeSpot>();
+        float shape = 240f / 1441f, reach = num("bridgeMinReach"), tolerance = num("bridgeWidthTolerance");
+        var places = BridgeRows.Fit(banks, rows, margin, reach, num("bridgeScaleMin"), num("bridgeScaleMax"), num("maxBridgeTilt"), shape);
+        Check(tolerance == 0.08f && num("bridgeScaleMin") == 0.85f && num("bridgeScaleMax") == 1.15f && reach == 40, "bridge size settings");
+        Check(BridgeRows.Trouble(places, tolerance, num("minBridgeSpacing")) == null, "rows: " + BridgeRows.Trouble(places, tolerance, num("minBridgeSpacing")));
         for (int i = 0; i < 2; i++)
         {
-            int row = WorldMapMath.BridgeRow(rows, i, H);
-            var place = BridgeRows.Best(banks, row, (int)num("bridgeRowSearch"), margin, num("maxBridgeTilt"), 240f / 1441f);
-            var s = new BridgeSpot { CenterX = WorldMapMath.WorldX((place.Left + place.Right) * 0.5f, W, Ppu), CenterY = WorldMapMath.WorldY(place.Row, H, Ppu), BaseWidth = place.BaseWidth / Ppu, Width = (place.Right - place.Left) / Ppu, Tilt = place.Tilt };
+            var place = places[i];
+            var s = new BridgeSpot { CenterX = WorldMapMath.WorldX((place.Left + place.Right) * 0.5f, W, Ppu), CenterY = WorldMapMath.WorldY(place.Row, H, Ppu), BaseWidth = place.BaseWidth / Ppu, Width = place.Width / Ppu, Tilt = place.Tilt };
             spots.Add(s);
-            var plain = BridgeRows.At(banks, row, margin, num("maxBridgeTilt"), 240f / 1441f);
-            Check(Math.Abs(place.Row - row) <= 60 && Math.Abs(place.Tilt) <= 6.001f && place.Uneven <= plain.Uneven, "best row " + i);
-            int rise = (int)Math.Round(Math.Tan(place.Tilt * Math.PI / 180) * place.BaseWidth * 0.5);
-            int ground = (int)Math.Round(place.BaseWidth * 240f / 1441f * BridgeRows.Ground);
-            float l = banks.BankX(false, place.Row + ground) - place.Left, r = place.Right - banks.BankX(true, place.Row + ground);
-            Check(Near(l, r, 0.01f) && l > 30 && l < 90, "reaches equally onto both banks " + l + " " + r);
-            float over = (place.Right - place.Left) / place.BaseWidth;
-            Check(over >= 0.799f && over <= 1.201f, "stretched at most 20% " + over);
-            float middle = (banks.BankX(false, place.Row) + banks.BankX(true, place.Row)) * 0.5f;
-            Check(Math.Abs((place.Left + place.Right) * 0.5f - middle) <= 0.04f * place.BaseWidth + Math.Abs(place.Right - place.Left - place.BaseWidth) * 0.5f + 0.01f, "moved within the limits");
-            Check(place.Tilt == 0, "flat " + place.Tilt);
-            Check(!water((int)place.Left, place.Row + rise) && !water((int)place.Right, place.Row - rise), "bridge ends on land");
+            Check(place.Row == rows[i] && place.Tilt == 0, "flat on its row " + i);
+            Check(place.Scale >= num("bridgeScaleMin") && place.Scale <= num("bridgeScaleMax") && place.BaseWidth == places[0].BaseWidth, "scale " + i + " " + place.Scale);
+            int ground = place.Row + (int)Math.Round(place.Width * shape * BridgeRows.Ground);
+            float l = banks.BankX(false, ground) - place.Left, r = place.Right - banks.BankX(true, ground);
+            Check(Near(l, r, 0.01f) && l >= reach - 0.01f && l < 90, "reaches equally onto both banks " + l + " " + r);
+            Check(place.Uneven < 20, "both banks run alike over the deck " + place.Uneven);
+            // Over the whole deck each end stays on the land.
+            for (int row = place.Row - (int)(place.Width * shape / 2); row <= place.Row + place.Width * shape / 2; row += 4)
+                Check(banks.BankX(false, row) - place.Left > 15 && place.Right - banks.BankX(true, row) > 15, "end on land " + i + " at row " + row);
+            Check(!water((int)place.Left, place.Row) && !water((int)place.Right, place.Row), "bridge ends on land");
             Check(s.Width > 3.5f && s.Width < 7f, "bridge width " + s.Width);
-            Console.WriteLine("bridge " + (i + 1) + ": row " + place.Row + " (base " + row + "), pixels " + (int)place.Left + ".." + (int)place.Right + ", on banks " + l.ToString("0") + "/" + r.ToString("0") + ", uneven " + place.Uneven.ToString("0.0") + " (base row " + plain.Uneven.ToString("0.0") + "), tilt " + place.Tilt.ToString("0.0"));
+            Console.WriteLine("bridge " + (i + 1) + ": row " + place.Row + ", pixels " + (int)place.Left + ".." + (int)place.Right + ", scale " + place.Scale.ToString("0.000") + ", on banks " + l.ToString("0") + "/" + r.ToString("0") + ", uneven " + place.Uneven.ToString("0.0"));
+        }
+        // Every level of one bridge beside every level of the other: about the same width, and no picture is deformed.
+        var boxes = new PixelBox[5];
+        for (int level = 1; level <= 5; level++)
+            Check(WorldMapMath.TryBoundingBox(File.ReadAllBytes(Path.Combine(bin, "bridge" + level + ".bin")), 1536, 1024, 40, out boxes[level - 1]), "box " + level);
+        foreach (PixelBox a in boxes)
+        {
+            foreach (PixelBox b in boxes)
+            {
+                float first = a.Width * BridgeRows.PictureScale(spots[0].Width, a.Width), second = b.Width * BridgeRows.PictureScale(spots[1].Width, b.Width);
+                Check(Math.Abs(first - second) <= Math.Min(first, second) * tolerance, "widths of two levels " + first + " " + second);
+            }
+            foreach (BridgeSpot s in spots)
+            {
+                float scale = BridgeRows.PictureScale(s.Width, a.Width);
+                Check(Near((a.Height * scale) / (a.Width * scale), (float)a.Height / a.Width, 0.0001f) && Math.Abs(a.Height * scale - s.Width * shape) < s.Width * shape * 0.02f, "shape kept " + a.Width + "x" + a.Height);
+            }
         }
         Check(spots[0].CenterY > spots[1].CenterY, "bridge 1 above bridge 2");
-        Check(WorldMapMath.BridgeRow(rows, 2, H) == 1080 && WorldMapMath.BridgeRow(rows, 99, H) == 2047 && WorldMapMath.BridgeRow(null, 0, H) == 400, "more bridges");
+        Check(WorldMapMath.BridgeRow(rows, 2, H) == 960 && WorldMapMath.BridgeRow(rows, 99, H) == 2047 && WorldMapMath.BridgeRow(null, 0, H) == 400, "more bridges");
         Check(!WorldMapMath.TryFindRiver((x, y) => false, W, H, 400, 40, out _, out _), "no water");
 
         // The five bridge pictures: box, shape and size.
@@ -234,7 +252,7 @@ static class WorldTests
         // The house: as far from the water as before, but higher (never over the safe top of the start view).
         float wantedRow = num("houseRow");
         float houseX = banks.LandX(false, (int)wantedRow - 10, (int)wantedRow + 5) - num("houseBankGap") - num("houseShiftLeft") * W;
-        Check(num("houseShiftLeft") == 0.11f && num("signBridgeGap") == 40, "house shift");
+        Check(num("houseShiftLeft") == 0.13f && num("signBridgeGap") == 40, "house shift");
         float houseTall = (float)(num("houseHeightInBeavers") * SpriteSheetMath.BeaverHeight) * Ppu;
         float safeTop = num("houseSafeTop") * 2f * halfH / 1080f;
         float houseRow = BankLayout.HouseRow(wantedRow, num("houseShiftUp") * H, top, safeTop, houseTall);
@@ -350,6 +368,7 @@ static class WorldTests
             foreach (MapRect s in signs)
                 Check(s.Left > view.Left && s.Right < view.Right && s.Top > view.Top && s.Bottom < view.Bottom && !s.Near(buttons[0], 0f) && !s.Near(buttons[1], 0f),
                       "sign on the start screen " + screen[0] + " " + s.Left + ".." + s.Right);
+            Check(signs.All(s => s.Top >= view.Top + 80 * unit), "signs under the counter row " + screen[0]);
             Check(house.Left > view.Left && house.Right < view.Right && house.Top >= view.Top + 80 * unit, "house under the counter " + screen[0]);
             // The test panel: 300 wide and 10 from the right edge, in the middle.
             foreach (MapRect s in signs)

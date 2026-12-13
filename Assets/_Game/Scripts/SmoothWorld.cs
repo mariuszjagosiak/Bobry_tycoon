@@ -335,7 +335,7 @@ namespace BeaverTown
                 for (int i = 0; i < count; i++)
                 {
                     BridgeSpot bridge = Bridge(i, aspect);
-                    decks.Add(DeckRect(bridge, bridge.BaseWidth * aspect));
+                    decks.Add(DeckRect(bridge, bridge.Width * aspect));
                 }
                 Func<int, int, float> landX = (from, to) => banks != null ? banks.LandX(false, from, to) : 540f;
                 MapRect house = BankLayout.House(houseSpot.x, houseSpot.y, HouseHeightPixels);
@@ -377,24 +377,35 @@ namespace BeaverTown
 
         // ---- bridges and dust ----
 
+        BridgePlace[] bridgePlaces;
+
         /// <summary>
-        /// Where bridge number index lies: near its row, where it reaches equally far onto both banks, tilted
-        /// a little with the river. aspect = height / width of the bridge picture.
+        /// Where bridge number index lies: on its row, reaching equally far onto both banks, at its size.
+        /// aspect = height / width of the bridge picture.
         /// </summary>
         public BridgeSpot Bridge(int index, float aspect)
         {
             float ppu = Config.mapPixelsPerUnit;
-            int row = WorldMapMath.BridgeRow(Config.bridgeRows, index, mapHeight);
             if (banks == null) // only without a map picture
-                return WorldMapMath.PlaceBridge(540, 920, row, Config.bridgeMargin, mapWidth, mapHeight, ppu);
+                return WorldMapMath.PlaceBridge(540, 920, WorldMapMath.BridgeRow(Config.bridgeRows, index, mapHeight),
+                                                Config.bridgeMargin, mapWidth, mapHeight, ppu);
 
-            BridgePlace place = BridgeRows.Best(banks, row, Config.bridgeRowSearch, Config.bridgeMargin, Config.maxBridgeTilt, aspect,
-                                                Config.bridgeStretch, Config.bridgeShift, Config.bridgeStretchMax);
+            if (bridgePlaces == null || index >= bridgePlaces.Length)
+            {
+                var rows = new int[Mathf.Max(index + 1, Config.bridgeRows != null ? Config.bridgeRows.Length : 0)];
+                for (int i = 0; i < rows.Length; i++) rows[i] = WorldMapMath.BridgeRow(Config.bridgeRows, i, mapHeight);
+                bridgePlaces = BridgeRows.Fit(banks, rows, Config.bridgeMargin, Config.bridgeMinReach, Config.bridgeScaleMin,
+                                              Config.bridgeScaleMax, Config.maxBridgeTilt, aspect);
+                string trouble = BridgeRows.Trouble(bridgePlaces, Config.bridgeWidthTolerance, Config.minBridgeSpacing);
+                if (trouble != null) Debug.LogWarning("World: check bridgeRows, " + trouble + ".");
+            }
+
+            BridgePlace place = bridgePlaces[index];
             return new BridgeSpot
             {
                 CenterX = WorldMapMath.WorldX((place.Left + place.Right) * 0.5f, mapWidth, ppu),
                 CenterY = WorldMapMath.WorldY(place.Row, mapHeight, ppu),
-                Width = (place.Right - place.Left) / ppu,
+                Width = place.Width / ppu,
                 BaseWidth = place.BaseWidth / ppu,
                 Tilt = place.Tilt
             };

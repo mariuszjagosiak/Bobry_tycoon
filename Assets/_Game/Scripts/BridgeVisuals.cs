@@ -79,7 +79,7 @@ namespace BeaverTown
             Sprite first = art.BridgeSprite(1);
             float aspect = first != null ? first.bounds.size.y / first.bounds.size.x : DefaultAspect;
             spot = art.Bridge(bridge.Index, aspect);
-            height = spot.BaseWidth * aspect; // only the width is stretched to fit the banks
+            height = spot.Width * aspect; // the whole picture is scaled to its river, never only one side
             rise = spot.Width * Mathf.Tan(spot.Tilt * Mathf.Deg2Rad);
 
             root = new GameObject("Bridge" + (bridge.Index + 1)).transform;
@@ -140,7 +140,7 @@ namespace BeaverTown
             signWidth = signHeight * 1230f / 1100f;
 
             SmoothWorld art = SmoothWorld.Instance;
-            List<MapRect> signs = art.Signs(height / spot.BaseWidth, signWidth, signHeight, out signMaxScale);
+            List<MapRect> signs = art.Signs(height / spot.Width, signWidth, signHeight, out signMaxScale);
             signRect = signs[Mathf.Min(bridge.Index, signs.Count - 1)];
             sign.position = Foot(signRect);
 
@@ -350,8 +350,8 @@ namespace BeaverTown
             picture.enabled = sprite != null;
             if (sprite == null) return;
             picture.sprite = sprite;
-            float scale = spot.BaseWidth / sprite.bounds.size.x;
-            picture.transform.localScale = new Vector3(spot.Width / sprite.bounds.size.x, scale, 1f);
+            float scale = BridgeRows.PictureScale(spot.Width, sprite.bounds.size.x);
+            picture.transform.localScale = new Vector3(scale, scale, 1f);
         }
 
         // The builder is visible while the construction runs (and the walking beaver has arrived).

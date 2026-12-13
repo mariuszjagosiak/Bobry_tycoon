@@ -15,14 +15,15 @@ MonoBehaviour:
   mapPixelsPerUnit: 100
   grassBlendPixels: 160
   bridgeRows:
-  - 470
-  - 760
-  bridgeRowSearch: 60
+  - 400
+  - 640
   maxBridgeTilt: 0
-  bridgeStretch: 0.12
-  bridgeShift: 0.04
-  bridgeStretchMax: 0.2
   bridgeMargin: 0.12
+  bridgeMinReach: 40
+  bridgeScaleMin: 0.85
+  bridgeScaleMax: 1.15
+  bridgeWidthTolerance: 0.08
+  minBridgeSpacing: 230
   minZoom: 0.3
   signFullSizeZoom: 0.7
   houseFootprintWidth: 200
@@ -58,7 +59,7 @@ MonoBehaviour:
   houseRow: 640
   houseBankGap: 225
   houseShiftUp: 0.065
-  houseShiftLeft: 0.11
+  houseShiftLeft: 0.13
   signBridgeGap: 40
   signMaxScale: 1.2
   houseSafeTop: 90
@@ -76,7 +77,7 @@ MonoBehaviour:
     rampDrop: 0.25
   - rampLength: 0.13
     rampDrop: 0.36
-  cameraStart: {x: -130, y: 700}
+  cameraStart: {x: -130, y: 640}
   tapThreshold: 0.015
   glideDamping: 5
   maxGlideSpeed: 25

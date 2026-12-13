@@ -301,7 +301,7 @@ static class Tests
         foreach (string line in new[] { "minTextPixels: 22", "signScale: 1.25", "tripListMarginLeft: 20", "tripListMarginRight: 20",
                                         "tripListMarginTop: 140", "tripListMarginBottom: 175", "minZoom: 0.3", "signFullSizeZoom: 0.7", "smallLabelsMinZoom: 0.55" })
             Check(config.Contains("\n  " + line + "\n"), "asset " + line);
-        Check(config.Contains("cameraStart: {x: -130, y: 700}"), "asset camera");
+        Check(config.Contains("cameraStart: {x: -130, y: 640}"), "asset camera");
 
         Console.WriteLine("sign text " + (size * 2.8f) + " px at minZoom, outline " + outline + " px");
         Console.WriteLine(failed == 0 ? "ALL TESTS PASSED (" + checks + " checks)" : failed + " of " + checks + " FAILED");

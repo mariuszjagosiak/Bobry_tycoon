@@ -37,20 +37,22 @@ namespace BeaverTown
         [Min(0)] public int grassBlendPixels = 160;
 
         [Header("Bridges")]
-        [Tooltip("The map row (from the top) of the middle of each bridge. Rows below 1024 are in the lower map.")]
-        public int[] bridgeRows = { 470, 760 };
-        [Tooltip("Each bridge looks this many rows up and down from its row for the place where both banks match.")]
-        [Min(0)] public int bridgeRowSearch = 60;
+        [Tooltip("The map row (from the top) of the middle of each bridge. Rows below 1024 are in the lower map. Choose rows where the river is about as wide and both banks run alike.")]
+        public int[] bridgeRows = { 400, 640 };
         [Tooltip("The most a bridge is tilted to follow the river (degrees).")]
         [Range(0f, 6f)] public float maxBridgeTilt = 0f;
-        [Tooltip("How much a bridge may be stretched or squeezed sideways to reach both banks equally (part of its width).")]
-        [Range(0f, 0.3f)] public float bridgeStretch = 0.12f;
-        [Tooltip("The widest change of the width, only if the two sides are still uneven after bridgeStretch.")]
-        [Range(0f, 0.3f)] public float bridgeStretchMax = 0.2f;
-        [Tooltip("How far the middle of a bridge may move sideways for the same (part of its width).")]
-        [Range(0f, 0.2f)] public float bridgeShift = 0.04f;
         [Tooltip("How far a bridge reaches onto each bank, as a part of the water width.")]
         [Range(0f, 0.5f)] public float bridgeMargin = 0.12f;
+        [Tooltip("A bridge reaches at least this far onto each bank (map pixels).")]
+        [Min(0f)] public float bridgeMinReach = 40f;
+        [Tooltip("The smallest size of a bridge, as a part of the base size shared by all bridges.")]
+        [Range(0.5f, 1f)] public float bridgeScaleMin = 0.85f;
+        [Tooltip("The biggest size of a bridge, as a part of the base size shared by all bridges.")]
+        [Range(1f, 1.5f)] public float bridgeScaleMax = 1.15f;
+        [Tooltip("The widths of the bridges may differ by this part at most (a warning in the Console if not).")]
+        [Range(0f, 0.3f)] public float bridgeWidthTolerance = 0.08f;
+        [Tooltip("The rows of two bridges are at least this far apart, so signs and labels do not meet (map pixels).")]
+        [Min(0f)] public float minBridgeSpacing = 230f;
 
         [Header("Zoom (1 = the view of 10 x 5.6 units; smaller shows more)")]
         [Range(0.1f, 1f)] public float minZoom = 0.3f;
@@ -85,7 +87,7 @@ namespace BeaverTown
         public int houseRow = 640;
         [Min(0f)] public float houseBankGap = 225f;
         [Tooltip("The house stands this much left of its place by the water (part of the map width).")]
-        [Range(0f, 0.3f)] public float houseShiftLeft = 0.11f;
+        [Range(0f, 0.3f)] public float houseShiftLeft = 0.13f;
         [Tooltip("The sign of a bridge that is not built stands this far left of where its ramp will land (map pixels).")]
         [Min(0f)] public float signBridgeGap = 40f;
         [Tooltip("The signs may grow this much when the camera is far out (less if they would cross something).")]
@@ -128,7 +130,7 @@ namespace BeaverTown
 
         [Header("Camera")]
         [Tooltip("The map pixel in the middle of the screen at the start.")]
-        public Vector2 cameraStart = new Vector2(-130f, 700f);
+        public Vector2 cameraStart = new Vector2(-130f, 640f);
         [Tooltip("A finger that moves farther than this part of the screen height drags and does not tap.")]
         [Range(0.002f, 0.1f)] public float tapThreshold = 0.015f;
         [Tooltip("How fast the gliding after a drag stops (bigger = sooner).")]

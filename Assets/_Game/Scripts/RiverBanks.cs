@@ -97,57 +97,116 @@ namespace BeaverTown
         public float Left, Right;
         /// <summary>Degrees; positive = the right end is higher.</summary>
         public float Tilt;
-        /// <summary>The width before stretching (pixels); the height of the picture follows it.</summary>
+        /// <summary>The base width of all bridges (pixels); a bridge is this picture size times its scale.</summary>
         public float BaseWidth;
         /// <summary>Average difference (pixels) between how far it reaches onto the two banks.</summary>
         public float Uneven;
+
+        public float Width => Right - Left;
+        public float Scale => Width / BaseWidth;
     }
 
     /// <summary>
-    /// Puts a bridge over the river so that it reaches equally far onto both banks (no Unity code). The bridge
-    /// starts centred over the water of its row; then it is stretched sideways and moved a little, within limits,
-    /// until both ends reach the same way onto the land.
+    /// Puts the bridges over the river (no Unity code). A bridge is as wide as the water of its row plus the same
+    /// part onto each bank, and it is scaled as a whole (width and height by the same factor, so the picture is
+    /// never deformed). The factor is counted from one base size shared by all bridges and stays within limits.
     /// </summary>
     public static class BridgeRows
     {
         /// <summary>Where the ends of the bridge touch the ground: this far under its middle, as a part of its height.</summary>
         public const float Ground = 0.25f;
 
+        /// <summary>The scale of a bridge picture: the same for both axes.</summary>
+        public static float PictureScale(float bridgeWidth, float pictureWidth) => bridgeWidth / pictureWidth;
+
         /// <summary>
-        /// The bridge with its middle at this row. margin = part of the water width on each bank; maxStretch and
-        /// maxShift = parts of the unstretched width. If the ends still reach unevenly, the width may change by
-        /// up to hardStretch. The banks are read where the ends touch the ground.
+        /// The bridge with its middle at this row, at the size its river asks for: margin = part of the water width
+        /// on each bank, at least minReach pixels. The banks are read where the ends touch the ground.
+        /// aspect = height / width of the bridge picture.
         /// </summary>
-        public static BridgePlace At(RiverBanks banks, int row, float margin, float maxTilt, float aspect,
-                                     float maxStretch = 0.12f, float maxShift = 0.04f, float hardStretch = 0.2f)
+        public static BridgePlace At(RiverBanks banks, int row, float margin, float minReach, float maxTilt, float aspect)
+        {
+            float wanted = Wanted(banks, row, margin, minReach, maxTilt, aspect);
+            return Place(banks, row, wanted, wanted, maxTilt, aspect);
+        }
+
+        /// <summary>
+        /// All bridges, one for each row. The base width is the average of what their rivers ask for; each bridge
+        /// takes its own wanted width, held between scaleMin and scaleMax of the base (but never reaching less
+        /// than minReach onto a bank).
+        /// </summary>
+        public static BridgePlace[] Fit(RiverBanks banks, IList<int> rows, float margin, float minReach, float scaleMin,
+                                        float scaleMax, float maxTilt, float aspect)
+        {
+            var wanted = new float[rows.Count];
+            float sum = 0f;
+            for (int i = 0; i < rows.Count; i++) sum += wanted[i] = Wanted(banks, rows[i], margin, minReach, maxTilt, aspect);
+            float common = rows.Count == 0 ? 0f : sum / rows.Count;
+
+            var places = new BridgePlace[rows.Count];
+            for (int i = 0; i < rows.Count; i++)
+            {
+                float width = Clamp(wanted[i], common * scaleMin, common * scaleMax);
+                BridgePlace place = Place(banks, rows[i], width, common, maxTilt, aspect);
+                float reach = Math.Min(banks.BankX(false, GroundRow(rows[i], width, aspect)) - place.Left,
+                                       place.Right - banks.BankX(true, GroundRow(rows[i], width, aspect)));
+                if (reach < minReach - 0.01f) place = Place(banks, rows[i], width + 2f * (minReach - reach), common, maxTilt, aspect);
+                places[i] = place;
+            }
+            return places;
+        }
+
+        /// <summary>
+        /// Null if the rows are well chosen: the widths differ by at most tolerance (part of the narrower one) and
+        /// the middles of neighbouring bridges are at least minSpacing rows apart. Otherwise what is wrong.
+        /// </summary>
+        public static string Trouble(IList<BridgePlace> places, float tolerance, float minSpacing)
+        {
+            for (int i = 0; i < places.Count; i++)
+            {
+                for (int k = i + 1; k < places.Count; k++)
+                {
+                    float narrow = Math.Min(places[i].Width, places[k].Width), wide = Math.Max(places[i].Width, places[k].Width);
+                    if (wide - narrow > narrow * tolerance) return "bridges " + (i + 1) + " and " + (k + 1) + " differ in width";
+                    if (Math.Abs(places[i].Row - places[k].Row) < minSpacing) return "bridges " + (i + 1) + " and " + (k + 1) + " are too close";
+                }
+            }
+            return null;
+        }
+
+        static float Tilt(RiverBanks banks, int row, float maxTilt)
         {
             // Across the river: the river runs at an angle, the bridge follows it, but only a little (0 = flat).
             float tilt = (float)(Math.Atan(banks.Slope(row)) * 180.0 / Math.PI);
-            tilt = Math.Max(-maxTilt, Math.Min(maxTilt, tilt));
-            double tan = Math.Tan(tilt * Math.PI / 180.0);
+            return Math.Max(-maxTilt, Math.Min(maxTilt, tilt));
+        }
 
+        static int GroundRow(int row, float width, float aspect) => row + (int)Math.Round(width * aspect * Ground);
+
+        static float Wanted(RiverBanks banks, int row, float margin, float minReach, float maxTilt, float aspect)
+        {
             float width = (banks.BankX(true, row) - banks.BankX(false, row)) * (1f + 2f * margin);
-            float middle = (banks.BankX(false, row) + banks.BankX(true, row)) * 0.5f;
-            int rise = (int)Math.Round(tan * width * 0.5); // rows: the right end higher, the left end lower
-            int ground = (int)Math.Round(width * aspect * Ground);
-            float leftBank = banks.BankX(false, row + rise + ground);
-            float rightBank = banks.BankX(true, row - rise + ground);
-            float water = rightBank - leftBank;
-            float wantedLeft = leftBank - water * margin, wantedRight = rightBank + water * margin;
-            float wantedWidth = wantedRight - wantedLeft, wantedCenter = (wantedLeft + wantedRight) * 0.5f;
-
-            // Stretching one end moves the middle by half of it, so that much more than maxShift is allowed.
-            float stretched = 0f, center = 0f;
-            foreach (float stretch in new[] { maxStretch, Math.Max(maxStretch, hardStretch) })
+            // The ends are lower than the middle: read the water there (the width decides how much lower).
+            for (int i = 0; i < 2; i++)
             {
-                stretched = Clamp(wantedWidth, width * (1f - stretch), width * (1f + stretch));
-                float reach = width * maxShift + Math.Abs(stretched - width) * 0.5f;
-                center = Clamp(wantedCenter, middle - reach, middle + reach);
-                if (Math.Abs(center - wantedCenter) < 0.5f) break;
+                int ground = GroundRow(row, width, aspect);
+                float water = banks.BankX(true, ground) - banks.BankX(false, ground);
+                width = water + 2f * Math.Max(water * margin, minReach);
             }
+            return width;
+        }
+
+        // A bridge of this width, centred over the water, so it reaches equally far onto both banks.
+        static BridgePlace Place(RiverBanks banks, int row, float width, float baseWidth, float maxTilt, float aspect)
+        {
+            float tilt = Tilt(banks, row, maxTilt);
+            double tan = Math.Tan(tilt * Math.PI / 180.0);
+            int rise = (int)Math.Round(tan * width * 0.5); // rows: the right end higher, the left end lower
+            int ground = GroundRow(row, width, aspect);
+            float center = (banks.BankX(false, ground + rise) + banks.BankX(true, ground - rise)) * 0.5f;
             var place = new BridgePlace
             {
-                Row = row, Tilt = tilt, BaseWidth = width, Left = center - stretched * 0.5f, Right = center + stretched * 0.5f
+                Row = row, Tilt = tilt, BaseWidth = baseWidth, Left = center - width * 0.5f, Right = center + width * 0.5f
             };
 
             // How equal the two sides are over the whole thickness of the deck.
@@ -166,22 +225,6 @@ namespace BeaverTown
         }
 
         static float Clamp(float v, float min, float max) => v < min ? min : v > max ? max : v;
-
-        /// <summary>The most even row within search rows of the base row; of equals the nearest one.</summary>
-        public static BridgePlace Best(RiverBanks banks, int baseRow, int search, float margin, float maxTilt, float aspect,
-                                       float maxStretch = 0.12f, float maxShift = 0.04f, float hardStretch = 0.2f)
-        {
-            BridgePlace best = At(banks, baseRow, margin, maxTilt, aspect, maxStretch, maxShift, hardStretch);
-            for (int d = 1; d <= search; d++)
-            {
-                for (int side = -1; side <= 1; side += 2)
-                {
-                    BridgePlace place = At(banks, baseRow + side * d, margin, maxTilt, aspect, maxStretch, maxShift, hardStretch);
-                    if (place.Uneven < best.Uneven - 0.01f) best = place;
-                }
-            }
-            return best;
-        }
     }
 
     /// <summary>Keeps the crown of the tree clear of the house (no Unity code; any one unit).</summary>
