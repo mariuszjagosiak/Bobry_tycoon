@@ -37,6 +37,16 @@ namespace BeaverTown
         public Transform World { get; private set; }
 
         public Sprite[] DustSprites => dustSprites;
+        /// <summary>Where the beavers can walk.</summary>
+        public NavMap Nav { get; private set; }
+        /// <summary>The point in front of the door (map pixels).</summary>
+        public NavPoint DoorFront { get; private set; }
+
+        public NavPoint ToMap(Vector3 world)
+        {
+            float ppu = Config.mapPixelsPerUnit;
+            return new NavPoint(world.x * ppu + mapWidth * 0.5f, mapHeight * 0.5f - world.y * ppu);
+        }
 
         public void Build()
         {
@@ -73,6 +83,7 @@ namespace BeaverTown
 
             if (mapPixels != null) banks = RiverBanks.Find(IsWater, mapWidth, mapHeight);
             PlaceVillage(ppu);
+            BuildNav();
             LoadDust();
             SetupCamera(ppu);
         }
@@ -220,6 +231,36 @@ namespace BeaverTown
         {
             float edge = banks != null ? banks.LandX(false, row - 10, row + 5) : 540f;
             return new Vector2(edge - gap, row);
+        }
+
+        // Water, the house and the trunks; the bridges add their decks and sign posts.
+        void BuildNav()
+        {
+            Nav = new NavMap(IsOpenWater) { Margin = Config.obstacleMargin, Cell = Config.navCell };
+
+            NavPoint house = ToMap(HousePosition);
+            Nav.Obstacles.Add(new NavObstacle
+            {
+                Name = "the house", X = house.X, Y = house.Y - Config.houseFootprintDepth * 0.5f,
+                HalfWidth = Config.houseFootprintWidth * 0.5f, HalfHeight = Config.houseFootprintDepth * 0.5f
+            });
+            DoorFront = new NavPoint(house.X + Config.doorFront.x, house.Y + Config.doorFront.y);
+
+            for (int i = 0; i < Forest.Count; i++)
+            {
+                float radius = Config.treeTrunkRadius * (i == WorkTree ? 1f : Forest[i].Scale);
+                Nav.Obstacles.Add(new NavObstacle
+                {
+                    Name = "a tree trunk", X = Forest[i].X, Y = Forest[i].Row, HalfWidth = radius, HalfHeight = radius * 0.6f, Ellipse = true
+                });
+            }
+        }
+
+        bool IsOpenWater(float x, float row)
+        {
+            if (banks == null) return false;
+            int r = Mathf.RoundToInt(row);
+            return x > banks.BankX(false, r) && x < banks.BankX(true, r);
         }
 
         // The tree and the beaver beside it keep their distance from the baked scene.

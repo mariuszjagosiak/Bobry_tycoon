@@ -25,6 +25,15 @@ MonoBehaviour:
   bridgeMargin: 0.12
   minZoom: 0.4
   signFullSizeZoom: 0.7
+  houseFootprintWidth: 200
+  houseFootprintDepth: 70
+  doorFront: {x: -37, y: 34}
+  treeTrunkRadius: 22
+  signPostWidth: 60
+  signPostDepth: 20
+  obstacleMargin: 14
+  navCell: 8
+  turnHysteresis: 1.3
   smallLabelsMinZoom: 0.55
   maxZoom: 2
   startZoom: 0.75

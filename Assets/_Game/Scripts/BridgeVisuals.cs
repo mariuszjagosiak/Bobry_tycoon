@@ -97,6 +97,7 @@ namespace BeaverTown
                       new Rect(spot.Left, spot.CenterY - height * 0.5f, spot.Width, height));
 
             BuildSign(world);
+            AddToNav(art);
             BuildBuilder(world);
 
             timerLabel = WorldText.Create(world, "BridgeTimer", new Vector2(spot.CenterX, spot.CenterY - height * 0.5f - 0.04f), new Vector2(120f, 16f),
@@ -152,6 +153,22 @@ namespace BeaverTown
             TMP_FontAsset font = signLabel.font;
             if (font != null && font.faceInfo.pointSize > 0)
                 signLabel.lineSpacing = (Readability.SignLine - font.faceInfo.lineHeight / font.faceInfo.pointSize) * 100f;
+        }
+
+        // The deck may be walked over, the post of the sign may not.
+        void AddToNav(SmoothWorld art)
+        {
+            if (art.Nav == null) return;
+            NavPoint low = art.ToMap(new Vector3(spot.Left, spot.CenterY - height * 0.5f, 0f));
+            NavPoint high = art.ToMap(new Vector3(spot.Right, spot.CenterY + height * 0.5f, 0f));
+            art.Nav.AddDeck(low.X, high.Y, high.X, low.Y);
+
+            NavPoint post = art.ToMap(new Vector3(spot.Right + signGap, spot.CenterY - height * 0.5f + rise * 0.5f, 0f));
+            art.Nav.Obstacles.Add(new NavObstacle
+            {
+                Name = "a sign post", X = post.X, Y = post.Y - art.Config.signPostDepth * 0.5f,
+                HalfWidth = art.Config.signPostWidth * 0.5f, HalfHeight = art.Config.signPostDepth * 0.5f
+            });
         }
 
         void BuildBuilder(Transform world)
@@ -341,31 +358,14 @@ namespace BeaverTown
             go.transform.position = from;
             Sprite sprite = TripVisuals.Instance != null ? TripVisuals.Instance.BeaverSprite : null;
             BeaverSpriteAnimator smooth = BeaverSpriteAnimator.Create(go.transform, 8);
-            if (smooth != null) smooth.Play(BeaverState.Walk, to - from);
-            else if (sprite != null)
+            if (smooth == null && sprite != null)
                 ShapeFactory.Create("Sprite", go.transform, sprite, Color.white, Vector2.zero, Vector2.one, 8);
-            else
+            else if (smooth == null)
                 ShapeFactory.Create("Body", go.transform, ShapeFactory.Circle, new Color(0.58f, 0.37f, 0.18f),
                     new Vector2(0f, 0.25f), new Vector2(0.5f, 0.4f), 8);
 
             DepthSorted.Add(go);
-            if (toSite) BeaverHouse.Pass(); // out of the door
-            bool knocked = toSite;
-
-            float time = 0f;
-            while (time < BuilderWalkSeconds)
-            {
-                time += Time.deltaTime;
-                if (!knocked && time >= BuilderWalkSeconds - 0.3f)
-                {
-                    knocked = true;
-                    BeaverHouse.Pass();
-                }
-                float t = Mathf.Clamp01(time / BuilderWalkSeconds);
-                float hop = smooth != null ? 0f : Mathf.Abs(Mathf.Sin(t * Mathf.PI * 6f)) * 0.06f;
-                go.transform.position = Vector3.Lerp(from, to, t) + new Vector3(0f, hop, 0f);
-                yield return null;
-            }
+            yield return BeaverWalk.Run(go.transform, smooth, BeaverState.Walk, from, to, toSite, BuilderWalkSeconds);
 
             Destroy(go);
             if (toSite) builderWalkersComing--;

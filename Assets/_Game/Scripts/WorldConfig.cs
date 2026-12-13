@@ -87,6 +87,24 @@ namespace BeaverTown
         [Tooltip("How far the building beaver stands from the water edge (world units, to its middle).")]
         [Min(0f)] public float builderBankGap = 0.6f;
 
+        [Header("Walking around things (map pixels)")]
+        [Tooltip("The ground the house stands on: its width, and its depth behind the row of its feet.")]
+        [Min(0f)] public float houseFootprintWidth = 200f;
+        [Min(0f)] public float houseFootprintDepth = 70f;
+        [Tooltip("Where beavers go first after the door: from the feet of the house (x to the right, y to the viewer).")]
+        public Vector2 doorFront = new Vector2(-37f, 34f);
+        [Tooltip("Radius of a tree trunk (the same size for every tree, times its scale).")]
+        [Min(0f)] public float treeTrunkRadius = 22f;
+        [Tooltip("The ground the post of a bridge sign stands on.")]
+        [Min(0f)] public float signPostWidth = 60f;
+        [Min(0f)] public float signPostDepth = 20f;
+        [Tooltip("How far the ways of the beavers keep from obstacles and water.")]
+        [Min(0f)] public float obstacleMargin = 14f;
+        [Tooltip("Size of the squares the ways are searched on (smaller = finer and slower).")]
+        [Range(4f, 24f)] public float navCell = 8f;
+        [Tooltip("The walking beaver turns from side view to front or back only if that way is this much stronger.")]
+        [Range(1f, 2f)] public float turnHysteresis = 1.3f;
+
         [Header("Ramps of the bridge levels 1-5 (parts of the width and height of the bridge)")]
         public BridgeRamp[] ramps =
         {

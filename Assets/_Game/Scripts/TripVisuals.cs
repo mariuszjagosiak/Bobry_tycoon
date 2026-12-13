@@ -159,31 +159,14 @@ namespace BeaverTown
             go.transform.position = from;
             // To the tree it walks, back home it carries the logs.
             BeaverSpriteAnimator smooth = BeaverSpriteAnimator.Create(go.transform, 8);
-            if (smooth != null) smooth.Play(toTree ? BeaverState.Walk : BeaverState.Carry, to - from);
-            else if (beaverSprite != null)
+            if (smooth == null && beaverSprite != null)
                 ShapeFactory.Create("Sprite", go.transform, beaverSprite, Color.white, Vector2.zero, Vector2.one, 8);
-            else
+            else if (smooth == null)
                 ShapeFactory.Create("Body", go.transform, ShapeFactory.Circle, new Color(0.58f, 0.37f, 0.18f),
                     new Vector2(0f, 0.25f), new Vector2(0.5f, 0.4f), 8);
 
             DepthSorted.Add(go);
-            if (toTree) BeaverHouse.Pass(); // out of the door
-            bool knocked = toTree;
-
-            float time = 0f;
-            while (time < WalkSeconds)
-            {
-                time += Time.deltaTime;
-                if (!knocked && time >= WalkSeconds - 0.3f) // the door opens just before it arrives
-                {
-                    knocked = true;
-                    BeaverHouse.Pass();
-                }
-                float t = Mathf.Clamp01(time / WalkSeconds);
-                float hop = smooth != null ? 0f : Mathf.Abs(Mathf.Sin(t * Mathf.PI * 6f)) * 0.06f; // little steps of the old picture
-                go.transform.position = Vector3.Lerp(from, to, t) + new Vector3(0f, hop, 0f);
-                yield return null;
-            }
+            yield return BeaverWalk.Run(go.transform, smooth, toTree ? BeaverState.Walk : BeaverState.Carry, from, to, toTree, WalkSeconds);
 
             Destroy(go);
             if (toTree) walkersGoingToTree--;

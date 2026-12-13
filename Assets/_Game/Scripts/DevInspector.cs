@@ -185,8 +185,14 @@ namespace BeaverTown
                 }
                 Vector3 feet = beaver.transform.position;
                 string who = beaver.transform.parent != null ? beaver.transform.parent.name : beaver.name;
-                Report(cam, "b beaver", who, feet,
-                       DevChecks.BeaverFeet(feet.x, world.BankX(false, feet.y), world.BankX(true, feet.y), settings.beaverWaterTolerance), 1.0);
+                if (world.Nav == null)
+                    Report(cam, "b beaver", who, feet,
+                           DevChecks.BeaverFeet(feet.x, world.BankX(false, feet.y), world.BankX(true, feet.y), settings.beaverWaterTolerance), 1.0);
+                else
+                {
+                    NavPoint p = world.ToMap(feet);
+                    Report(cam, "b beaver", who, feet, world.Nav.Trouble(p.X, p.Y), 0.0);
+                }
 
                 Vector2 seen = Visible(beaver.DevSprite);
                 if (seen.y <= seen.x) continue;
