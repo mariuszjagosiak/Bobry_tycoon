@@ -7,7 +7,7 @@ namespace BeaverTown
 {
     /// <summary>
     /// Turns SaveData into JSON text and back (no Unity code, testable outside Unity).
-    /// Reads version 1 (wood and time only), 2 (also beavers and trips) 3 (also acorns, nuts and the dam) 4 (also the builders), 5 (also xp and orders) and 6 (also apples, mushrooms, carrots and the Log Dam) and 7 (two upgradable bridges instead of the dams). Writes version 7.
+    /// Reads version 1 (wood and time only), 2 (also beavers and trips) 3 (also acorns, nuts and the dam) 4 (also the builders), 5 (also xp and orders) and 6 (also apples, mushrooms, carrots and the Log Dam) and 7 (two upgradable bridges instead of the dams) and 8 (also the tasks of the buildings, paused or running). Writes version 8.
     /// TryParse never throws: a bad text just returns false.
     /// </summary>
     public static class SaveCodec
@@ -129,7 +129,42 @@ namespace BeaverTown
             sb.Append(", \"buildEndUtc\": ").Append(Int(d.buildEndUtc));
             sb.Append(", \"boosted\": ").Append(d.boosted ? "true" : "false");
             sb.Append(", \"builtAtUtc\": ").Append(Int(d.builtAtUtc)).Append(", \"lastCrossingUtc\": ").Append(Int(d.lastCrossingUtc));
-            sb.Append(", \"crossings\": ").Append(Int(d.crossings)).Append(" }");
+            sb.Append(", \"crossings\": ").Append(Int(d.crossings));
+            AppendTasks(sb, d.tasks);
+            sb.Append(" }");
+        }
+
+        static void AppendTasks(StringBuilder sb, List<BuildingTask> tasks)
+        {
+            sb.Append(", \"tasks\": [");
+            bool first = true;
+            foreach (BuildingTask t in tasks ?? new List<BuildingTask>())
+            {
+                if (!first) sb.Append(", ");
+                first = false;
+                sb.Append("{ \"id\": ").Append(Str(t.id)).Append(", \"endUtc\": ").Append(Int(t.endUtc));
+                sb.Append(", \"totalSeconds\": ").Append(Int(t.totalSeconds)).Append(", \"paused\": ").Append(t.paused ? "true" : "false");
+                sb.Append(", \"remainingSeconds\": ").Append(Int(t.remainingSeconds)).Append(" }");
+            }
+            sb.Append(']');
+        }
+
+        static bool ReadTasks(Dictionary<string, object> building, List<BuildingTask> tasks, out string error)
+        {
+            error = null;
+            if (!(Get(building, "tasks") is List<object> list)) { error = "missing tasks list"; return false; }
+            foreach (object item in list)
+            {
+                var d = item as Dictionary<string, object>;
+                if (d == null || !(Get(d, "id") is string id) || id.Length == 0
+                    || !GetLong(d, "endUtc", out long end) || end < 0
+                    || !GetLong(d, "totalSeconds", out long total) || total < 0
+                    || !(Get(d, "paused") is bool paused)
+                    || !GetLong(d, "remainingSeconds", out long remaining) || remaining < 0)
+                { error = "bad task"; return false; }
+                tasks.Add(new BuildingTask { id = id, endUtc = end, totalSeconds = total, paused = paused, remainingSeconds = remaining });
+            }
+            return true;
         }
 
         public static bool TryParse(string json, out SaveData data, out string error)
@@ -145,7 +180,7 @@ namespace BeaverTown
                 if (root == null) { error = "not a JSON object"; return false; }
 
                 if (!GetLong(root, "version", out long version)) { error = "missing or bad version"; return false; }
-                if (version < 1 || version > 7) { error = "unsupported save version " + version; return false; }
+                if (version < 1 || version > 8) { error = "unsupported save version " + version; return false; }
                 if (!GetNumber(root, "wood", out double wood) || wood < 0.0) { error = "missing or bad wood value"; return false; }
                 if (!GetLong(root, "lastSavedUtc", out long saved) || saved < 0) { error = "missing or bad lastSavedUtc value"; return false; }
 
@@ -241,6 +276,8 @@ namespace BeaverTown
                 bridge.level = (int)level;
                 bridge.targetLevel = (int)target;
                 bridge.xpLevel = (int)xpLevel;
+                // Version 7 had no tasks: none are lost.
+                if (result.version >= 8 && !ReadTasks(d, bridge.tasks, out error)) return false;
                 result.bridges.Add(bridge);
             }
             return true;

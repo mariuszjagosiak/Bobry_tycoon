@@ -41,6 +41,7 @@ static class Tests
         Config(args[1]);
         TwigRegression();
         Upgrades();
+        Buildings();
         TwoBridges();
         Migration(args[0]);
         Broken(args[0]);
@@ -180,15 +181,15 @@ static class Tests
               && d.Phase == BridgePhase.Building && wallet.Get(ResourceType.Wood) == 880 && beavers.FreeCount == 9, "upgrade starts");
         Check(!BridgeLogic.TryStartBuild(d, wallet, beavers, L, 1, 9, 1000, out err) && err == "already being built", "one upgrade at a time");
         var r = BridgeLogic.Advance(d, 1200, L, 8, beavers);
-        Check(!r.Finished && r.Total == 10 && r.Amounts[1] == 5 && r.Amounts[2] == 5 && d.level == 1, "old level pays during upgrade");
+        Check(!r.Finished && r.Total == 0 && r.Amounts[1] == 0 && d.level == 1 && d.lastCrossingUtc == 1000, "nothing is paid during an upgrade");
         r = BridgeLogic.Advance(d, 2000, L, 8, beavers);
-        Check(r.Finished && d.level == 2 && d.targetLevel == 0 && beavers.FreeCount == 10 && r.Total == 14 + 34 && r.Amounts[1] == 24 && r.Amounts[2] == 24
+        Check(r.Finished && d.level == 2 && d.targetLevel == 0 && beavers.FreeCount == 10 && r.Total == 34 && r.Amounts[1] == 17 && r.Amounts[2] == 17
               && d.lastCrossingUtc == 1480 + 34 * 15, "upgrade finished offline " + r.Total + " " + r.Amounts[1]);
 
-        // Cap over both parts: 4 h of building (level 1) + 6 h at level 2, only the newest 8 h pay.
+        // 4 h of building (nothing paid) + 6 h at level 2.
         var cap = new BridgeData { level = 1, targetLevel = 2, lastCrossingUtc = 0, buildEndUtc = 4 * 3600, buildTotalSeconds = 4 * 3600 };
         r = BridgeLogic.Advance(cap, 10 * 3600, L, 8, beavers);
-        Check(r.Finished && r.Amounts[1] == 180 + 720 && r.Amounts[2] == 180 + 720, "cap over upgrade " + r.Amounts[1]);
+        Check(r.Finished && r.Amounts[1] == 720 && r.Amounts[2] == 720, "only after the upgrade " + r.Amounts[1]);
         var far = new BridgeData { level = 1, targetLevel = 2, lastCrossingUtc = 0, buildEndUtc = 3600, buildTotalSeconds = 3600 };
         r = BridgeLogic.Advance(far, 100 * 3600, L, 8, beavers);
         Check(r.Amounts[1] == 960 && r.Amounts[2] == 960, "only the new level after a long time " + r.Amounts[1]);
@@ -215,6 +216,90 @@ static class Tests
         Check(BridgeLogic.ClaimXp(x, L) == 30 && BridgeLogic.ClaimXp(x, L) == 0, "xp level 1 once");
         x.level = 2; xp += BridgeLogic.ClaimXp(x, L); x.level = 3; xp += BridgeLogic.ClaimXp(x, L);
         Check(xp == 130 && x.xpLevel == 3 && BridgeLogic.ClaimXp(x, L) == 0, "xp levels 2 and 3 once");
+    }
+
+    static void Buildings()
+    {
+        // Usable only when finished and not being upgraded.
+        var data = new BuildingData();
+        Check(data.State == BuildingState.NotBuilt && !data.IsUsable && data.BlockedKey == null, "not built");
+        data.targetLevel = 1;
+        Check(data.State == BuildingState.Building && !data.IsUsable && data.BlockedKey == "building.underConstruction", "under construction");
+        data.level = 1; data.targetLevel = 0;
+        Check(data.State == BuildingState.Ready && data.IsUsable && data.BlockedKey == null, "ready");
+        data.targetLevel = 2;
+        Check(data.State == BuildingState.Upgrading && !data.IsUsable && data.BlockedKey == "building.upgrading", "upgrading");
+        Check(Texts.Get("building.underConstruction") == "Under construction" && Texts.Get("building.upgrading") == "Upgrading", "blocked texts");
+        Check(!data.TryStartTask("research", 100, 0) && data.tasks.Count == 0, "no task while upgrading");
+
+        // Tasks: pause and resume.
+        data.targetLevel = 0;
+        Check(data.TryStartTask("research", 100, 1000) && !data.TryStartTask("research", 100, 1000) && data.TryStartTask("training", 10, 1000), "tasks start once");
+        data.PauseTasks(1040);
+        BuildingTask research = data.FindTask("research"), training = data.FindTask("training");
+        Check(research.paused && research.remainingSeconds == 60 && research.Remaining(999999) == 60, "paused with the time left");
+        Check(!training.paused && training.Remaining(1040) == 0, "a finished task is not paused");
+        Check(data.TakeFinishedTasks(999999).Count == 1 && data.tasks.Count == 1, "only the finished one is taken");
+        data.PauseTasks(5000);
+        Check(research.remainingSeconds == 60, "pausing twice changes nothing");
+        data.ResumeTasks(9000);
+        Check(!research.paused && research.endUtc == 9060 && research.Remaining(9030) == 30, "resumed");
+        Check(data.TakeFinishedTasks(9059).Count == 0 && data.TakeFinishedTasks(9060).Count == 1, "finished after the pause");
+        data.TryStartTask("research", 100, 9000);
+        Check(data.NormalizeTasks(1000) && data.tasks[0].endUtc == 1100, "clock set back");
+
+        // A bridge: the upgrade pauses, its end (also while the game was closed) resumes.
+        var beavers = TripLogic.CreateNew(10, 10); var wallet = Wallet(1000);
+        var d = new BridgeData { level = 1, lastCrossingUtc = 700, xpLevel = 1 };
+        d.TryStartTask("work", 1000, 700);
+        var r = BridgeLogic.Advance(d, 1000, L, 8, beavers); // the manager counts before it starts the upgrade
+        Check(r.Total == 15, "tolls before the upgrade " + r.Total);
+        Check(BridgeLogic.TryStartBuild(d, wallet, beavers, L, 1, 2, 1000, out _) && !d.IsUsable && d.State == BuildingState.Upgrading
+              && d.tasks[0].paused && d.tasks[0].remainingSeconds == 700, "upgrade pauses the task");
+        r = BridgeLogic.Advance(d, 1479, L, 8, beavers);
+        Check(r.Total == 0 && r.Amounts.Sum() == 0 && !r.Finished, "no toll until the end of the upgrade");
+        var copy = d.Copy();
+        r = BridgeLogic.Advance(d, 1480 + 3600, L, 8, beavers);
+        Check(r.Finished && d.IsUsable && r.Total == 240, "offline: tolls only after the end " + r.Total);
+        Check(!d.tasks[0].paused && d.tasks[0].endUtc == 1480 + 700, "task goes on from the end of the upgrade");
+        Check(copy.tasks[0].paused && copy.tasks[0].remainingSeconds == 700 && !ReferenceEquals(copy.tasks[0], d.tasks[0]), "a copy has its own tasks");
+        r = BridgeLogic.Advance(d, 1480 + 3600, L, 8, beavers);
+        Check(r.Total == 0, "no catching up");
+
+        // The first construction: not usable, nothing paid.
+        var fresh = new BridgeData { targetLevel = 1, buildStartUtc = 100, buildEndUtc = 400, buildTotalSeconds = 300 };
+        r = BridgeLogic.Advance(fresh, 399, L, 8, beavers);
+        Check(fresh.State == BuildingState.Building && !fresh.IsUsable && r.Total == 0, "first construction");
+
+        // Saving: paused and running tasks.
+        var save = new SaveData { wood = 3, lastSavedUtc = 5, beavers = new List<Beaver>() };
+        save.bridges.Add(copy);
+        save.bridges.Add(new BridgeData { level = 1, xpLevel = 1, tasks = new List<BuildingTask> { new BuildingTask { id = "a \"b\"", totalSeconds = 50, endUtc = 80 } } });
+        string json = SaveCodec.ToJson(save);
+        Check(SaveData.CurrentVersion == 8 && SaveCodec.TryParse(json, out SaveData back, out string e) && SaveCodec.ToJson(back) == json, "round trip with tasks");
+        SaveCodec.TryParse(json, out back, out e);
+        Check(back.bridges[0].tasks[0].paused && back.bridges[0].tasks[0].remainingSeconds == 700 && back.bridges[1].tasks[0].id == "a \"b\""
+              && back.bridges[1].tasks[0].endUtc == 80 && !back.bridges[1].tasks[0].paused, "tasks read back");
+        foreach (string bad in new[] { json.Replace("\"tasks\"", "\"tasksX\""), json.Replace("\"paused\": true", "\"paused\": 1"),
+                                       json.Replace("\"remainingSeconds\": 700", "\"remainingSeconds\": -1"), json.Replace("\"id\": \"work\"", "\"id\": \"\"") })
+            Check(bad != json && !SaveCodec.TryParse(bad, out _, out _), "broken task");
+
+        // Version 7 (no tasks): the same bridge in the middle of its upgrade, nothing lost.
+        var old = new SaveData { wood = 3, lastSavedUtc = 1200, beavers = new List<Beaver> { new Beaver { id = 1, capacity = 10 } } };
+        old.bridges.Add(new BridgeData { level = 1, targetLevel = 2, xpLevel = 1, builderIds = new List<int> { 1 }, buildStartUtc = 1000,
+                                         buildTotalSeconds = 480, buildEndUtc = 1480, lastCrossingUtc = 1180, crossings = 24 });
+        string v7 = SaveCodec.ToJson(old).Replace("\"version\": 8", "\"version\": 7").Replace(", \"tasks\": []", "");
+        Check(!v7.Contains("tasks") && SaveCodec.TryParse(v7, out SaveData seven, out e) && seven.version == 7 && seven.wood == 3, "version 7 loads");
+        SaveCodec.TryParse(v7, out seven, out e);
+        BridgeData one = seven.bridges[0];
+        Check(one.level == 1 && one.targetLevel == 2 && one.crossings == 24 && one.buildEndUtc == 1480 && one.builderIds.Count == 1 && one.tasks.Count == 0, "version 7 progress kept");
+        var team = TripLogic.CreateNew(1, 10);
+        BridgeLogic.Reconcile(one, team, L);
+        r = BridgeLogic.Advance(one, 1300, L, 8, team);
+        Check(r.Total == 0 && one.crossings == 24, "version 7 upgrade: nothing paid until it ends");
+        r = BridgeLogic.Advance(one, 1480 + 150, L, 8, team);
+        Check(r.Finished && one.level == 2 && r.Total == 10 && one.crossings == 34, "version 7 upgrade finishes " + r.Total);
+        Check(SaveCodec.ToJson(seven).Contains("\"version\": 8"), "written as version 8");
     }
 
     static void TwoBridges()
@@ -271,7 +356,7 @@ static class Tests
                 else if (built) Check(first.level == 1 && first.targetLevel == 0 && first.xpLevel == 1 && first.crossings == 3 && first.lastCrossingUtc == 20 && BridgeLogic.ClaimXp(first, L) == 0, "v" + kv.Key + " built dam");
                 else Check(first.level == 0 && first.targetLevel == 1 && first.boosted && first.buildEndUtc == 500 && first.xpLevel == 0, "v" + kv.Key + " building dam");
                 if (kv.Key == 4 && !built) Check(first.builderIds.SequenceEqual(new[] { 1 }) && first.buildTotalSeconds == 400 && first.buildStartUtc == 100, "v4 builders kept");
-                Check(SaveCodec.TryParse(SaveCodec.ToJson(d), out SaveData again, out _) && again.version == 7 && SaveCodec.ToJson(again) == SaveCodec.ToJson(d), "v" + kv.Key + " to v7");
+                Check(SaveCodec.TryParse(SaveCodec.ToJson(d), out SaveData again, out _) && again.version == SaveData.CurrentVersion && SaveCodec.ToJson(again) == SaveCodec.ToJson(d), "v" + kv.Key + " to the current version");
             }
         }
 
@@ -366,7 +451,7 @@ static class Tests
             json.Replace("\"builderIds\": [2, 3]", "\"builderIds\": [0]"),
             json.Replace("\"crossings\": 12", "\"crossings\": -2"),
             json.Replace("\"apples\": 2.5", "\"apples\": -1"),
-            json.Replace("\"version\": 7", "\"version\": 8"),
+            json.Replace("\"version\": 8", "\"version\": 9"),
         };
         for (int i = 0; i < bad.Length; i++) Check(!SaveCodec.TryParse(bad[i], out _, out _), "broken v7 " + i);
 
@@ -531,7 +616,7 @@ static class Tests
         string dir = Temp(root, "sources"); SaveFile.Write(dir, data);
         var back = SaveFile.Read(dir, new List<string>());
         var loaded = new ResourceSources(); loaded.Load(back, L);
-        Check(back.version == 7 && loaded.IsUnlocked("dam_twig") && loaded.IsUnlocked("test_source") && !loaded.IsUnlocked("dam_log"), "saved and loaded");
+        Check(back.version == 8 && loaded.IsUnlocked("dam_twig") && loaded.IsUnlocked("test_source") && !loaded.IsUnlocked("dam_log"), "saved and loaded");
         data.sources = loaded.Snapshot(); SaveFile.Write(dir, data);
         Check(SaveFile.Read(dir, new List<string>()).sources.SequenceEqual(new[] { "dam_twig", "test_source" }), "second round trip");
         SaveFile.DeleteAll(dir);

@@ -72,6 +72,7 @@ namespace BeaverTown
         /// <summary>A toll was paid right now by this guest.</summary>
         public void Show(string guest, double[] amounts)
         {
+            if (!bridge.IsUsable) return;
             int active = 0;
             foreach (Walker w in walkers) if (w.Alive) active++;
             if (!AnimalMath.MayAppear(active)) return; // the toll is counted anyway
@@ -101,6 +102,7 @@ namespace BeaverTown
 
         void Update()
         {
+            if (bridge != null && !bridge.IsUsable) Clear(); // the upgrade started: nobody is on the bridge
             foreach (Walker w in walkers)
             {
                 if (!w.Alive) continue;
@@ -114,7 +116,9 @@ namespace BeaverTown
         }
 
         // Whatever has not been paid on screen is shown in the counter at once.
-        void OnDisable()
+        void OnDisable() => Clear();
+
+        void Clear()
         {
             foreach (Walker w in walkers)
             {

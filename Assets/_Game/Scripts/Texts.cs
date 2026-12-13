@@ -79,7 +79,9 @@ namespace BeaverTown
             { "sign.cost", "{0} wood" },
             { "sign.building", "Building" },
             { "sign.upgrading", "Upgrading" },
-            { "sign.max", "Max level" }
+            { "sign.max", "Max level" },
+            { "building.underConstruction", "Under construction" },
+            { "building.upgrading", "Upgrading" }
         };
 
         public static bool Has(string key) => English.ContainsKey(key);

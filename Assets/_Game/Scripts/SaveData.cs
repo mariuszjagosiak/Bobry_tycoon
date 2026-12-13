@@ -3,13 +3,13 @@ using System.Collections.Generic;
 
 namespace BeaverTown
 {
-    /// <summary>What is stored in save.json (version 7). No Unity code here, so it can be tested outside Unity.</summary>
+    /// <summary>What is stored in save.json (version 8). No Unity code here, so it can be tested outside Unity.</summary>
     [Serializable]
     public class SaveData
     {
-        public const int CurrentVersion = 7;
+        public const int CurrentVersion = 8;
 
-        /// <summary>The version that was read from the file (1 = old save without beavers and trips, 2 = without acorns, nuts and the dam, 3 = without builders, 4 = without xp and orders, 5 = without apples, mushrooms, carrots and the Log Dam, 6 = with two different dams).</summary>
+        /// <summary>The version that was read from the file (1 = old save without beavers and trips, 2 = without acorns, nuts and the dam, 3 = without builders, 4 = without xp and orders, 5 = without apples, mushrooms, carrots and the Log Dam, 6 = with two different dams, 7 = without building tasks).</summary>
         public int version = CurrentVersion;
         /// <summary>Amount of wood.</summary>
         public double wood;

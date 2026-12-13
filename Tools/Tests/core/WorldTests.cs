@@ -283,7 +283,7 @@ static class WorldTests
             data.bridges.Add(new BridgeData { level = level, xpLevel = level, lastCrossingUtc = 100 });
             data.bridges.Add(new BridgeData { level = level - 1, targetLevel = level, xpLevel = level - 1, builderIds = new List<int> { 1 }, buildStartUtc = 100, buildTotalSeconds = 1800, buildEndUtc = 1900 });
             string json = SaveCodec.ToJson(data);
-            Check(SaveCodec.TryParse(json, out SaveData back, out string e) && back.version == 7 && back.bridges[0].level == level && back.bridges[1].targetLevel == level && SaveCodec.ToJson(back) == json, "save level " + level + " " + e);
+            Check(SaveCodec.TryParse(json, out SaveData back, out string e) && back.version == SaveData.CurrentVersion && back.bridges[0].level == level && back.bridges[1].targetLevel == level && SaveCodec.ToJson(back) == json, "save level " + level + " " + e);
             var beavers = TripLogic.CreateNew(5, 10);
             var one = back.bridges[0];
             BridgeLogic.Reconcile(one, beavers, levels);

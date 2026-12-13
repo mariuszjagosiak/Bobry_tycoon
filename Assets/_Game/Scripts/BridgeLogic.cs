@@ -112,12 +112,8 @@ namespace BeaverTown
 
     /// <summary>The state of one bridge. Times are UTC seconds since 1970.</summary>
     [Serializable]
-    public class BridgeData
+    public class BridgeData : BuildingData
     {
-        /// <summary>The finished level (0 = not built). The bridge works at this level.</summary>
-        public int level;
-        /// <summary>The level being built (above level while building, else 0).</summary>
-        public int targetLevel;
         /// <summary>The highest level whose xp was already given.</summary>
         public int xpLevel;
         /// <summary>The beavers that build (while building). They are busy until it is done.</summary>
@@ -141,6 +137,7 @@ namespace BeaverTown
         {
             var copy = (BridgeData)MemberwiseClone();
             copy.builderIds = new List<int>(builderIds ?? new List<int>());
+            copy.CopyTasks();
             return copy;
         }
     }
@@ -264,6 +261,7 @@ namespace BeaverTown
             wallet.TrySpend(ResourceType.Wood, next.woodCost);
             bridge.builderIds = beavers.TakeBuilders(count);
             bridge.targetLevel = bridge.level + 1;
+            bridge.PauseTasks(nowUtc);
             bridge.buildStartUtc = nowUtc;
             bridge.buildTotalSeconds = total;
             bridge.buildEndUtc = nowUtc + total;
@@ -292,7 +290,7 @@ namespace BeaverTown
         /// <summary>Fixes times that are too far in the future (clock set back). True if something changed.</summary>
         public static bool NormalizeClock(BridgeData bridge, double nowUtc)
         {
-            bool changed = false;
+            bool changed = bridge.NormalizeTasks(nowUtc);
             if (bridge.Phase == BridgePhase.Building && bridge.buildTotalSeconds > 0 && bridge.buildEndUtc - nowUtc > bridge.buildTotalSeconds)
             {
                 bridge.buildEndUtc = (long)Math.Ceiling(nowUtc + bridge.buildTotalSeconds);
@@ -317,8 +315,10 @@ namespace BeaverTown
             if (bridge.Phase != BridgePhase.Building)
             {
                 bridge.builderIds = new List<int>();
+                bridge.ResumeTasks(bridge.builtAtUtc);
                 return;
             }
+            bridge.PauseTasks(bridge.buildStartUtc);
 
             if (bridge.buildTotalSeconds <= 0)
             {
@@ -354,6 +354,7 @@ namespace BeaverTown
             bridge.targetLevel = 0;
             bridge.builtAtUtc = bridge.buildEndUtc;
             bridge.lastCrossingUtc = bridge.buildEndUtc;
+            bridge.ResumeTasks(bridge.buildEndUtc);
             return true;
         }
 
@@ -430,16 +431,18 @@ namespace BeaverTown
         }
 
         /// <summary>
-        /// Brings the bridge up to now: the tolls of the old level until a finished upgrade, the upgrade itself,
-        /// and the tolls of the new level after it. Only the newest capHours pay.
+        /// Brings the bridge up to now. Nothing is paid while it is built or upgraded: the tolls of the old level
+        /// count until the start of the upgrade, the tolls of the new level from its end. Only the newest capHours pay.
         /// </summary>
         public static BridgeAdvance Advance(BridgeData bridge, double nowUtc, IList<BridgeLevel> levels, double capHours, TripLogic beavers)
         {
             var advance = new BridgeAdvance { Amounts = new double[ResourceWallet.TypeCount], Animal = "" };
-            if (bridge.Phase == BridgePhase.Building && bridge.buildEndUtc <= nowUtc)
+            if (bridge.Phase == BridgePhase.Building)
             {
-                double end = bridge.buildEndUtc;
-                Collect(ref advance, bridge, end, levels, capHours - (nowUtc - end) / 3600.0);
+                // What was earned before the upgrade started.
+                double start = Math.Min(bridge.buildStartUtc, nowUtc);
+                Collect(ref advance, bridge, start, levels, capHours - (nowUtc - start) / 3600.0);
+                if (bridge.buildEndUtc > nowUtc) return advance;
                 advance.Finished = TryFinishBuild(bridge, nowUtc, beavers);
             }
             Collect(ref advance, bridge, nowUtc, levels, capHours);

@@ -8,9 +8,9 @@ namespace BeaverTown
     /// Connects the rules of one bridge (BridgeLogic) with the game: wood, the toll resources, beavers, saving and the
     /// clock. There is one BridgeManager for each bridge; the numbers of its levels are in GameBalance.
     /// A bridge is built and upgraded by beavers (the same beavers as the trips use) in real UTC time,
-    /// so it also builds and collects tolls while the game is closed. During an upgrade it works at the old level.
+    /// so it also builds and collects tolls while the game is closed. During an upgrade it cannot be used: no animals, no toll.
     /// </summary>
-    public class BridgeManager : MonoBehaviour
+    public class BridgeManager : BuildingManager
     {
         const float CheckInterval = 0.2f;
 
@@ -43,6 +43,8 @@ namespace BeaverTown
 
         public int Index => index;
         public string Name => "Bridge " + (index + 1);
+        public override BuildingData Building => bridge;
+        protected override void Save() => saveSystem.SaveNow();
         /// <summary>The finished level (0 = not built).</summary>
         public int Level => bridge.level;
         public int TargetLevel => bridge.targetLevel;
