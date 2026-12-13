@@ -26,6 +26,7 @@ MonoBehaviour:
   boostRemainingFactor: 0.5
   basicBeaverBuildPower: 1
   constructionStages: 6
+  waitForClearMaxSeconds: 60
   xpThresholds:
   - 100
   - 300

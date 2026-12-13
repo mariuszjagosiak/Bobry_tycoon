@@ -23,6 +23,15 @@ namespace BeaverTown
         BridgeData bridge = new BridgeData();
         float nextCheck;
         bool started;
+        readonly DeckWait deck = new DeckWait();
+
+        /// <summary>How many animals are on the bridge and its ramps (set by the visuals). Null = none.</summary>
+        public Func<int> DeckAnimals;
+        /// <summary>The animals on the bridge have to vanish now.</summary>
+        public event Action DeckMustClear;
+        int OnDeck => DeckAnimals == null ? 0 : DeckAnimals();
+        /// <summary>An upgrade runs and its builder waits for the animals to leave.</summary>
+        public bool WaitingForAnimals => BridgeLogic.BuilderMustWait(bridge, OnDeck);
 
         /// <summary>The player started a construction (in the running game).</summary>
         public event Action BuildStarted;
@@ -168,7 +177,18 @@ namespace BeaverTown
             BridgeLogic.NormalizeClock(bridge, now);
             var room = new double[ResourceWallet.TypeCount];
             for (int i = 0; i < room.Length; i++) room[i] = wallet.Store.Free((ResourceType)i);
-            BridgeAdvance result = BridgeLogic.Advance(bridge, now, levels, balance.bridgeOfflineCapHours, trips.Logic, room);
+            // An upgrade ends only on an empty bridge. After a pause or a load nothing is waited for.
+            if (live)
+            {
+                deck.Look(BridgeLogic.IsUpgrade(bridge), OnDeck > 0, now);
+                if (deck.Expired(now, balance.waitForClearMaxSeconds)) DeckMustClear?.Invoke();
+            }
+            else
+            {
+                deck.Forget();
+                if (BridgeLogic.IsUpgrade(bridge) && bridge.buildEndUtc <= now) DeckMustClear?.Invoke();
+            }
+            BridgeAdvance result = BridgeLogic.Advance(bridge, now, levels, balance.bridgeOfflineCapHours, trips.Logic, room, deck);
 
             double sum = 0.0;
             for (int i = 0; i < result.Amounts.Length; i++)

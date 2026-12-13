@@ -48,6 +48,7 @@ namespace BeaverTown
         BeaverAnimator builder;
         TMP_Text builderCount;
         bool builderShown;
+        bool builderWorking; // with the axe; an upgrade first waits for the animals to leave
         bool builderHasAxe;
         int builderWalkersComing;
 
@@ -112,6 +113,8 @@ namespace BeaverTown
             animalsObject.transform.position = root.position;
             animals = animalsObject.AddComponent<TollAnimals>();
             animals.Init(art, bridge, spot, height);
+            bridge.DeckAnimals = animals.OnDeck;
+            bridge.DeckMustClear += animals.ClearDeck;
 
             // One object in the drawing order: the deck, then the dust on it.
             DepthSorted.Add(root.gameObject);
@@ -128,6 +131,8 @@ namespace BeaverTown
                 bridge.TollPaid -= OnTollPaid;
                 bridge.BuildStarted -= OnBuildStarted;
                 bridge.Built -= OnBuilt;
+                bridge.DeckAnimals = null;
+                if (animals != null) bridge.DeckMustClear -= animals.ClearDeck;
             }
             all.Remove(this);
         }
@@ -372,13 +377,20 @@ namespace BeaverTown
             if (!builderShown && shouldShow && builderWalkersComing == 0)
             {
                 builderShown = true;
-                dustGate.Builders(true);
                 builder.SetWorking(true);
-                if (!builderHasAxe) dustGate.Hit(); // the old picture has no hit to wait for
+                builder.SetChopping(false); // it stands there until the bridge is free
             }
             else if (builderShown && !shouldShow)
             {
                 HideBuilder();
+            }
+
+            if (builderShown && builderWorking == bridge.WaitingForAnimals)
+            {
+                builderWorking = !builderWorking;
+                builder.SetChopping(builderWorking);
+                dustGate.Builders(builderWorking);
+                if (builderWorking && !builderHasAxe) dustGate.Hit(); // the old picture has no hit to wait for
             }
 
             if (builderShown)
@@ -393,6 +405,7 @@ namespace BeaverTown
         void HideBuilder()
         {
             builderShown = false;
+            builderWorking = false;
             dustGate.Builders(false);
             builder.SetWorking(false);
             builderCount.enabled = false;
@@ -401,6 +414,7 @@ namespace BeaverTown
         void OnBuildStarted()
         {
             dustGate.Builders(false); // no dust until the new builder has arrived and hit
+            if (bridge.Level >= 1) animals.TurnBack();
             if (TripVisuals.Instance == null) return;
             builderWalkersComing++;
             StartCoroutine(Walk(TripVisuals.Instance.DoorPosition, builder.transform.position, true));

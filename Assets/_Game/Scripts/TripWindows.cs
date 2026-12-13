@@ -128,7 +128,7 @@ namespace BeaverTown
             BridgeWindow kind = BridgeUi.Window(bridge.Phase, bridge.Level, bridge.Next != null);
             if (kind == BridgeWindow.Boost)
             {
-                if (bridge.Boosted)
+                if (bridge.Boosted && !bridge.WaitingForAnimals) // waiting: the window with the time and why
                 {
                     ShowMessage(Texts.Get("boost.already"), bridge.Name);
                     return;
@@ -307,7 +307,9 @@ namespace BeaverTown
             bodyText.text = Texts.Get("bridge.builders", bridge.BuilderCount) + "   " +
                             Texts.Get("bridge.levels", bridge.Level, bridge.TargetLevel) + "\n" +
                             Texts.Get("bridge.progress", Mathf.FloorToInt((float)(bridge.Progress * 100.0))) + "\n" +
-                            Texts.Get("trip.boostLeft", TimeFormatter.Format(remaining), TimeFormatter.Format(after));
+                            Texts.Get("trip.boostLeft", TimeFormatter.Format(remaining), TimeFormatter.Format(after)) +
+                            (bridge.WaitingForAnimals ? "\n" + Texts.Get("bridge.waitAnimals") : "");
+            primaryButton.interactable = !bridge.Boosted && remaining > 0.0 && !adRunning;
         }
 
         void RefreshBoost()

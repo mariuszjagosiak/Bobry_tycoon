@@ -142,6 +142,9 @@ namespace BeaverTown
         public static bool MayAppear(int onBridge, int onMap, int maxOnMap, float speedFactor = 1f) =>
             onBridge < Places(MaxPerBridge, speedFactor) && onMap < Places(maxOnMap, speedFactor);
 
+        /// <summary>When an upgrade starts, an animal that has not reached the first ramp yet does not go on.</summary>
+        public static bool TurnsBack(float distance, float deckStart) => distance < deckStart;
+
         /// <summary>The picture of an animal may be this much higher than the standing one.</summary>
         public const float PoseRoom = 1.3f;
 

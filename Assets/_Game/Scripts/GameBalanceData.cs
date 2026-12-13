@@ -62,6 +62,9 @@ namespace BeaverTown
         [Tooltip("Build power of a basic beaver. Better beavers can have more later.")]
         [Min(0f)] public double basicBeaverBuildPower = 1.0;
 
+        [Tooltip("An upgrade waits for the animals to leave the bridge; after this many seconds they vanish.")]
+        [Min(0f)] public float waitForClearMaxSeconds = 60f;
+
         [Tooltip("Into how many stages a construction is divided for its look (one new part appears per stage).")]
         [Min(1)] public int constructionStages = 6;
 

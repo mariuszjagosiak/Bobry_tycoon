@@ -83,6 +83,7 @@ namespace BeaverTown
             { "bridge.maxTitle", "{0} - Level {1}" },
             { "bridge.interval", "One animal every {0}." },
             { "bridge.needLevel", "Requires level {0}" },
+            { "bridge.waitAnimals", "Waiting for animals to leave" },
             { "bridge.levels", "Level {0} → {1}" },
             { "bridge.freeBuilders", "Free beavers: {0}  (max {1})" },
             { "bridge.cost", "Wood: {0}" },

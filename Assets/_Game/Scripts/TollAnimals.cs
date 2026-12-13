@@ -23,6 +23,7 @@ namespace BeaverTown
             public AnimalStep Step;
             public double[] Amounts;
             public float Time;
+            public float Leaving; // seconds since it started to vanish on its way; under 0 = it walks on
             public bool Alive, Paid;
         }
 
@@ -111,6 +112,7 @@ namespace BeaverTown
             walker.Amounts = (double[])amounts.Clone();
             walker.Path = MakePath(kind);
             walker.Time = 0f;
+            walker.Leaving = -1f;
             walker.Alive = true;
             walker.Paid = false;
             walker.Picture.enabled = true;
@@ -126,6 +128,11 @@ namespace BeaverTown
             foreach (Walker w in walkers)
             {
                 if (!w.Alive) continue;
+                if (w.Leaving >= 0f)
+                {
+                    Vanish(w);
+                    continue;
+                }
                 w.Time += UnityEngine.Time.deltaTime;
                 Place(w);
             }
@@ -133,6 +140,51 @@ namespace BeaverTown
             {
                 if (p.Alive) Float(p);
             }
+        }
+
+        /// <summary>How many animals are on the bridge or a ramp now.</summary>
+        public int OnDeck()
+        {
+            int count = 0;
+            foreach (Walker w in walkers) if (w.Alive && w.Step.OnBridge) count++;
+            return count;
+        }
+
+        /// <summary>An upgrade starts: the animals that have not reached the bridge yet do not come onto it.</summary>
+        public void TurnBack()
+        {
+            foreach (Walker w in walkers)
+                if (w.Alive && AnimalMath.TurnsBack(w.Step.Distance, w.Path.DeckStart)) Leave(w);
+        }
+
+        /// <summary>The animals on the bridge vanish (they stayed too long).</summary>
+        public void ClearDeck()
+        {
+            foreach (Walker w in walkers)
+                if (w.Alive && w.Step.OnBridge) Leave(w);
+        }
+
+        // Its toll is in the store already, so the counter shows it at once.
+        void Leave(Walker walker)
+        {
+            if (walker.Leaving >= 0f) return;
+            if (!walker.Paid) TollDisplay.Release(walker.Amounts);
+            walker.Paid = true;
+            walker.Leaving = 0f;
+        }
+
+        // It stands still and fades away.
+        void Vanish(Walker walker)
+        {
+            walker.Leaving += UnityEngine.Time.deltaTime;
+            float left = 1f - walker.Leaving / Mathf.Max(0.01f, settings.animalFadeSeconds);
+            if (left <= 0f)
+            {
+                walker.Alive = false;
+                walker.Picture.enabled = false;
+                return;
+            }
+            walker.Picture.color = new Color(1f, 1f, 1f, walker.Step.Alpha * left);
         }
 
         // Whatever has not been paid on screen is shown in the counter at once.

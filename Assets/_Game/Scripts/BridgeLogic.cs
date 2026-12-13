@@ -212,6 +212,42 @@ namespace BeaverTown
         public string Animal;
     }
 
+    /// <summary>
+    /// What one upgrading bridge knows about the animals still on it. Not saved: after loading there are no
+    /// animals on the bridge, so nothing waits.
+    /// </summary>
+    public class DeckWait
+    {
+        double since; // when the waiting began
+
+        /// <summary>An animal is on the bridge or a ramp of the upgrading bridge.</summary>
+        public bool Occupied { get; private set; }
+
+        /// <summary>When the last one left (0 = none was there).</summary>
+        public double ClearedUtc { get; private set; }
+
+        public void Look(bool upgrading, bool animalsOnDeck, double nowUtc)
+        {
+            if (!upgrading)
+            {
+                Forget();
+                return;
+            }
+            if (animalsOnDeck && !Occupied) since = nowUtc;
+            if (!animalsOnDeck && Occupied) ClearedUtc = nowUtc;
+            Occupied = animalsOnDeck;
+        }
+
+        /// <summary>They stayed too long: they have to go now, so an upgrade can never hang.</summary>
+        public bool Expired(double nowUtc, double maxSeconds) => Occupied && nowUtc - since >= maxSeconds;
+
+        public void Forget()
+        {
+            Occupied = false;
+            ClearedUtc = 0.0;
+        }
+    }
+
     /// <summary>Rules of a bridge (no Unity code, testable outside Unity). Every bridge has the same rules.</summary>
     public static class BridgeLogic
     {
@@ -402,7 +438,7 @@ namespace BeaverTown
         /// Finishes the construction if its time is over and frees the builders. The new level counts from the
         /// END time of the construction, so tolls also count for the time the game was closed.
         /// </summary>
-        public static bool TryFinishBuild(BridgeData bridge, double nowUtc, TripLogic beavers)
+        public static bool TryFinishBuild(BridgeData bridge, double nowUtc, TripLogic beavers, double clearedUtc = 0.0)
         {
             if (bridge.Phase != BridgePhase.Building || bridge.buildEndUtc > nowUtc) return false;
             beavers.ReleaseBuilders(bridge.builderIds);
@@ -410,11 +446,19 @@ namespace BeaverTown
             if (bridge.level == 0) bridge.crossings = 0;
             bridge.level = bridge.targetLevel;
             bridge.targetLevel = 0;
-            bridge.builtAtUtc = bridge.buildEndUtc;
-            bridge.lastCrossingUtc = bridge.buildEndUtc;
-            bridge.ResumeTasks(bridge.buildEndUtc);
+            // Later than the end of the time only if animals were still on the bridge then (DeckWait).
+            long done = Math.Max(bridge.buildEndUtc, (long)Math.Floor(clearedUtc));
+            bridge.builtAtUtc = done;
+            bridge.lastCrossingUtc = done;
+            bridge.ResumeTasks(done);
             return true;
         }
+
+        /// <summary>Whether an upgrade of a standing bridge runs (building a new one is not an upgrade).</summary>
+        public static bool IsUpgrade(BridgeData bridge) => bridge.Phase == BridgePhase.Building && bridge.level >= 1;
+
+        /// <summary>The builder of an upgrade does not use the axe while an animal is on the bridge or its ramps.</summary>
+        public static bool BuilderMustWait(BridgeData bridge, int animalsOnDeck) => IsUpgrade(bridge) && animalsOnDeck > 0;
 
         /// <summary>One boost per construction: the remaining time is multiplied by factor (0..1).</summary>
         public static bool TryBoost(BridgeData bridge, double nowUtc, double factor, out string error)
@@ -530,9 +574,10 @@ namespace BeaverTown
         /// <summary>
         /// Brings the bridge up to now. Nothing is paid while it is built or upgraded: the tolls of the old level
         /// count until the start of the upgrade, the tolls of the new level from its end. Only the newest capHours pay.
+        /// deck = an upgrade also waits until the last animal has left the bridge; null = only the time counts.
         /// </summary>
         public static BridgeAdvance Advance(BridgeData bridge, double nowUtc, IList<BridgeLevel> levels, double capHours, TripLogic beavers,
-                                            double[] room = null)
+                                            double[] room = null, DeckWait deck = null)
         {
             var advance = new BridgeAdvance { Amounts = new double[ResourceWallet.TypeCount], Animal = "" };
             if (bridge.Phase == BridgePhase.Building)
@@ -540,8 +585,8 @@ namespace BeaverTown
                 // What was earned before the upgrade started.
                 double start = Math.Min(bridge.buildStartUtc, nowUtc);
                 Collect(ref advance, bridge, start, levels, capHours - (nowUtc - start) / 3600.0, room);
-                if (bridge.buildEndUtc > nowUtc) return advance;
-                advance.Finished = TryFinishBuild(bridge, nowUtc, beavers);
+                if (bridge.buildEndUtc > nowUtc || (deck != null && deck.Occupied)) return advance;
+                advance.Finished = TryFinishBuild(bridge, nowUtc, beavers, deck != null ? deck.ClearedUtc : 0.0);
             }
             Collect(ref advance, bridge, nowUtc, levels, capHours, room);
             return advance;

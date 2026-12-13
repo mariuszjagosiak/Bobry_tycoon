@@ -71,6 +71,9 @@ static class Tests
         WalkTests.Run(args[3]);
         checks += WalkTests.checks;
         failed += WalkTests.failed;
+        UpgradeTests.Run();
+        checks += UpgradeTests.checks;
+        failed += UpgradeTests.failed;
         BankTests.Run(args[2], args[1], args[3]);
         checks += BankTests.checks;
         failed += BankTests.failed;
