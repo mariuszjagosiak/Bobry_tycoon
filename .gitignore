@@ -77,3 +77,5 @@ Thumbs.db
 
 # Source art archives (extracted copies stay in ArtSource)
 ArtSource/*.zip
+# Old pixel art archives: kept on disk, not in the repository
+ArtSource/old_pixel/*.zip
