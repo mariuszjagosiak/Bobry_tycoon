@@ -41,6 +41,7 @@ static class Tests
         Config(args[1]);
         TwigRegression();
         Upgrades();
+        TradeReasons(args[1]);
         Buildings();
         TwoBridges();
         Migration(args[0]);
@@ -216,6 +217,69 @@ static class Tests
         Check(BridgeLogic.ClaimXp(x, L) == 30 && BridgeLogic.ClaimXp(x, L) == 0, "xp level 1 once");
         x.level = 2; xp += BridgeLogic.ClaimXp(x, L); x.level = 3; xp += BridgeLogic.ClaimXp(x, L);
         Check(xp == 130 && x.xpLevel == 3 && BridgeLogic.ClaimXp(x, L) == 0, "xp levels 2 and 3 once");
+    }
+
+    static void TradeReasons(string asset)
+    {
+        var all = new ResourceSources();
+        all.Unlock(SourceIds.TwigDam); all.Unlock(SourceIds.LogDam);
+        var offers = MarketLogic.DefaultOffers();
+
+        // The whole table of pairs: a rate or none.
+        var pairs = new Dictionary<ResourceType, string>
+        {
+            { ResourceType.Wood, "Acorns Nuts Apples Mushrooms Carrots" }, { ResourceType.Acorns, "Wood Nuts" }, { ResourceType.Nuts, "Wood Acorns" },
+            { ResourceType.Apples, "Wood Carrots" }, { ResourceType.Mushrooms, "Wood" }, { ResourceType.Carrots, "Wood Apples" }
+        };
+        var full = new ResourceWallet();
+        full.AddToAll(1000);
+        foreach (var row in pairs)
+            foreach (ResourceType get in row.Value.Split(' ').Select(n => (ResourceType)Enum.Parse(typeof(ResourceType), n)))
+                Check(MarketLogic.WhyNotTrade(full, offers, row.Key, get, all, 1) == TradeBlock.None, "trade on " + row.Key + " " + get);
+        foreach (var row in pairs)
+            foreach (ResourceType get in new[] { ResourceType.Wood, ResourceType.Acorns, ResourceType.Nuts, ResourceType.Apples, ResourceType.Mushrooms, ResourceType.Carrots })
+                if (!row.Value.Split(' ').Contains(get.ToString()))
+                    Check(MarketLogic.WhyNotTrade(full, offers, row.Key, get, all, 1) == TradeBlock.NoOffer
+                          && MarketLogic.TapText(offers, row.Key, get, all, full) == "No trade offered for this pair", "no rate " + row.Key + " " + get);
+
+        // Each reason and its words.
+        ResourceType? wood = ResourceType.Wood, apples = ResourceType.Apples, none = null;
+        var poor = Wallet(14);
+        Func<ResourceWallet, ResourceType?, ResourceType?, double, string> why = (w, g, r, n) =>
+            MarketLogic.BlockText(MarketLogic.WhyNotTrade(w, offers, g, r, all, n), g);
+        Check(why(full, none, none, 1) == "Choose what you give" && why(full, none, apples, 1) == "Choose what you give", "choose give");
+        Check(why(full, wood, none, 1) == "Choose what you get", "choose get");
+        Check(why(full, wood, wood, 1) == "No trade offered for this pair", "no pair");
+        Check(why(poor, wood, apples, 1) == "Not enough Wood", "not enough for one");
+        Check(why(Wallet(15), wood, apples, 2) == "Not enough Wood", "not enough for two");
+        Check(why(full, wood, apples, 0) == "Set an amount" && why(full, wood, apples, 1.5) == "Set an amount", "set an amount");
+        Check(why(Wallet(15), wood, apples, 1) == "", "wood for apples is on with 15 wood");
+        Check(MarketLogic.WhyNotTrade(full, null, wood, apples, all, 1) == TradeBlock.NoOffer, "no offer list");
+
+        // Also with the offers of the balance file, as in the game.
+        var balance = new GameBalanceData { marketOffers = ReadOffers(asset) };
+        var real = MarketLogic.ResolveOffers(balance.marketOffers);
+        Check(balance.marketOffers.Count == 14, "offers read from the asset " + balance.marketOffers.Count);
+        Check(MarketLogic.WhyNotTrade(Wallet(500), real, wood, apples, all, 3) == TradeBlock.None
+              && MarketLogic.PreviewText(real[MarketLogic.FindOffer(real, ResourceType.Wood, ResourceType.Apples, all, full)], 3) == "45 Wood → 6 Apples", "asset: wood for apples");
+
+        // Summary words, one and many.
+        Check(MarketLogic.PreviewText(new MarketOffer(ResourceType.Apples, 1, ResourceType.Wood, 1), 1) == "1 Apple → 1 Wood", "one apple");
+
+        // Before the Log Dam: apples are locked, a tap says so.
+        var early = new ResourceSources();
+        early.Unlock(SourceIds.TwigDam);
+        Check(MarketLogic.TapText(offers, wood, ResourceType.Apples, early, full) == "Not available yet"
+              && MarketLogic.TapText(offers, none, ResourceType.Acorns, early, full) == "Choose what you give"
+              && MarketLogic.TapText(offers, wood, ResourceType.Acorns, early, full) == null, "taps");
+    }
+
+    static List<MarketOffer> ReadOffers(string asset)
+    {
+        string block = Regex.Match(File.ReadAllText(asset).Replace("\r", ""), @"  marketOffers:\n((?:  - .*\n|    .*\n)+)").Groups[1].Value;
+        return Regex.Matches(block, @"give: (\d+)\n\s*giveAmount: ([\d.]+)\n\s*receive: (\d+)\n\s*receiveAmount: ([\d.]+)").Cast<Match>()
+            .Select(m => new MarketOffer((ResourceType)int.Parse(m.Groups[1].Value), double.Parse(m.Groups[2].Value),
+                                         (ResourceType)int.Parse(m.Groups[3].Value), double.Parse(m.Groups[4].Value))).ToList();
     }
 
     static void Buildings()
@@ -714,7 +778,7 @@ static class Tests
         Check(!MarketLogic.CanPressTrade(t, offers, i0, 4) && !MarketLogic.CanPressTrade(Wallet(11), offers, i0, 1), "trade button off: not enough");
         Check(!MarketLogic.CanPressTrade(t, offers, -1, 1) && !MarketLogic.CanPressTrade(t, offers, i0, 0) && !MarketLogic.CanPressTrade(t, offers, i0, 1.5)
               && !MarketLogic.CanPressTrade(t, offers, 99, 1) && !MarketLogic.CanPressTrade(null, offers, i0, 1) && !MarketLogic.CanPressTrade(t, null, i0, 1), "trade button off: no selection / bad");
-        Check(MarketLogic.PreviewText(o0, 3) == "Give 36 Wood, get 6 Acorns" && MarketLogic.PreviewText(o0, 0) == "" && MarketLogic.PreviewText(null, 1) == "", "preview");
+        Check(MarketLogic.PreviewText(o0, 3) == "36 Wood → 6 Acorns" && MarketLogic.PreviewText(o0, 0) == "" && MarketLogic.PreviewText(null, 1) == "", "preview");
     }
 
     static void TripsSlotsXp()

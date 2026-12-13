@@ -23,6 +23,9 @@ namespace BeaverTown
         }
     }
 
+    /// <summary>Why the Trade button cannot be pressed (None = it can).</summary>
+    public enum TradeBlock { None, ChooseGive, ChooseGet, NoOffer, NotEnough, SetAmount }
+
     /// <summary>
     /// Rules of the market (no Unity code, testable outside Unity). There are no coins: resources are swapped.
     /// The rates are balanced around these values: 1 Wood = 1 unit, 1 Acorn = 1 Nut = 10/3 units, 1 Apple = 1 Mushroom = 1 Carrot = 4 units.
@@ -137,12 +140,48 @@ namespace BeaverTown
             return NumberFormatter.Format(receive * (selected && times > 1.0 ? times : 1.0));
         }
 
-        /// <summary>"Give 36 Wood, get 6 Acorns"</summary>
+        /// <summary>The first thing that keeps the Trade button gray, in the order the player does things.</summary>
+        public static TradeBlock WhyNotTrade(ResourceWallet wallet, IList<MarketOffer> offers, ResourceType? give, ResourceType? get,
+                                             ResourceSources sources, double times)
+        {
+            if (give == null) return TradeBlock.ChooseGive;
+            if (get == null) return TradeBlock.ChooseGet;
+            int index = offers == null ? -1 : FindOffer(offers, give.Value, get.Value, sources, wallet);
+            if (index < 0) return TradeBlock.NoOffer;
+            if (MaxTrades(wallet, offers[index]) < 1.0) return TradeBlock.NotEnough;
+            if (!IsWholePositive(times)) return TradeBlock.SetAmount;
+            return CanTrade(wallet, offers[index], times) ? TradeBlock.None : TradeBlock.NotEnough;
+        }
+
+        /// <summary>The words for it ("" for None).</summary>
+        public static string BlockText(TradeBlock block, ResourceType? give)
+        {
+            switch (block)
+            {
+                case TradeBlock.ChooseGive: return Texts.Get("market.chooseGive");
+                case TradeBlock.ChooseGet: return Texts.Get("market.chooseGet");
+                case TradeBlock.NoOffer: return Texts.Get("market.noPair");
+                case TradeBlock.NotEnough: return Texts.Get("market.notEnoughOf", give);
+                case TradeBlock.SetAmount: return Texts.Get("market.setAmount");
+                default: return "";
+            }
+        }
+
+        /// <summary>What a tap on a "You get" square says when it cannot be picked, or null when it can.</summary>
+        public static string TapText(IList<MarketOffer> offers, ResourceType? give, ResourceType get, ResourceSources sources, ResourceWallet wallet)
+        {
+            if (sources == null || !sources.IsResourceAvailable(get)) return Texts.Get("market.locked");
+            if (give == null) return Texts.Get("market.chooseGive");
+            return FindOffer(offers, give.Value, get, sources, wallet) < 0 ? Texts.Get("market.noPair") : null;
+        }
+
+        /// <summary>"36 Wood → 6 Acorns"</summary>
         public static string PreviewText(MarketOffer offer, double times)
         {
             if (!IsValid(offer) || !IsWholePositive(times)) return "";
-            return "Give " + NumberFormatter.Format(offer.giveAmount * times) + " " + offer.give +
-                   ", get " + NumberFormatter.Format(offer.receiveAmount * times) + " " + offer.receive;
+            double paid = offer.giveAmount * times, got = offer.receiveAmount * times;
+            return NumberFormatter.Format(paid) + " " + ResourceNames.Word(offer.give, paid) + " → " +
+                   NumberFormatter.Format(got) + " " + ResourceNames.Word(offer.receive, got);
         }
 
         public static bool IsValid(MarketOffer offer)

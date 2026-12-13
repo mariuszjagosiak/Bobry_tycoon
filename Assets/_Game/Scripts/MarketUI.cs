@@ -30,6 +30,7 @@ namespace BeaverTown
         const float FirstRow = 108f;
         const float PanelSide = 292f; // the middle of the two inner panels of the window picture
         const float MessageSeconds = 3f;
+        const float TapMessageSeconds = 2f;
 
         /// <summary>True while the market panel is open (taps in the world are ignored then).</summary>
         public static bool IsOpen { get; private set; }
@@ -243,11 +244,20 @@ namespace BeaverTown
                 get = null;
                 times = 1;
             }
+            message = null;
             Refresh();
         }
 
         void PickGet(ResourceType type)
         {
+            // A gray square cannot be picked, a tap on it says why.
+            message = MarketLogic.TapText(offers, give, type, sources, wallet.Store);
+            if (message != null)
+            {
+                messageHideAt = Time.unscaledTime + TapMessageSeconds;
+                Refresh();
+                return;
+            }
             if (get != type)
             {
                 get = type;
@@ -360,6 +370,7 @@ namespace BeaverTown
                 double receive = offer >= 0 ? offers[offer].receiveAmount : 0.0;
                 Paint(cell, open, offer >= 0, get == cell.type,
                       MarketLogic.CellNumber(false, open, store.Get(cell.type), receive, get == cell.type, times));
+                cell.button.interactable = true; // also the gray ones answer a tap (the looks do not change)
             }
 
             int index = Selected();
@@ -370,18 +381,21 @@ namespace BeaverTown
             minusButton.interactable = max >= 1 && times > 1;
             plusButton.interactable = times < max;
             maxButton.interactable = times < max;
-            // Gray while there is no source or not enough (the button swaps its picture itself).
-            tradeButton.interactable = MarketLogic.CanPressTrade(store, offers, index, times);
+            // Gray while something is missing (the button swaps its picture itself); the text says what.
+            TradeBlock block = MarketLogic.WhyNotTrade(store, offers, give, get, sources, times);
+            tradeButton.interactable = block == TradeBlock.None;
 
             if (message != null)
                 previewText.text = message;
             else if (MarketLogic.VisibleOffers(offers, sources, store).Count == 0)
                 previewText.text = Texts.Get("market.none");
-            else if (index < 0)
-                previewText.text = Texts.Get("market.select");
-            else
+            else if (block == TradeBlock.None)
+                previewText.text = MarketLogic.PreviewText(offers[index], times);
+            else if (block == TradeBlock.NotEnough) // also what one trade takes
                 previewText.text = MarketLogic.PreviewText(offers[index], times) +
-                                   (max >= 1 ? "" : "\n<color=#C0261A>" + Texts.Get("market.notEnough") + "</color>");
+                                   "\n<color=#C0261A>" + MarketLogic.BlockText(block, give) + "</color>";
+            else
+                previewText.text = MarketLogic.BlockText(block, give);
         }
 
         // known = the resource can be shown in color; active = it can be clicked now.
