@@ -574,26 +574,28 @@ namespace BeaverTown
         /// <summary>
         /// Brings the bridge up to now. Nothing is paid while it is built or upgraded: the tolls of the old level
         /// count until the start of the upgrade, the tolls of the new level from its end. Only the newest capHours pay.
+        /// tollEnabled = false: animals cross, but nothing is paid.
         /// deck = an upgrade also waits until the last animal has left the bridge; null = only the time counts.
         /// </summary>
         public static BridgeAdvance Advance(BridgeData bridge, double nowUtc, IList<BridgeLevel> levels, double capHours, TripLogic beavers,
-                                            double[] room = null, DeckWait deck = null)
+                                            double[] room = null, DeckWait deck = null, bool tollEnabled = true)
         {
+            if (!tollEnabled) room = null; // nothing is stored, so a full store does not stop the animals
             var advance = new BridgeAdvance { Amounts = new double[ResourceWallet.TypeCount], Animal = "" };
             if (bridge.Phase == BridgePhase.Building)
             {
                 // What was earned before the upgrade started.
                 double start = Math.Min(bridge.buildStartUtc, nowUtc);
-                Collect(ref advance, bridge, start, levels, capHours - (nowUtc - start) / 3600.0, room);
+                Collect(ref advance, bridge, start, levels, capHours - (nowUtc - start) / 3600.0, room, tollEnabled);
                 if (bridge.buildEndUtc > nowUtc || (deck != null && deck.Occupied)) return advance;
                 advance.Finished = TryFinishBuild(bridge, nowUtc, beavers, deck != null ? deck.ClearedUtc : 0.0);
             }
-            Collect(ref advance, bridge, nowUtc, levels, capHours, room);
+            Collect(ref advance, bridge, nowUtc, levels, capHours, room, tollEnabled);
             return advance;
         }
 
         static void Collect(ref BridgeAdvance advance, BridgeData bridge, double untilUtc, IList<BridgeLevel> levels, double capHours,
-                            double[] room)
+                            double[] room, bool tollEnabled)
         {
             BridgeLevel level = ForLevel(levels, bridge.level);
             if (level == null) return;
@@ -601,7 +603,9 @@ namespace BeaverTown
             CrossingResult result = Apply(bridge, untilUtc, Interval(level), capHours, animals, room);
             if (result.Total == 0) return;
             advance.Total += result.Total;
-            for (int i = 0; i < result.Amounts.Length; i++) advance.Amounts[i] += result.Amounts[i];
+            // Without tolls the crossings are still counted (they say who walks next), only nothing is paid.
+            if (tollEnabled)
+                for (int i = 0; i < result.Amounts.Length; i++) advance.Amounts[i] += result.Amounts[i];
             if (result.AnimalCounts[result.FirstAnimal] > 0 && advance.Animal.Length == 0) advance.Animal = animals[result.FirstAnimal].Name;
         }
 

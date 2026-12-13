@@ -62,6 +62,9 @@ namespace BeaverTown
         [Tooltip("Build power of a basic beaver. Better beavers can have more later.")]
         [Min(0f)] public double basicBeaverBuildPower = 1.0;
 
+        [Tooltip("Off: the animals only walk over the bridges, nothing is paid (not for the time away either).")]
+        public bool tollEnabled;
+
         [Tooltip("An upgrade waits for the animals to leave the bridge; after this many seconds they vanish.")]
         [Min(0f)] public float waitForClearMaxSeconds = 60f;
 
@@ -82,17 +85,48 @@ namespace BeaverTown
         [Min(1.01f)] public float xpGrowthAfterTable = 1.8f;
 
         [Header("Orders")]
-        [Tooltip("How many orders are on the board at once.")]
+        [Tooltip("The most orders at once. Each animal has at most one.")]
         [Min(1)] public int orderSlots = 3;
 
-        [Tooltip("After an order is delivered, a new one comes after this many seconds.")]
+        [Tooltip("NOT USED any more (the animal orders use orderCooldownSeconds).")]
         [Min(0f)] public float orderRefillSeconds = 30f;
 
-        [Tooltip("After an order is skipped, a new one comes after this many seconds.")]
+        [Tooltip("NOT USED any more (the animal orders use orderCooldownSeconds).")]
         [Min(0f)] public float orderSkipCooldownSeconds = 300f;
 
-        [Tooltip("The orders the game can draw. Empty = the built-in list is used.")]
+        [Tooltip("NOT USED any more: the old orders without animals.")]
         public List<OrderTemplate> orderTemplates = new List<OrderTemplate>();
+
+        [Tooltip("The animals that place orders: from which bridge level on, and which resource they give.")]
+        public List<OrderSpecies> orderSpecies = AnimalOrderRules.DefaultSpecies();
+
+        [Tooltip("What the animals ask for and how much at player level 1.")]
+        public List<OrderPayment> orderPayments = AnimalOrderRules.DefaultPayments();
+
+        [Tooltip("The animal gives back this part of the value (tradeValues) of what it gets.")]
+        public double orderRewardFactor = 0.85;
+
+        [Tooltip("The asked amount grows by this part of the base amount with every player level.")]
+        public double orderAmountPerLevel = 0.08;
+
+        [Tooltip("XP of an order at player level 1, and by which part it grows with every level.")]
+        public double orderXpBase = 10;
+        public double orderXpPerLevel = 0.05;
+
+        [Tooltip("Seconds until the next order of an animal at level 1, more for every level, and the most.")]
+        public double orderCooldownSeconds = 240;
+        public double orderCooldownPerLevel = 20;
+        public double orderCooldownMax = 900;
+
+        /// <summary>The numbers of the animal orders.</summary>
+        public AnimalOrderRules GetOrderRules() => new AnimalOrderRules
+        {
+            Species = orderSpecies != null && orderSpecies.Count > 0 ? orderSpecies : AnimalOrderRules.DefaultSpecies(),
+            Payments = orderPayments != null && orderPayments.Count > 0 ? orderPayments : AnimalOrderRules.DefaultPayments(),
+            Rates = new MarketRates(tradeValues, marketFee),
+            RewardFactor = orderRewardFactor, AmountPerLevel = orderAmountPerLevel, XpBase = orderXpBase, XpPerLevel = orderXpPerLevel,
+            CooldownSeconds = orderCooldownSeconds, CooldownPerLevel = orderCooldownPerLevel, CooldownMax = orderCooldownMax
+        };
 
         /// <summary>The xp table (the built-in one if the list is empty).</summary>
         public IList<double> GetXpThresholds()

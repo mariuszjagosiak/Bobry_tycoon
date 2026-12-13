@@ -18,6 +18,7 @@ namespace BeaverTown
         readonly List<BridgeManager> bridges = new List<BridgeManager>();
         TripManager trips;
         OrderBoard board;
+        AnimalOrderRules rules;
         System.Random random = new System.Random();
         double xp;
         float nextCheck;
@@ -37,15 +38,26 @@ namespace BeaverTown
         public double LevelProgress => XpLogic.Progress(xp, balance.GetXpThresholds(), balance.xpGrowthAfterTable);
         public IReadOnlyList<OrderSlot> Slots => board.Slots;
         public bool HasBoard => board != null;
-        public int SlotCount => board == null ? Mathf.Max(1, balance.orderSlots) : board.Slots.Count;
+        public int SlotCount => board == null ? 0 : board.Slots.Count;
+        public AnimalOrderRules Rules => rules;
+        /// <summary>The highest level of any bridge (0 = none is built): it says which animals place orders.</summary>
+        public int BridgeLevel
+        {
+            get
+            {
+                int level = 0;
+                foreach (BridgeManager b in bridges) level = Math.Max(level, b.Level);
+                return level;
+            }
+        }
 
         /// <summary>How much of a resource the player has.</summary>
         public double Owned(ResourceType type) => wallet.Store.Get(type);
         public int ReadyCount => board == null ? 0 : board.ReadyCount(wallet.Store);
         public bool CanDeliver(int index) => board != null && board.CanDeliver(index, wallet.Store);
-        /// <summary>Everything is there, only the reward does not fit.</summary>
+        /// <summary>What the order gives does not fit into the store.</summary>
         public bool RewardBlocked(int index) =>
-            board != null && board.HasEnough(index, wallet.Store) && !board.RewardFits(index, wallet.Store);
+            board != null && board.Slots[index].state == OrderState.Active && !board.RewardFits(index, wallet.Store);
 
         public int SlotsForLevel(int level) => TaskSlotLogic.SlotsForLevel(level, balance.taskSlotUnlockLevels);
         public int TotalSlots => SlotsForLevel(Level);
@@ -74,7 +86,8 @@ namespace BeaverTown
         public void Load(SaveData data)
         {
             xp = data != null ? data.xp : 0.0;
-            board = OrderBoard.FromSave(data?.orders, Mathf.Max(1, balance.orderSlots));
+            rules = balance.GetOrderRules();
+            board = OrderBoard.FromData(data, Math.Max(1, Math.Min(balance.orderSlots, rules.Species.Count)));
             foreach (BridgeManager b in bridges) b.Built += OnBridgeBuilt;
         }
 
@@ -101,19 +114,6 @@ namespace BeaverTown
             data.orders = board.ToSave();
         }
 
-        OrderContext Context()
-        {
-            // Orders with a resource come only after a bridge gives that resource.
-            bool nuts = false, apples = false;
-            foreach (BridgeManager b in bridges)
-            {
-                List<string> sources = b.Sources();
-                nuts |= sources.Contains(SourceIds.TwigDam);
-                apples |= sources.Contains(SourceIds.LogDam);
-            }
-            return new OrderContext { Level = Level, DamBuilt = nuts, LogDamBuilt = apples };
-        }
-
         static long NowUtc()
         {
             return (long)Math.Floor(TripManager.NowSeconds());
@@ -121,7 +121,7 @@ namespace BeaverTown
 
         void Refill()
         {
-            if (board.Refill(NowUtc(), balance.GetOrderTemplates(), Context(), random, balance.orderRefillSeconds))
+            if (board.RefillAnimals(NowUtc(), rules, Level, BridgeLevel, wallet.Store.Capacity, random))
                 saveSystem.SaveNow();
         }
 
@@ -134,7 +134,7 @@ namespace BeaverTown
 
         public bool Deliver(int index)
         {
-            if (!board.TryDeliver(index, wallet.Store, NowUtc(), balance.orderRefillSeconds, out double reward, out string error))
+            if (!board.TryDeliver(index, wallet.Store, NowUtc(), rules.Cooldown(Level), out double reward, out string error))
             {
                 Debug.LogWarning("Orders: could not deliver: " + error);
                 return false;
@@ -145,11 +145,19 @@ namespace BeaverTown
 
         public bool Skip(int index)
         {
-            if (!board.TrySkip(index, NowUtc(), balance.orderSkipCooldownSeconds, out string error))
+            if (!board.TrySkip(index, NowUtc(), rules.Cooldown(Level), out string error))
             {
                 Debug.LogWarning("Orders: could not skip: " + error);
                 return false;
             }
+            saveSystem.SaveNow();
+            return true;
+        }
+
+        /// <summary>The (for now fake) ad was watched: the next order comes sooner. Once per waiting.</summary>
+        public bool Boost(int index)
+        {
+            if (!board.TryBoost(index, TripManager.NowSeconds(), balance.boostRemainingFactor)) return false;
             saveSystem.SaveNow();
             return true;
         }

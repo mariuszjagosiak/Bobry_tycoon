@@ -22,6 +22,8 @@ namespace BeaverTown
                 if (source != null)
                 {
                     slot.templateId = source.templateId ?? "";
+                    slot.animal = source.animal ?? "";
+                    slot.boosted = source.boosted;
                     slot.requirements = new List<OrderRequirement>();
                     foreach (OrderRequirement r in source.requirements ?? new List<OrderRequirement>())
                         slot.requirements.Add(new OrderRequirement { resource = r.resource, amount = r.amount });
@@ -39,6 +41,63 @@ namespace BeaverTown
             return board;
         }
 
+        /// <summary>The first save version with animal orders.</summary>
+        public const int AnimalOrdersVersion = 9;
+
+        /// <summary>The board of a save. Orders from before the animal orders are replaced by new ones at once.</summary>
+        public static OrderBoard FromData(SaveData data, int slotCount) =>
+            FromSave(data != null && data.version >= AnimalOrdersVersion ? data.orders : null, slotCount);
+
+        /// <summary>
+        /// Animal orders: slot i belongs to species i, so at most one order of each animal. A slot whose waiting
+        /// is over gets one order (never more, however long the game was closed) if a bridge of the needed level
+        /// stands; an order stays until it is delivered or skipped. Returns true if anything changed.
+        /// </summary>
+        public bool RefillAnimals(long nowUtc, AnimalOrderRules rules, int playerLevel, int bridgeLevel,
+                                  Func<ResourceType, double> limit, Random rng)
+        {
+            bool changed = false;
+            for (int i = 0; i < Slots.Count && i < rules.Species.Count; i++)
+            {
+                OrderSlot slot = Slots[i];
+                OrderSpecies species = rules.Species[i];
+                if (slot.state == OrderState.Active && slot.animal != species.animal)
+                {
+                    Empty(slot, 0, 0); // not an order of this animal
+                    changed = true;
+                }
+                if (slot.state != OrderState.Waiting || slot.waitEndUtc > nowUtc || bridgeLevel < species.bridgeLevel) continue;
+                if (rules.Payments.Count == 0 || species.gives.Count == 0) continue;
+
+                OrderPayment payment = rules.Payments[rng.Next(rules.Payments.Count)];
+                ResourceType get = species.gives[rng.Next(species.gives.Count)];
+                double amount = rules.Amount(payment, playerLevel, limit(payment.resource));
+                double reward = rules.Reward(payment.resource, amount, get, limit(get));
+                if (amount < 1.0 || reward < 1.0) continue;
+
+                Empty(slot, 0, 0);
+                slot.state = OrderState.Active;
+                slot.animal = species.animal;
+                slot.requirements.Add(new OrderRequirement { resource = payment.resource, amount = amount });
+                slot.rewards.Add(new OrderRequirement { resource = get, amount = reward });
+                slot.xpReward = rules.Xp(playerLevel);
+                changed = true;
+            }
+            return changed;
+        }
+
+        /// <summary>An ad: the remaining waiting is multiplied by factor (0..1), once per waiting.</summary>
+        public bool TryBoost(int index, double nowUtc, double factor)
+        {
+            if (index < 0 || index >= Slots.Count) return false;
+            OrderSlot slot = Slots[index];
+            double remaining = WaitRemaining(slot, nowUtc);
+            if (slot.boosted || remaining <= 0.0) return false;
+            slot.waitEndUtc = (long)Math.Ceiling(nowUtc + remaining * Math.Min(1.0, Math.Max(0.0, factor)));
+            slot.boosted = true;
+            return true;
+        }
+
         public List<OrderSlot> ToSave()
         {
             return OrderBoard.FromSave(Slots, Slots.Count).Slots;
@@ -48,6 +107,8 @@ namespace BeaverTown
         {
             slot.state = OrderState.Waiting;
             slot.templateId = "";
+            slot.animal = "";
+            slot.boosted = false;
             slot.requirements = new List<OrderRequirement>();
             slot.xpReward = 0.0;
             slot.rewards = new List<OrderRequirement>();

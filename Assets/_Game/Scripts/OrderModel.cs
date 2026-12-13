@@ -36,6 +36,10 @@ namespace BeaverTown
     {
         public int slot;
         public string templateId = "";
+        /// <summary>The animal that asks (empty for an order from before the animal orders).</summary>
+        public string animal = "";
+        /// <summary>The waiting was already shortened with an ad.</summary>
+        public bool boosted;
         public List<OrderRequirement> requirements = new List<OrderRequirement>();
         public double xpReward;
         public List<OrderRequirement> rewards = new List<OrderRequirement>();
@@ -44,6 +48,76 @@ namespace BeaverTown
         public long waitEndUtc;
         /// <summary>How long this waiting was meant to be (a clock set back cannot make it longer).</summary>
         public long waitTotalSeconds;
+    }
+
+    /// <summary>An animal that places orders: from which bridge level on, and what it gives.</summary>
+    [Serializable]
+    public class OrderSpecies
+    {
+        public string animal = "";
+        public int bridgeLevel = 1;
+        public List<ResourceType> gives = new List<ResourceType>();
+
+        public OrderSpecies() { }
+
+        public OrderSpecies(string animal, int bridgeLevel, params ResourceType[] gives)
+        {
+            this.animal = animal;
+            this.bridgeLevel = bridgeLevel;
+            this.gives = new List<ResourceType>(gives);
+        }
+    }
+
+    /// <summary>A resource the animals ask for. A future one is one more entry.</summary>
+    [Serializable]
+    public class OrderPayment
+    {
+        public ResourceType resource;
+        /// <summary>How much at player level 1.</summary>
+        public double baseAmount = 20;
+    }
+
+    /// <summary>The numbers of the animal orders (from GameBalance; no Unity code).</summary>
+    public class AnimalOrderRules
+    {
+        public IList<OrderSpecies> Species = DefaultSpecies();
+        public IList<OrderPayment> Payments = DefaultPayments();
+        public MarketRates Rates = new MarketRates();
+        public double RewardFactor = 0.85, AmountPerLevel = 0.08, XpBase = 10, XpPerLevel = 0.05;
+        public double CooldownSeconds = 240, CooldownPerLevel = 20, CooldownMax = 900;
+
+        public static List<OrderSpecies> DefaultSpecies() => new List<OrderSpecies>
+        {
+            new OrderSpecies("mouse", 1, ResourceType.Acorns),
+            new OrderSpecies("squirrel", 1, ResourceType.Nuts),
+            new OrderSpecies("hedgehog", 3, ResourceType.Apples, ResourceType.Mushrooms, ResourceType.Carrots)
+        };
+
+        public static List<OrderPayment> DefaultPayments() =>
+            new List<OrderPayment> { new OrderPayment { resource = ResourceType.Wood, baseAmount = 20 } };
+
+        static double Grown(double baseValue, double perLevel, int level) => baseValue * (1.0 + perLevel * (Math.Max(1, level) - 1));
+
+        static double Rounded(double value) => Math.Round(value + 1e-9, MidpointRounding.AwayFromZero);
+
+        static double AtMost(double value, double limit) => Math.Max(0.0, Math.Min(value, Math.Floor(limit)));
+
+        /// <summary>How much the animal asks for, never more than the store holds.</summary>
+        public double Amount(OrderPayment payment, int level, double limit) =>
+            AtMost(Rounded(Grown(payment.baseAmount, AmountPerLevel, level)), limit);
+
+        /// <summary>What it gives back: RewardFactor of the value of what it got, rounded down, at least 1, at most the limit.</summary>
+        public double Reward(ResourceType give, double amount, ResourceType get, double limit)
+        {
+            double value = Rates.Value(get);
+            if (value <= 0.0 || Rates.Value(give) <= 0.0) return 0.0;
+            return AtMost(Math.Max(1.0, Math.Floor(RewardFactor * amount * Rates.Value(give) / value + 1e-9)), limit);
+        }
+
+        public double Xp(int level) => Rounded(Grown(XpBase, XpPerLevel, level));
+
+        /// <summary>Seconds until the next order of an animal, after a delivery or a skip.</summary>
+        public double Cooldown(int level) => Math.Min(CooldownMax, CooldownSeconds + CooldownPerLevel * (Math.Max(1, level) - 1));
     }
 
     /// <summary>What decides which orders can be drawn.</summary>

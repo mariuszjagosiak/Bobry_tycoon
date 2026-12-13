@@ -7,7 +7,7 @@ namespace BeaverTown
 {
     /// <summary>
     /// Turns SaveData into JSON text and back (no Unity code, testable outside Unity).
-    /// Reads version 1 (wood and time only), 2 (also beavers and trips) 3 (also acorns, nuts and the dam) 4 (also the builders), 5 (also xp and orders) and 6 (also apples, mushrooms, carrots and the Log Dam) and 7 (two upgradable bridges instead of the dams) and 8 (also the tasks of the buildings, paused or running). Writes version 8.
+    /// Reads version 1 (wood and time only), 2 (also beavers and trips) 3 (also acorns, nuts and the dam) 4 (also the builders), 5 (also xp and orders) and 6 (also apples, mushrooms, carrots and the Log Dam) and 7 (two upgradable bridges instead of the dams) and 8 (also the tasks of the buildings, paused or running). 9 has the animal of an order. Writes version 9.
     /// TryParse never throws: a bad text just returns false.
     /// </summary>
     public static class SaveCodec
@@ -73,6 +73,8 @@ namespace BeaverTown
                 sb.Append(firstOrder ? "\n" : ",\n");
                 firstOrder = false;
                 sb.Append("    { \"slot\": ").Append(Int(o.slot)).Append(", \"templateId\": ").Append(Str(o.templateId));
+                if (!string.IsNullOrEmpty(o.animal)) sb.Append(", \"animal\": ").Append(Str(o.animal)); // version 9
+                if (o.boosted) sb.Append(", \"boosted\": true");
                 sb.Append(", \"xpReward\": ").Append(Num(o.xpReward)).Append(", \"state\": \"").Append(o.state.ToString());
                 sb.Append("\", \"waitEndUtc\": ").Append(Int(o.waitEndUtc)).Append(", \"waitTotalSeconds\": ").Append(Int(o.waitTotalSeconds));
                 sb.Append(", \"requirements\": [");
@@ -191,7 +193,7 @@ namespace BeaverTown
                 if (root == null) { error = "not a JSON object"; return false; }
 
                 if (!GetLong(root, "version", out long version)) { error = "missing or bad version"; return false; }
-                if (version < 1 || version > 8) { error = "unsupported save version " + version; return false; }
+                if (version < 1 || version > SaveData.CurrentVersion) { error = "unsupported save version " + version; return false; }
                 if (!GetNumber(root, "wood", out double wood) || wood < 0.0) { error = "missing or bad wood value"; return false; }
                 if (!GetLong(root, "lastSavedUtc", out long saved) || saved < 0) { error = "missing or bad lastSavedUtc value"; return false; }
 
@@ -316,6 +318,16 @@ namespace BeaverTown
 
                 var order = new OrderSlot { slot = (int)slot, templateId = templateId, xpReward = reward, state = state,
                                             waitEndUtc = waitEnd, waitTotalSeconds = waitTotal };
+                if (d.TryGetValue("animal", out object animal))
+                {
+                    if (!(animal is string name)) { error = "bad order animal"; return false; }
+                    order.animal = name;
+                }
+                if (d.TryGetValue("boosted", out object boosted))
+                {
+                    if (!(boosted is bool once)) { error = "bad order boost"; return false; }
+                    order.boosted = once;
+                }
                 if (!ReadAmounts(reqList, order.requirements)) { error = "bad order requirement"; return false; }
                 if (d.TryGetValue("rewards", out object rewards)
                     && (!(rewards is List<object> rewardList) || !ReadAmounts(rewardList, order.rewards)))

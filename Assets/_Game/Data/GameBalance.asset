@@ -26,6 +26,7 @@ MonoBehaviour:
   boostRemainingFactor: 0.5
   basicBeaverBuildPower: 1
   constructionStages: 6
+  tollEnabled: 0
   waitForClearMaxSeconds: 60
   xpThresholds:
   - 100
@@ -34,6 +35,26 @@ MonoBehaviour:
   - 1400
   xpGrowthAfterTable: 1.8
   orderSlots: 3
+  orderSpecies:
+  - animal: mouse
+    bridgeLevel: 1
+    gives: 01000000
+  - animal: squirrel
+    bridgeLevel: 1
+    gives: 02000000
+  - animal: hedgehog
+    bridgeLevel: 3
+    gives: 030000000400000005000000
+  orderPayments:
+  - resource: 0
+    baseAmount: 20
+  orderRewardFactor: 0.85
+  orderAmountPerLevel: 0.08
+  orderXpBase: 10
+  orderXpPerLevel: 0.05
+  orderCooldownSeconds: 240
+  orderCooldownPerLevel: 20
+  orderCooldownMax: 900
   orderRefillSeconds: 30
   orderSkipCooldownSeconds: 300
   orderTemplates:

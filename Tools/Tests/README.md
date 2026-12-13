@@ -13,13 +13,13 @@ player, editor, editor scripts). Unity must have opened the project once (`Libra
 ## Expected result
 
 ```
-TOTAL: 56661 checks, 0 failed
+TOTAL: 60185 checks, 0 failed
 compile: 4 builds OK, 0 warnings
 ```
 
 | group  | checks | what |
 |--------|-------:|------|
-| core   | 36197  | storage limits and what waits when full, walking speed, signs that only scale with the map, bridge levels the store can hold, saves and their old versions, trips, bridges, XP and orders, market, world layout (signs at every zoom, house, trees, the way of the animals), what a bridge shows and what a tap opens, buildings while built or upgraded, their dust, an upgrade waiting for the animals |
+| core   | 39721  | orders of the animals, no tolls, animals waiting before an upgraded bridge, storage limits and what waits when full, walking speed, signs that only scale with the map, bridge levels the store can hold, saves and their old versions, trips, bridges, XP and orders, market, world layout (signs at every zoom, house, trees, the way of the animals), what a bridge shows and what a tap opens, buildings while built or upgraded, their dust, an upgrade waiting for the animals |
 | beaver | 20110  | which beaver picture is shown |
 | newer  |   354  | readability, market slider, the "Locked" word, development checks, zoom, navigation |
 

@@ -414,7 +414,7 @@ namespace BeaverTown
         void OnBuildStarted()
         {
             dustGate.Builders(false); // no dust until the new builder has arrived and hit
-            if (bridge.Level >= 1) animals.TurnBack();
+            if (bridge.Level >= 1) animals.StopBeforeBridge();
             if (TripVisuals.Instance == null) return;
             builderWalkersComing++;
             StartCoroutine(Walk(TripVisuals.Instance.DoorPosition, builder.transform.position, true));

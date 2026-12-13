@@ -142,8 +142,9 @@ namespace BeaverTown
             }
             else if (kind == BridgeWindow.Max)
             {
-                ShowMessage(Texts.Get("sign.max") + "\n" + TollText(bridge) +
-                            Texts.Get("bridge.interval", TimeFormatter.Format(bridge.CrossingInterval)),
+                ShowMessage(Texts.Get("sign.max") + "\n" +
+                            (bridge.TollEnabled ? TollText(bridge) + Texts.Get("bridge.interval", TimeFormatter.Format(bridge.CrossingInterval))
+                                                : Texts.Get("bridge.visitors")),
                             Texts.Get("bridge.maxTitle", bridge.Name, bridge.Level));
             }
             else

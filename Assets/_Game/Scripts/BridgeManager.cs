@@ -76,6 +76,7 @@ namespace BeaverTown
         public int Stages => Mathf.Max(1, balance.constructionStages);
         public float CrossingInterval => Current == null ? 1f : Mathf.Max(1f, Current.tollIntervalSeconds);
         public float BoostFactor => balance.boostRemainingFactor;
+        public bool TollEnabled => balance.tollEnabled;
         public int FreeBeavers => trips.Logic.FreeCount;
 
         /// <summary>Progress of the construction 0..1 (1 when built).</summary>
@@ -188,7 +189,7 @@ namespace BeaverTown
                 deck.Forget();
                 if (BridgeLogic.IsUpgrade(bridge) && bridge.buildEndUtc <= now) DeckMustClear?.Invoke();
             }
-            BridgeAdvance result = BridgeLogic.Advance(bridge, now, levels, balance.bridgeOfflineCapHours, trips.Logic, room, deck);
+            BridgeAdvance result = BridgeLogic.Advance(bridge, now, levels, balance.bridgeOfflineCapHours, trips.Logic, room, deck, balance.tollEnabled);
 
             double sum = 0.0;
             for (int i = 0; i < result.Amounts.Length; i++)
@@ -199,9 +200,10 @@ namespace BeaverTown
             if (result.Finished || result.Total > 0) saveSystem.SaveNow();
             if (result.Finished) Built?.Invoke(live);
 
-            if (sum <= 0.0) return;
-            if (live && result.Total == 1) TollPaid?.Invoke(result.Animal, result.Amounts);
-            else TollSummary?.Invoke(result.Amounts);
+            // Without tolls an animal still walks for each crossing: just for the look.
+            if (live && result.Total == 1 && !string.IsNullOrEmpty(result.Animal) && (sum > 0.0 || !balance.tollEnabled))
+                TollPaid?.Invoke(result.Animal, result.Amounts);
+            else if (sum > 0.0) TollSummary?.Invoke(result.Amounts);
         }
     }
 }

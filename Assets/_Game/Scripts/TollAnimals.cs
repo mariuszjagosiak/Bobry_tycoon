@@ -24,6 +24,7 @@ namespace BeaverTown
             public double[] Amounts;
             public float Time;
             public float Leaving; // seconds since it started to vanish on its way; under 0 = it walks on
+            public float Stop; // while the bridge is upgraded: how far along the way it waits; under 0 = it does not
             public bool Alive, Paid;
         }
 
@@ -113,6 +114,7 @@ namespace BeaverTown
             walker.Path = MakePath(kind);
             walker.Time = 0f;
             walker.Leaving = -1f;
+            walker.Stop = -1f;
             walker.Alive = true;
             walker.Paid = false;
             walker.Picture.enabled = true;
@@ -133,6 +135,15 @@ namespace BeaverTown
                     Vanish(w);
                     continue;
                 }
+                if (w.Stop >= 0f)
+                {
+                    if (!bridge.IsUsable)
+                    {
+                        WalkToWait(w);
+                        continue;
+                    }
+                    GoOn(w);
+                }
                 w.Time += UnityEngine.Time.deltaTime;
                 Place(w);
             }
@@ -150,11 +161,57 @@ namespace BeaverTown
             return count;
         }
 
-        /// <summary>An upgrade starts: the animals that have not reached the bridge yet do not come onto it.</summary>
-        public void TurnBack()
+        /// <summary>
+        /// An upgrade starts: the animals that have not reached the bridge yet walk up to it and wait there (at
+        /// most animalWaitMax, the others vanish).
+        /// </summary>
+        public void StopBeforeBridge()
         {
+            var coming = new List<Walker>();
+            var toRamp = new List<float>();
             foreach (Walker w in walkers)
-                if (w.Alive && AnimalMath.TurnsBack(w.Step.Distance, w.Path.DeckStart)) Leave(w);
+            {
+                if (!w.Alive || w.Leaving >= 0f || !AnimalMath.TurnsBack(w.Step.Distance, w.Path.DeckStart)) continue;
+                coming.Add(w);
+                toRamp.Add(w.Path.DeckStart - w.Step.Distance);
+            }
+            float[] stops = AnimalMath.WaitStops(toRamp, settings.animalWaitGap / art.Config.mapPixelsPerUnit, settings.animalWaitMax);
+            for (int i = 0; i < coming.Count; i++)
+            {
+                Walker w = coming[i];
+                if (stops[i] < 0f) Leave(w);
+                else
+                {
+                    Release(w); // a waiting animal does not hold the counter back
+                    w.Stop = w.Path.DeckStart - stops[i];
+                }
+            }
+        }
+
+        // On to its place before the ramp, and there it stands.
+        void WalkToWait(Walker walker)
+        {
+            float speed = Mathf.Max(0.05f, settings.walkSpeed * SpeedFactor);
+            walker.Time = AnimalMath.WalkOn(walker.Time, UnityEngine.Time.deltaTime, walker.Stop, speed);
+            Place(walker);
+            if (walker.Alive && walker.Time * speed >= walker.Stop - 0.0001f)
+                walker.Picture.sprite = Sheet(walker.Kind, settings)[AnimalMath.StandCell];
+        }
+
+        // The upgrade is done: over the new bridge, as far from its ramp as it stands.
+        void GoOn(Walker walker)
+        {
+            float toRamp = walker.Path.DeckStart - walker.Step.Distance;
+            walker.Path = MakePath(walker.Kind);
+            walker.Time = Mathf.Max(0f, walker.Path.DeckStart - toRamp) / Mathf.Max(0.05f, settings.walkSpeed * SpeedFactor);
+            walker.Stop = -1f;
+        }
+
+        // Its toll is in the store already, so the counter shows it now.
+        void Release(Walker walker)
+        {
+            if (!walker.Paid) TollDisplay.Release(walker.Amounts);
+            walker.Paid = true;
         }
 
         /// <summary>The animals on the bridge vanish (they stayed too long).</summary>
@@ -164,12 +221,10 @@ namespace BeaverTown
                 if (w.Alive && w.Step.OnBridge) Leave(w);
         }
 
-        // Its toll is in the store already, so the counter shows it at once.
         void Leave(Walker walker)
         {
             if (walker.Leaving >= 0f) return;
-            if (!walker.Paid) TollDisplay.Release(walker.Amounts);
-            walker.Paid = true;
+            Release(walker);
             walker.Leaving = 0f;
         }
 
@@ -257,7 +312,7 @@ namespace BeaverTown
 
         void Place(Walker walker)
         {
-            AnimalStep step = AnimalMath.At(settings, walker.Path, walker.Time, SpeedFactor);
+            AnimalStep step = AnimalMath.At(settings, walker.Path, walker.Time, SpeedFactor, bridge.TollEnabled);
             walker.Step = step;
             if (step.Done)
             {
@@ -359,6 +414,13 @@ namespace BeaverTown
         }
 
         // Cut into four parts, each trimmed to what is visible, with the feet as pivot.
+        /// <summary>The standing picture of an animal (for its order card), or null without the pictures.</summary>
+        public static Sprite Standing(AnimalKind kind, AnimalSettings settings)
+        {
+            Sprite[] sheet = Sheet(kind, settings);
+            return sheet == null ? null : sheet[AnimalMath.StandCell];
+        }
+
         static Sprite[] Sheet(AnimalKind kind, AnimalSettings settings)
         {
             int k = (int)kind;

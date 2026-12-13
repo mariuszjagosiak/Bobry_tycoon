@@ -16,6 +16,10 @@ namespace BeaverTown
         public float hare = 0.85f;
         /// <summary>Units per second.</summary>
         public float walkSpeed = 1.5f;
+        /// <summary>While a bridge is upgraded: how far before the ramp the first animal waits, and the next ones behind it (map pixels).</summary>
+        public float animalWaitGap = 40f;
+        /// <summary>The most animals that wait at one bridge; the others vanish.</summary>
+        public int animalWaitMax = 3;
         /// <summary>An animal appears and goes this far beyond the edge of the world (map pixels).</summary>
         public float animalEdgeMargin = 20f;
         /// <summary>The most animals on the whole map at once (at most 3 of them on one bridge).</summary>
@@ -142,8 +146,35 @@ namespace BeaverTown
         public static bool MayAppear(int onBridge, int onMap, int maxOnMap, float speedFactor = 1f) =>
             onBridge < Places(MaxPerBridge, speedFactor) && onMap < Places(maxOnMap, speedFactor);
 
-        /// <summary>When an upgrade starts, an animal that has not reached the first ramp yet does not go on.</summary>
+        /// <summary>When an upgrade starts, an animal that has not reached the first ramp yet does not go onto it.</summary>
         public static bool TurnsBack(float distance, float deckStart) => distance < deckStart;
+
+        /// <summary>
+        /// Where the animals wait that were on their way to a bridge when its upgrade started. toRamp = how far
+        /// each still is from the ramp. The result is how far before the ramp it stops: the nearest one gap before
+        /// it, the next ones gap behind each other; one that is past its place stands where it is. Below 0 = no
+        /// room for it (more than max), it vanishes.
+        /// </summary>
+        public static float[] WaitStops(IList<float> toRamp, float gap, int max)
+        {
+            var order = new List<int>();
+            for (int i = 0; i < toRamp.Count; i++) order.Add(i);
+            order.Sort((a, b) => toRamp[a] != toRamp[b] ? toRamp[a].CompareTo(toRamp[b]) : a.CompareTo(b));
+            var stops = new float[toRamp.Count];
+            float last = 0f;
+            for (int k = 0; k < order.Count; k++)
+            {
+                int i = order[k];
+                if (k >= max) { stops[i] = -1f; continue; }
+                last = Math.Max(0f, Math.Min(toRamp[i], Math.Max(gap * (k + 1), last + gap)));
+                stops[i] = last;
+            }
+            return stops;
+        }
+
+        /// <summary>The walking time after dt more seconds, never past the place to wait (stop = how far along the way).</summary>
+        public static float WalkOn(float time, float dt, float stop, float speed) =>
+            Math.Min(time + dt, Math.Max(0f, stop) / Math.Max(0.05f, speed));
 
         /// <summary>The picture of an animal may be this much higher than the standing one.</summary>
         public const float PoseRoom = 1.3f;
@@ -161,11 +192,12 @@ namespace BeaverTown
         /// Along its way with a stop to pay in the middle of the bridge. It fades in at the start and out at
         /// the end, both on land.
         /// </summary>
-        public static AnimalStep At(AnimalSettings s, AnimalPath path, float time, float speedFactor = 1f)
+        public static AnimalStep At(AnimalSettings s, AnimalPath path, float time, float speedFactor = 1f, bool pays = true)
         {
+            float pause = pays ? s.paySeconds : 0f; // without tolls it does not stop on the bridge
             float speed = Math.Max(0.05f, s.walkSpeed * speedFactor);
             float toPay = path.PayAt / speed;
-            float total = path.Length / speed + s.paySeconds;
+            float total = path.Length / speed + pause;
             float t = Math.Max(0f, Math.Min(total, time));
             var step = new AnimalStep();
 
@@ -174,7 +206,7 @@ namespace BeaverTown
                 step.Distance = t * speed;
                 step.Cell = Walk(t);
             }
-            else if (t < toPay + s.paySeconds)
+            else if (t < toPay + pause)
             {
                 step.Distance = path.PayAt;
                 step.Cell = PayCell;
@@ -182,8 +214,8 @@ namespace BeaverTown
             }
             else
             {
-                step.Distance = (t - s.paySeconds) * speed;
-                step.Cell = Walk(t - toPay - s.paySeconds);
+                step.Distance = (t - pause) * speed;
+                step.Cell = Walk(t - toPay - pause);
             }
             path.At(step.Distance, out step.X, out step.Y, out step.Dx);
             step.OnBridge = step.Distance >= path.DeckStart && step.Distance <= path.DeckEnd;
