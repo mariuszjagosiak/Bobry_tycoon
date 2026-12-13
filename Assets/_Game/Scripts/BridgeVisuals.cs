@@ -21,9 +21,6 @@ namespace BeaverTown
         float signHeight, signWidth;
         Transform sign; // on the left bank, sorted by the foot of its own post
         MapRect signRect; // at its full size (map pixels)
-        float signMaxScale = 1f; // grown signs cross nothing
-        Vector3 signLabelScale;
-        float signGrown = 1f;
         const float BuilderFeetLift = 0.3f; // of the bridge height: where the ramp meets the land
         const float DefaultAspect = 0.167f; // height / width, when there is no picture
 
@@ -143,7 +140,7 @@ namespace BeaverTown
             signWidth = signHeight * 1230f / 1100f;
 
             SmoothWorld art = SmoothWorld.Instance;
-            List<MapRect> signs = art.Signs(height / spot.Width, signWidth, signHeight, out signMaxScale);
+            List<MapRect> signs = art.Signs(height / spot.Width, signWidth, signHeight);
             signRect = signs[Mathf.Min(bridge.Index, signs.Count - 1)];
             sign.position = Foot(signRect);
 
@@ -160,7 +157,6 @@ namespace BeaverTown
             signLabel = WorldText.Create(world, "SignLabel" + (bridge.Index + 1), new Vector2(at.x, at.y), box,
                 new Vector2(0.5f, 0.5f), TextAnchor.MiddleCenter, 10, "", false); // it belongs to the sign, so it zooms
             // Dark brown letters with a light outline: on this wood their contrast is 7.6 : 1 (light ones: 1.6 : 1).
-            signLabelScale = signLabel.transform.localScale;
             signLabel.color = UiKit.Ink;
             UiSkin.Outline(signLabel, true);
             signLabel.alignment = TextAlignmentOptions.Midline;
@@ -265,8 +261,8 @@ namespace BeaverTown
         bool HitsSign(Vector2 point)
         {
             Vector3 foot = sign.position;
-            return Mathf.Abs(point.x - foot.x) <= signWidth * signGrown * 0.5f
-                   && point.y >= foot.y && point.y <= foot.y + signHeight * signGrown;
+            return Mathf.Abs(point.x - foot.x) <= signWidth * 0.5f
+                   && point.y >= foot.y && point.y <= foot.y + signHeight;
         }
 
         // The letters of the label; it stands on its bottom middle.
@@ -301,18 +297,6 @@ namespace BeaverTown
             return TapPick.OnPicture(alpha, sprite.texture.width, box, x, y, reach / height * box.Height);
         }
 
-        // Far out the whole sign grows about the foot of its post (which never moves), as far as there is room.
-        void GrowSign()
-        {
-            WorldConfig config = SmoothWorld.Instance.Config;
-            float grow = ZoomMath.SignGrow(KeepScreenSize.Zoom, config.startZoom, config.signGrowFromZoom, signMaxScale);
-            if (grow == signGrown) return;
-            signGrown = grow;
-            sign.localScale = new Vector3(grow, grow, 1f);
-            signLabel.transform.position = sign.position + new Vector3(0f, signHeight * FieldMiddle * grow, 0f);
-            signLabel.transform.localScale = new Vector3(signLabelScale.x * grow, signLabelScale.y * grow, signLabelScale.z);
-        }
-
         void Update()
         {
             if (bridge == null) return;
@@ -321,7 +305,6 @@ namespace BeaverTown
             BridgeLevel next = bridge.Next;
             if (signShown)
             {
-                GrowSign();
                 SetSign(bridge.Name + "\n" + Texts.Get("sign.level", bridge.Level) + "\n" +
                         (next == null ? Texts.Get("sign.max") : Texts.Get("sign.cost", NumberFormatter.Format(next.woodCost))));
             }
@@ -362,7 +345,7 @@ namespace BeaverTown
             signLabel.text = text;
             Vector2 box = signLabel.rectTransform.sizeDelta;
             float perSize = signLabel.GetPreferredValues(text).x / Mathf.Max(0.01f, signLabel.fontSize);
-            float min = Readability.MinWorldSize(UiSkin.MinTextPixels, SmoothWorld.Instance.Config.signFullSizeZoom);
+            float min = Readability.MinWorldSize(UiSkin.MinTextPixels, Readability.SignTextZoom);
             signLabel.fontSize = Readability.SignFontSize(box.x, box.y, perSize, min);
         }
 

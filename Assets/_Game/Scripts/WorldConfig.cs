@@ -56,10 +56,6 @@ namespace BeaverTown
 
         [Header("Zoom (1 = the view of 10 x 5.6 units; smaller shows more)")]
         [Range(0.1f, 1f)] public float minZoom = 0.3f;
-        [Tooltip("The smallest size of the letters on the signs is worked out for this zoom.")]
-        [Range(0.3f, 1f)] public float signFullSizeZoom = 0.7f;
-        [Tooltip("The bridge signs start to grow here, smoothly, and have their full size at startZoom and farther out.")]
-        [Range(0.6f, 2f)] public float signGrowFromZoom = 1f;
         [Tooltip("Farther out than this the numbers over the working beavers are hidden.")]
         [Range(0.3f, 1f)] public float smallLabelsMinZoom = 0.55f;
         [Range(1f, 4f)] public float maxZoom = 2f;
@@ -92,8 +88,6 @@ namespace BeaverTown
         [Range(0f, 0.3f)] public float houseShiftLeft = 0.13f;
         [Tooltip("The sign of a bridge that is not built stands this far left of where its ramp will land (map pixels).")]
         [Min(0f)] public float signBridgeGap = 40f;
-        [Tooltip("The signs may grow this much when the camera is far out (less if they would cross something).")]
-        [Range(1f, 2f)] public float signMaxScale = 1.2f;
         [Tooltip("The house stands this much higher than houseRow (part of the map height).")]
         [Range(0f, 0.2f)] public float houseShiftUp = 0.065f;
         [Tooltip("The roof stays this far under the top of the start view, under the resource counter (pixels of a 1920x1080 screen).")]

@@ -1,11 +1,11 @@
 using System;
-using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using BeaverTown;
 
-// Slower walking and the smooth scale of the bridge signs.
+// Slower walking, and the bridge signs that only scale with the map.
 static class WalkTests
 {
     public static int checks, failed;
@@ -28,7 +28,7 @@ static class WalkTests
         float factor = Number("walkSpeedMultiplier");
         Check(factor == 0.6f, "asset walk speed multiplier 0.6");
         Animals(factor);
-        Signs(Number("minZoom"), Number("maxZoom"), Number("startZoom"), Number("signGrowFromZoom"));
+        Signs(Path.Combine(Path.GetDirectoryName(configPath), "..", "Scripts"), config);
     }
 
     static void Animals(float factor)
@@ -51,23 +51,16 @@ static class WalkTests
         Check(AnimalMath.MayAppear(2, 5, 6) && !AnimalMath.MayAppear(3, 5, 6), "full speed: 3 on a bridge");
     }
 
-    static void Signs(float min, float max, float start, float from)
+    // A sign is a thing of the map like the house: nothing scales it, so its size against the map is the same at
+    // every zoom. The sign is built by Unity code, so what is checked is that no code gives it a scale of its own.
+    static void Signs(string scripts, string config)
     {
-        foreach (float top in new[] { 1.165f, 1.2f })
-        {
-            var scales = new List<float>();
-            for (int i = 0; min + i * 0.005f <= max + 0.0001f; i++) scales.Add(ZoomMath.SignGrow(min + i * 0.005f, start, from, top));
-            for (int i = 1; i < scales.Count; i++)
-            {
-                string at = " at " + (min + i * 0.005f) + " up to " + top;
-                Check(Math.Abs(scales[i] / scales[i - 1] - 1f) <= 0.01f, "sign scale changes 1 % at most" + at);
-                Check(scales[i] <= scales[i - 1] + 0.00001f, "sign scale only gets smaller closer in" + at);
-                // No corner: the step itself changes slowly too.
-                if (i > 1) Check(Math.Abs(scales[i] - 2 * scales[i - 1] + scales[i - 2]) < 0.0004f, "no corner" + at);
-            }
-            Check(scales[0] == top && ZoomMath.SignGrow(start, start, from, top) == top, "full size at the start zoom and farther out");
-            Check(Math.Abs(scales[scales.Count - 1] - 1f) < 0.00001f && Math.Abs(ZoomMath.SignGrow(from, start, from, top) - 1f) < 0.00001f, "normal size from zoom " + from);
-        }
-        Check(ZoomMath.SignGrow(0.3f, start, from, 1f) == 1f, "no room: no growing");
+        string visuals = File.ReadAllText(Path.Combine(scripts, "BridgeVisuals.cs"));
+        Check(!Regex.IsMatch(visuals, @"\bsign(Label)?(\.transform)?\.localScale\b"), "no code changes the scale of a sign or its text");
+        Check(!Regex.IsMatch(visuals, @"\bsign(Label)?\.(gameObject\.)?AddComponent<KeepScreenSize>"), "a sign does not keep its screen size");
+        Check(visuals.Contains("TextAnchor.MiddleCenter, 10, \"\", false)"), "the text of a sign zooms with the map");
+        foreach (string file in Directory.GetFiles(scripts, "*.cs"))
+            Check(!Regex.IsMatch(File.ReadAllText(file), "GrowSign|SignGrow|signGrow|signMaxScale|signFullSizeZoom"), "no extra sign scale in " + Path.GetFileName(file));
+        Check(!Regex.IsMatch(config, "signGrow|signMaxScale|signFullSizeZoom"), "no extra sign scale in the settings");
     }
 }

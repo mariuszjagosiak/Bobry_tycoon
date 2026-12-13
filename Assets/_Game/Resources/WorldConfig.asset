@@ -25,8 +25,6 @@ MonoBehaviour:
   bridgeWidthTolerance: 0.08
   minBridgeSpacing: 230
   minZoom: 0.3
-  signFullSizeZoom: 0.7
-  signGrowFromZoom: 1
   walkSpeedMultiplier: 0.6
   houseFootprintWidth: 200
   houseFootprintDepth: 70
@@ -63,7 +61,6 @@ MonoBehaviour:
   houseShiftUp: 0.065
   houseShiftLeft: 0.13
   signBridgeGap: 40
-  signMaxScale: 1.2
   houseSafeTop: 90
   signWaterMargin: 60
   minTreeHouseGap: 0.15

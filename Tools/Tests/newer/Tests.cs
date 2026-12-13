@@ -292,18 +292,17 @@ static class Tests
         Check(Math.Abs(ZoomMath.Smallest(0.3f, 7f, 3.23f, WorldW, WorldH) - 6.46f / WorldH) < 0.001f, "a phone goes out to the height of the world");
         Check(ZoomMath.Smallest(0.3f, 5f, 2.8125f, WorldW, WorldH) == 0.3f, "a 16:9 screen reaches 0.3");
         Check(ZoomMath.Fit(7f, 3f, 0f, 0f) == 0f, "no world: no limit");
-        Check(ZoomMath.Grow(1f, 0.7f) == 1f && ZoomMath.Grow(0.7f, 0.7f) == 1f && Math.Abs(ZoomMath.Grow(0.4f, 0.7f) - 1.75f) < 0.001f, "signs grow below 0.7");
-        foreach (float z in new[] { 0.4f, 0.5f, 0.69f })
+        foreach (float z in new[] { Readability.SignTextZoom, 1f, 2f })
         {
-            float font = Readability.MinWorldSize(22f, 0.7f) * ZoomMath.Grow(z, 0.7f);
-            Check(font * Readability.PixelsPerUnit(2688, 1242, z) / 48 >= 21.99f, "grown sign text stays readable at " + z);
+            float font = Readability.MinWorldSize(22f, Readability.SignTextZoom);
+            Check(font * Readability.PixelsPerUnit(2688, 1242, z) / 48 >= 21.99f, "sign text readable at " + z);
         }
 
         NavTests(args[1]);
 
         string config = File.ReadAllText(args[0]).Replace("\r\n", "\n");
         foreach (string line in new[] { "minTextPixels: 22", "signScale: 1.25", "tripListMarginLeft: 20", "tripListMarginRight: 20",
-                                        "tripListMarginTop: 140", "tripListMarginBottom: 175", "minZoom: 0.3", "signFullSizeZoom: 0.7", "smallLabelsMinZoom: 0.55" })
+                                        "tripListMarginTop: 140", "tripListMarginBottom: 175", "minZoom: 0.3", "smallLabelsMinZoom: 0.55" })
             Check(config.Contains("\n  " + line + "\n"), "asset " + line);
         Check(config.Contains("cameraStart: {x: -130, y: 640}"), "asset camera");
 

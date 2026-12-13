@@ -257,7 +257,7 @@ static class WorldTests
         float safeTop = num("houseSafeTop") * 2f * halfH / 1080f;
         float houseRow = BankLayout.HouseRow(wantedRow, num("houseShiftUp") * H, top, safeTop, houseTall);
         Check(Near(wantedRow - houseRow, num("houseShiftUp") * H, 0.01f) && houseRow - houseTall >= top + safeTop, "house higher, under the counter " + houseRow);
-        Check(Near(num("houseShiftUp"), 0.065f) && num("signWaterMargin") == 60 && num("signMaxScale") == 1.2f && num("minZoom") == 0.3f, "new settings");
+        Check(Near(num("houseShiftUp"), 0.065f) && num("signWaterMargin") == 60 && num("minZoom") == 0.3f, "new settings");
         Check(BankLayout.HouseRow(640, 500, 295, 60, 215) == 570 && BankLayout.HouseRow(640, 0, 295, 60, 215) == 640
               && BankLayout.HouseRow(500, 60, 295, 60, 215) == 500, "the safe top stops the house");
         int work = ForestMath.Nearest(forest, houseX, houseRow);
@@ -331,26 +331,14 @@ static class WorldTests
         }
         Check(!signs[0].Near(signs[1], gap), "signs apart");
 
-        // At every zoom from the farthest to the closest: the foot stays, nothing is crossed, nothing in the water.
-        float most = BankLayout.MaxScale(signs, decks, house, bank, num("signMaxScale"));
-        Check(most > 1.1f && most <= num("signMaxScale"), "signs may grow " + most);
-        for (float z = num("minZoom"); z <= num("maxZoom") + 0.001f; z += 0.01f)
+        // Beside that: off the house and on land. The signs are never scaled, so this holds at every zoom.
+        for (int i = 0; i < signs.Count; i++)
         {
-            float grow = Math.Min(most, ZoomMath.Grow(z, num("signFullSizeZoom")));
-            var big = signs.Select(s => BankLayout.Scaled(s, grow)).ToList();
-            for (int i = 0; i < big.Count; i++)
-            {
-                Check(Near(big[i].Bottom, signs[i].Bottom) && Near(big[i].Left + big[i].Right, signs[i].Left + signs[i].Right, 0.01f), "foot of sign " + i + " stays at zoom " + z);
-                Check(!big[i].Near(house, 0f), "sign " + i + " off the house at zoom " + z);
-                for (int b = 0; b < decks.Count; b++) Check(!big[i].Near(decks[b], 0f), "sign " + i + " off bridge " + b + " at zoom " + z);
-                for (int k = i + 1; k < big.Count; k++) Check(!big[i].Near(big[k], 0f), "signs do not cross at zoom " + z);
-                bool dry = true;
-                for (int row = (int)big[i].Top; row <= (int)Math.Ceiling(big[i].Bottom); row++) dry &= big[i].Right <= bank(row);
-                Check(dry, "sign " + i + " on land at zoom " + z);
-            }
+            Check(!signs[i].Near(house, 0f), "sign " + i + " off the house");
+            bool dry = true;
+            for (int row = (int)signs[i].Top; row <= (int)Math.Ceiling(signs[i].Bottom); row++) dry &= signs[i].Right <= bank(row);
+            Check(dry, "sign " + i + " on land");
         }
-        Check(!BankLayout.Fits(signs, decks, house, bank, 3f) && BankLayout.MaxScale(signs, decks, house, bank, 1f) == 1f, "too big does not fit");
-        Console.WriteLine("signs may grow " + most.ToString("0.000"));
 
         // House and trees: apart by the same part of a tree as before, also at the trunk.
         for (int t = 0; t < crowns.Count; t++)
@@ -374,7 +362,7 @@ static class WorldTests
             Check(house.Left > view.Left && house.Right < view.Right && house.Top >= view.Top + 80 * unit, "house under the counter " + screen[0]);
             // The test panel: 300 wide and 10 from the right edge, in the middle.
             foreach (MapRect s in signs)
-                Check(BankLayout.Scaled(s, Math.Min(most, ZoomMath.Grow(zoom, num("signFullSizeZoom")))).Right <= view.Right - 310 * unit, "sign beside the test panel " + screen[0]);
+                Check(s.Right <= view.Right - 310 * unit, "sign beside the test panel " + screen[0]);
             Check(crowns.Count(t => t.Near(view, 0f)) >= 3, "forest in sight " + screen[0]);
         }
         for (int i = 0; i < signs.Count; i++)

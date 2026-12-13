@@ -333,13 +333,9 @@ namespace BeaverTown
         }
 
         List<MapRect> signs;
-        float signMaxScale = 1f;
 
-        /// <summary>
-        /// The signs of all bridges on the left bank (map pixels; the bottom middle is the foot of the post), and
-        /// how much they may grow when the camera is far out.
-        /// </summary>
-        public List<MapRect> Signs(float aspect, float width, float height, out float maxScale)
+        /// <summary>The signs of all bridges on the left bank (map pixels; the bottom middle is the foot of the post).</summary>
+        public List<MapRect> Signs(float aspect, float width, float height)
         {
             if (signs == null)
             {
@@ -354,9 +350,7 @@ namespace BeaverTown
                 Func<int, int, float> landX = (from, to) => banks != null ? banks.LandX(false, from, to) : 540f;
                 MapRect house = BankLayout.House(houseSpot.x, houseSpot.y, HouseHeightPixels);
                 signs = BankLayout.Signs(landX, decks, house, width * ppu, height * ppu, Config.signWaterMargin, Config.signBridgeGap);
-                signMaxScale = BankLayout.MaxScale(signs, decks, house, row => BankColumn(false, row), Config.signMaxScale);
             }
-            maxScale = signMaxScale;
             return signs;
         }
 

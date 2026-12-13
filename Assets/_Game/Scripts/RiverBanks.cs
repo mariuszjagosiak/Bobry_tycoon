@@ -311,40 +311,6 @@ namespace BeaverTown
             foreach (MapRect bridge in bridges) signs.Add(Sign(landX, bridge, house, width, height, waterMargin, bridgeGap));
             return signs;
         }
-
-        /// <summary>The sign made bigger about the foot of its post (the bottom middle stays where it is).</summary>
-        public static MapRect Scaled(MapRect sign, float scale)
-        {
-            float middle = (sign.Left + sign.Right) * 0.5f, half = sign.Width * scale * 0.5f;
-            return new MapRect(middle - half, sign.Bottom - sign.Height * scale, middle + half, sign.Bottom);
-        }
-
-        /// <summary>
-        /// How much all signs may grow (at most wanted): grown together about their feet they do not cross each
-        /// other, the bridges or the house, and stay on land. bankX(row) = the column of the water edge.
-        /// </summary>
-        public static float MaxScale(IList<MapRect> signs, IList<MapRect> bridges, MapRect house, Func<int, float> bankX, float wanted)
-        {
-            for (float scale = wanted; scale > 1f; scale -= 0.005f)
-                if (Fits(signs, bridges, house, bankX, scale)) return scale;
-            return 1f;
-        }
-
-        public static bool Fits(IList<MapRect> signs, IList<MapRect> bridges, MapRect house, Func<int, float> bankX, float scale)
-        {
-            for (int i = 0; i < signs.Count; i++)
-            {
-                MapRect big = Scaled(signs[i], scale);
-                if (big.Near(house, 0f)) return false;
-                foreach (MapRect bridge in bridges)
-                    if (big.Near(bridge, 0f)) return false;
-                for (int k = i + 1; k < signs.Count; k++)
-                    if (big.Near(Scaled(signs[k], scale), 0f)) return false;
-                for (int row = (int)Math.Floor(big.Top); row <= (int)Math.Ceiling(big.Bottom); row++)
-                    if (big.Right > bankX(row)) return false;
-            }
-            return true;
-        }
     }
 
     /// <summary>The ramps at the two ends of one bridge level (edit in Resources/WorldConfig).</summary>

@@ -57,6 +57,10 @@ namespace BeaverTown
         public double OwnedWood => wallet.Store.Get(ResourceType.Wood);
         /// <summary>The level that can be built next, or null.</summary>
         public BridgeLevel Next => BridgeLogic.NextLevel(levels, bridge);
+        /// <summary>The player level the next bridge level asks for (0 if there is none).</summary>
+        public int NextRequiredLevel => Next == null ? 0 : BridgeLogic.RequiredPlayerLevel(Next, balance.StorageCapacity);
+        /// <summary>The most wood the player can keep now.</summary>
+        public double WoodLimit => wallet.Store.Capacity(ResourceType.Wood);
         /// <summary>The level the bridge works at, or null while not built.</summary>
         public BridgeLevel Current => BridgeLogic.ForLevel(levels, bridge.level);
         public TollAnimal[] Animals => BridgeLogic.Animals(Current);
@@ -132,7 +136,7 @@ namespace BeaverTown
             if (started) Tick(true); // the tolls up to now are counted first
             long now = (long)Math.Floor(TripManager.NowSeconds());
             if (!BridgeLogic.TryStartBuild(bridge, wallet.Store, trips.Logic, levels, builders, PlayerLevel, now, out error,
-                                           balance.buildPowerExponent, FreeSlots))
+                                           balance.buildPowerExponent, FreeSlots, balance.StorageCapacity))
                 return false;
             saveSystem.SaveNow();
             BuildStarted?.Invoke();

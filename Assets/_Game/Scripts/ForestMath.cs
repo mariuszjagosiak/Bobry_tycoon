@@ -94,26 +94,6 @@ namespace BeaverTown
             return Math.Max(minZoom, Fit(halfWidth, halfHeight, worldWidth, worldHeight));
         }
 
-        /// <summary>
-        /// A thing of the world that must stay readable: full size down to fullSizeZoom, farther out it grows so
-        /// that it keeps the size it had on the screen there.
-        /// </summary>
-        public static float Grow(float zoom, float fullSizeZoom)
-        {
-            return zoom > 0f && zoom < fullSizeZoom ? fullSizeZoom / zoom : 1f;
-        }
-
-        /// <summary>
-        /// The size of a bridge sign at this zoom: 1 at fromZoom and closer, max at fullZoom and farther out,
-        /// and a smooth S-curve between them (no corner and no jump at either end).
-        /// </summary>
-        public static float SignGrow(float zoom, float fullZoom, float fromZoom, float max)
-        {
-            if (!(max > 1f)) return 1f;
-            float t = fromZoom > fullZoom ? Math.Max(0f, Math.Min(1f, (zoom - fullZoom) / (fromZoom - fullZoom))) : zoom < fromZoom ? 0f : 1f;
-            return max + (1f - max) * t * t * (3f - 2f * t);
-        }
-
         public static float Clamp(float zoom, float min, float max)
         {
             if (float.IsNaN(zoom)) return min;

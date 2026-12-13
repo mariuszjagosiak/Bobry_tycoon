@@ -154,6 +154,7 @@ namespace BeaverTown
                     BridgeLevel next = bridge.Next;
                     ShowMessage(Texts.Get("bridge.levels", bridge.Level, bridge.Level + 1) + "\n" +
                                 Texts.Get("bridge.cost", CostText.HaveNeed(bridge.OwnedWood, next.woodCost)) + "\n" +
+                                Texts.Get("bridge.needLevel", bridge.NextRequiredLevel) + "\n" +
                                 Texts.Get("trip.busy"), bridge.Name);
                     return;
                 }
@@ -283,17 +284,21 @@ namespace BeaverTown
             if (ApplySlotsFull(!slot)) return;
 
             countText.text = count.ToString();
-            bool levelOk = bridge.PlayerLevel >= next.requiredPlayerLevel;
-            string required = Texts.Get("bridge.needLevel", next.requiredPlayerLevel);
+            bool levelOk = bridge.PlayerLevel >= bridge.NextRequiredLevel;
+            bool tooSmall = levelOk && BridgeLogic.StorageTooSmall(next.woodCost, bridge.WoodLimit, bridge.OwnedWood);
+            string required = Texts.Get("bridge.needLevel", bridge.NextRequiredLevel);
             bodyText.text = Texts.Get("bridge.levels", bridge.Level, bridge.Level + 1) + "   " +
-                            (levelOk ? required : "<color=#C0261A>" + required + "</color>") + "\n" +
+                            (levelOk ? required : Red(required)) + "\n" +
                             Texts.Get("bridge.freeBuilders", free, next.maxBuilders) + "\n" +
                             Texts.Get("bridge.cost", CostText.HaveNeed(bridge.OwnedWood, next.woodCost)) + "\n" +
-                            Texts.Get("trip.time", TimeFormatter.Format(bridge.BuildSecondsFor(count)));
+                            (tooSmall ? Red(Texts.Get("storage.tooSmall", NumberFormatter.Format(next.woodCost)))
+                                      : Texts.Get("trip.time", TimeFormatter.Format(bridge.BuildSecondsFor(count))));
             minusButton.interactable = count > 1;
             plusButton.interactable = count < max;
-            primaryButton.interactable = levelOk && !adRunning;
+            primaryButton.interactable = levelOk && !tooSmall && !adRunning;
         }
+
+        static string Red(string text) => "<color=#C0261A>" + text + "</color>";
 
         void RefreshBridgeBoost()
         {

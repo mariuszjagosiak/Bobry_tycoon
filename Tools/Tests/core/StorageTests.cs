@@ -24,6 +24,39 @@ static class StorageTests
         return w;
     }
 
+    // Every bridge level can be saved up for at the player level it asks for (levels = the ones of the asset).
+    public static void BridgeLevels(IList<BridgeLevel> levels)
+    {
+        Func<ResourceType, int, double> limit = B.StorageCapacity;
+        int[] required = levels.Select(l => BridgeLogic.RequiredPlayerLevel(l, limit)).ToArray();
+        for (int i = 0; i < levels.Count; i++)
+        {
+            BridgeLevel l = levels[i];
+            string what = "bridge level " + (i + 1) + " at player level " + required[i];
+            Check(limit(ResourceType.Wood, required[i]) >= l.woodCost, what + " can be saved up");
+            Check(required[i] >= l.requiredPlayerLevel, what + " is not lower than set");
+            Check(required[i] == l.requiredPlayerLevel || limit(ResourceType.Wood, required[i] - 1) < l.woodCost, what + " is the lowest");
+        }
+        Check(required.SequenceEqual(new[] { 1, 2, 3, 5, 11 }), "required levels " + string.Join(" ", required));
+        Console.WriteLine("bridge levels: required player level " + string.Join(" ", required));
+
+        // Level 5 is refused under level 11 and built at it.
+        var bridge = new BridgeData { level = 4 };
+        var wallet = new ResourceWallet();
+        wallet.Set(ResourceType.Wood, 1200);
+        bool early = BridgeLogic.TryStartBuild(bridge, wallet, TripLogic.CreateNew(5, 10), levels, 1, 10, 1000, out string error, 1.0, 1, limit);
+        Check(!early && error == "player level too low", "level 5 not before player level 11");
+        Check(BridgeLogic.TryStartBuild(bridge, wallet, TripLogic.CreateNew(5, 10), levels, 1, 11, 1000, out error, 1.0, 1, limit), "level 5 at player level 11: " + error);
+
+        // A config that no player level can hold: the number from the config stays and the window says why.
+        var huge = new BridgeLevel { woodCost = 500, requiredPlayerLevel = 3 };
+        Func<ResourceType, int, double> small = (type, level) => 200;
+        Check(BridgeLogic.RequiredPlayerLevel(huge, small) == 3 && BridgeLogic.RequiredPlayerLevel(huge, null) == 3, "unreachable cost keeps the set level");
+        Check(BridgeLogic.StorageTooSmall(500, 200, 100), "storage too small");
+        Check(!BridgeLogic.StorageTooSmall(500, 500, 100) && !BridgeLogic.StorageTooSmall(500, 200, 600), "big enough, or saved up already");
+        Check(Texts.Get("storage.tooSmall", "500") == "Storage too small (need 500)" && Texts.Get("bridge.needLevel", 11) == "Requires level 11", "window texts");
+    }
+
     public static void Run()
     {
         Capacity();

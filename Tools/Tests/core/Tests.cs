@@ -111,6 +111,7 @@ static class Tests
             parsed.Add(level);
         }
         Check(parsed.Select(Show).SequenceEqual(BridgeDefaults.Levels().Select(Show)), "asset levels = built-in");
+        StorageTests.BridgeLevels(parsed);
         Check(text.Contains("  bridgeCount: 2\n") && !text.Contains("twigDam") && !text.Contains("logDam"), "asset fields");
 
         // More levels by configuration only, no upper limit.

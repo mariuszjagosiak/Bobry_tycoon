@@ -269,6 +269,25 @@ namespace BeaverTown
             return Math.Max(1.0, baseSeconds / effective);
         }
 
+        // Player levels looked through for a store that is big enough.
+        const int MostPlayerLevels = 1000;
+
+        /// <summary>
+        /// The player level a bridge level asks for: the one from GameBalance, or higher if the store only then
+        /// holds the whole cost. limit(resource, playerLevel) = the store limit; null = no limit. A cost no
+        /// level can hold leaves the number from GameBalance (the window then says the storage is too small).
+        /// </summary>
+        public static int RequiredPlayerLevel(BridgeLevel level, Func<ResourceType, int, double> limit)
+        {
+            if (limit == null) return level.requiredPlayerLevel;
+            for (int player = Math.Max(1, level.requiredPlayerLevel); player <= MostPlayerLevels; player++)
+                if (limit(ResourceType.Wood, player) + 1e-6 >= level.woodCost) return player; // wood is the only cost
+            return level.requiredPlayerLevel;
+        }
+
+        /// <summary>The cost cannot be saved up: it is over the limit and the player does not have it already.</summary>
+        public static bool StorageTooSmall(double cost, double limit, double owned) => limit + 1e-6 < cost && owned + 1e-6 < cost;
+
         /// <summary>
         /// Sends count free beavers, pays the wood and starts building the next level (the first one or an upgrade).
         /// Errors (nothing changes): "already being built", "no higher level", "player level too low",
@@ -277,13 +296,14 @@ namespace BeaverTown
         /// </summary>
         public static bool TryStartBuild(BridgeData bridge, ResourceWallet wallet, TripLogic beavers, IList<BridgeLevel> levels,
                                          int count, int playerLevel, long nowUtc, out string error,
-                                         double buildPowerExponent = 1.0, int freeSlots = int.MaxValue)
+                                         double buildPowerExponent = 1.0, int freeSlots = int.MaxValue,
+                                         Func<ResourceType, int, double> storageLimit = null)
         {
             error = null;
             if (bridge.Phase == BridgePhase.Building) { error = "already being built"; return false; }
             BridgeLevel next = NextLevel(levels, bridge);
             if (next == null) { error = "no higher level"; return false; }
-            if (playerLevel < next.requiredPlayerLevel) { error = "player level too low"; return false; }
+            if (playerLevel < RequiredPlayerLevel(next, storageLimit)) { error = "player level too low"; return false; }
             if (freeSlots < 1) { error = "No free task slot"; return false; }
             if (next.buildSeconds <= 0f) { error = "the build time must be above 0"; return false; }
             int free = beavers.FreeCount;

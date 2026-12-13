@@ -118,6 +118,8 @@ namespace BeaverTown
     /// <summary>Sizes and colours that decide whether a text can be read (no Unity code).</summary>
     public static class Readability
     {
+        /// <summary>The smallest size of the letters on the bridge signs is worked out for this zoom.</summary>
+        public const float SignTextZoom = 0.7f;
         /// <summary>The screen the smallest text size is given for.</summary>
         public const int ScreenWidth = 2688, ScreenHeight = 1242;
 
