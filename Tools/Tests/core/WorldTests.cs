@@ -1,0 +1,298 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using BeaverTown;
+
+static class WorldTests
+{
+    public static int checks, failed;
+    const int W = 1536, H = 1024, T = 1024;
+    const float Ppu = 100f;
+
+    static void Check(bool ok, string what)
+    {
+        checks++;
+        if (!ok) { failed++; Console.WriteLine("FAIL: " + what); }
+    }
+
+    static bool Near(float a, float b, float eps = 0.001f) => Math.Abs(a - b) <= eps;
+
+    static Func<string, float> num;
+    static string cfg;
+
+    public static void Run(string bin, string asset, string config)
+    {
+        Layout();
+        Camera();
+        Taps();
+        string c = File.ReadAllText(config);
+        cfg = c;
+        num = key => float.Parse(Regex.Match(c, @"\b" + key + @": ([\d.]+)").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        Func<string, float[]> vec = key => { var m = Regex.Match(c, key + @": \{x: (\d+), y: (\d+)\}"); return new[] { float.Parse(m.Groups[1].Value), float.Parse(m.Groups[2].Value) }; };
+        int[] rows = Regex.Matches(c, @"(?m)^  - (\d+)").Cast<Match>().Select(m => int.Parse(m.Groups[1].Value)).ToArray();
+        Check(rows.SequenceEqual(new[] { 470, 760 }) && num("mapPixelsPerUnit") == 100 && num("bridgeMargin") == 0.12f && num("maxPuffs") == 24, "config asset");
+        River(bin, rows, num("bridgeMargin"), vec);
+        Dust();
+        Levels(asset);
+    }
+
+    static void Layout()
+    {
+        var p = WorldMapMath.Layout(W, H, T, 160, Ppu);
+        WorldMapMath.Bounds(W, H, Ppu, out float minX, out float maxX, out float minY, out float maxY);
+        Check(Near(minX, -23.04f) && Near(maxX, 23.04f) && Near(minY, -15.36f) && Near(maxY, 5.12f), "bounds 3 x 2 maps");
+
+        var maps = p.Where(q => q.Kind == WorldPieceKind.Map).ToArray();
+        Check(maps.Length == 2 && !maps[0].FlipY && maps[1].FlipY && !maps[1].FlipX && maps[0].Y == 0, "two maps, second mirrored");
+        Check(Near(maps[0].Y - maps[0].Height / 2, maps[1].Y + maps[1].Height / 2), "maps touch");
+
+        // Every point of the world is covered by exactly one map or grass tile (blends lie on top).
+        var solid = p.Where(q => q.Kind != WorldPieceKind.BlendLeft && q.Kind != WorldPieceKind.BlendRight).ToArray();
+        var rng = new Random(7);
+        for (int i = 0; i < 20000; i++)
+        {
+            float x = minX + (float)rng.NextDouble() * (maxX - minX), y = minY + (float)rng.NextDouble() * (maxY - minY);
+            int n = solid.Count(q => Math.Abs(x - q.X) < q.Width / 2 - 1e-4f && Math.Abs(y - q.Y) < q.Height / 2 - 1e-4f);
+            if (n != 1) { bool onEdge = solid.Any(q => Near(Math.Abs(x - q.X), q.Width / 2, 0.002f) || Near(Math.Abs(y - q.Y), q.Height / 2, 0.002f)); Check(onEdge, "cover " + x + " " + y + " " + n); }
+        }
+        foreach (var kind in new[] { WorldPieceKind.GrassLeft, WorldPieceKind.GrassRight })
+        {
+            var tiles = p.Where(q => q.Kind == kind).ToArray();
+            float sign = kind == WorldPieceKind.GrassLeft ? -1 : 1;
+            Check(tiles.Length == 4 && tiles.All(q => Near(q.Width, 10.24f) && Near(q.Height, 10.24f)), "tile count " + kind);
+            Check(Near(tiles.Min(q => sign * q.X - q.Width / 2), 7.68f), "tiles start at the map edge " + kind);
+            foreach (var a in tiles)
+            foreach (var b in tiles)
+            {
+                if (Near(a.Y, b.Y) && Near(Math.Abs(a.X - b.X), a.Width)) Check(a.FlipX != b.FlipX && a.FlipY == b.FlipY, "mirrored sideways");
+                if (Near(a.X, b.X) && Near(Math.Abs(a.Y - b.Y), a.Height)) Check(a.FlipY != b.FlipY && a.FlipX == b.FlipX, "mirrored up and down");
+            }
+            Check(tiles.Where(q => Near(sign * q.X, 12.8f)).All(q => !q.FlipX) && tiles.Where(q => q.Y > -1).All(q => !q.FlipY), "first tile not mirrored");
+        }
+        var blends = p.Where(q => q.Kind == WorldPieceKind.BlendLeft || q.Kind == WorldPieceKind.BlendRight).ToArray();
+        Check(blends.Length == 4 && blends.All(q => Near(q.Width, 1.6f) && Near(Math.Abs(q.X) + q.Width / 2, 7.68f) && Near(q.Height, 10.24f) && q.FlipY == (q.Y < -1)), "soft edges");
+        Check(WorldMapMath.Layout(W, H, T, 0, Ppu).Count == p.Count - 4, "no blend when 0");
+        Check(WorldMapMath.BlendAlpha(0, 160) > 0.99f && WorldMapMath.BlendAlpha(159, 160) < 0.01f
+              && Enumerable.Range(1, 159).All(d => WorldMapMath.BlendAlpha(d, 160) <= WorldMapMath.BlendAlpha(d - 1, 160)) && WorldMapMath.BlendAlpha(3, 0) == 0, "blend alpha");
+        Check(WorldMapMath.Tint(100, 100) == 1 && WorldMapMath.Tint(0, 100) == 0.5f && WorldMapMath.Tint(200, 1) == 1.5f && WorldMapMath.Tint(5, 0) == 1, "tint");
+        Check(WorldMapMath.SourceRow(1023, H) == 1023 && WorldMapMath.SourceRow(1024, H) == 1023 && WorldMapMath.SourceRow(2047, H) == 0
+              && WorldMapMath.SourceRow(-5, H) == 0 && WorldMapMath.SourceRow(9999, H) == 0, "mirrored rows");
+    }
+
+    static void Camera()
+    {
+        Check(PanCamera.Clamp(0, -10, 10, 2) == 0 && PanCamera.Clamp(-20, -10, 10, 2) == -8 && PanCamera.Clamp(20, -10, 10, 2) == 8 && PanCamera.Clamp(5, -1, 3, 4) == 1, "clamp");
+        var cam = new PanCamera();
+        cam.SetBounds(-23.04f, 23.04f, -15.36f, 5.12f, 5, 2.8125f);
+        var rng = new Random(11);
+        bool inside = true;
+        for (int i = 0; i < 20000; i++)
+        {
+            if (i % 7 < 4) cam.Drag((float)rng.NextDouble() * 6 - 3, (float)rng.NextDouble() * 6 - 3, 0.016f, 25);
+            else cam.Glide(0.016f, 5);
+            inside &= cam.X >= -18.0401f && cam.X <= 18.0401f && cam.Y >= -12.5476f && cam.Y <= 2.3076f
+                      && Math.Sqrt(cam.VelocityX * cam.VelocityX + cam.VelocityY * cam.VelocityY) <= 25.01;
+        }
+        Check(inside, "camera stays inside, speed limited");
+
+        cam = new PanCamera();
+        cam.SetBounds(-100, 100, -100, 100, 5, 3);
+        for (int i = 0; i < 30; i++) cam.Drag(0.1f, 0, 0.016f, 25);
+        float at = cam.X, v = cam.VelocityX;
+        Check(Near(at, 3f, 0.01f) && v > 5 && v < 6.3f, "drag follows the finger " + v);
+        float previous = cam.X, step = float.MaxValue;
+        bool slowing = true;
+        for (int i = 0; i < 600; i++)
+        {
+            cam.Glide(0.016f, 5);
+            slowing &= cam.X >= previous && cam.X - previous <= step + 1e-5f;
+            step = cam.X - previous;
+            previous = cam.X;
+        }
+        Check(slowing && cam.VelocityX == 0 && cam.X - at > 0.5f && cam.X - at < v / 5 + 0.2f, "glides a bit, then stops " + (cam.X - at));
+        for (int i = 0; i < 10; i++) cam.Drag(0.2f, 0, 0.016f, 25);
+        for (int i = 0; i < 30; i++) cam.Drag(0, 0, 0.016f, 25);
+        Check(Math.Abs(cam.VelocityX) < 0.05f, "a finger that rests does not fling");
+        cam.Drag(500, 0, 0.016f, 25);
+        Check(cam.X == 95 && cam.VelocityX == 0, "speed gone at the border");
+        cam.SetBounds(-2, 2, -1, 1, 5, 3);
+        Check(cam.X == 0 && cam.Y == 0, "small world is centered");
+    }
+
+    static void Taps()
+    {
+        var g = new DragGesture { Threshold = 16 };
+        g.Press(100, 100, false);
+        Check(!g.Move(110, 108, out _, out _) && g.Release(110, 108), "small movement is a tap");
+        g.Press(100, 100, false);
+        Check(g.Move(130, 100, out float dx, out float dy) && dx == 30 && dy == 0 && g.Dragging, "drag gives the whole way");
+        Check(g.Move(125, 110, out dx, out dy) && dx == -5 && dy == 10, "then the steps");
+        Check(g.Move(100, 100, out dx, out dy) && !g.Release(100, 100), "a drag back to the start is no tap");
+        g.Press(100, 100, true);
+        Check(!g.Move(300, 100, out _, out _) && !g.Dragging && !g.Release(300, 100), "drag on the interface moves nothing");
+        g.Press(100, 100, true);
+        Check(!g.Release(100, 100), "tap on the interface is not a world tap");
+        g.Press(0, 0, false); g.Cancel();
+        Check(!g.Release(0, 0) && !g.Down, "cancel");
+        g.Press(0, 0, false);
+        Check(!g.Release(100, 0), "a jump at release is no tap");
+    }
+
+    static void River(string bin, int[] rows, float margin, Func<string, float[]> vec)
+    {
+        byte[] rgb = File.ReadAllBytes(Path.Combine(bin, "map.bin"));
+        Check(rgb.Length == W * H * 3, "map size");
+        Func<int, int, bool> water = (x, y) => WorldMapMath.IsWater(rgb[(y * W + x) * 3], rgb[(y * W + x) * 3 + 1], rgb[(y * W + x) * 3 + 2]);
+        for (int row = 40; row < 2 * H - 40; row += 16)
+        {
+            bool ok = WorldMapMath.TryFindRiver(water, W, H, row, 40, out int l, out int r);
+            Check(ok && r - l > 300 && r - l < 650 && l > 250 && r < 1250, "river at row " + row + ": " + l + ".." + r);
+        }
+        var banks = RiverBanks.Find(water, W, H);
+        var spots = new List<BridgeSpot>();
+        for (int i = 0; i < 2; i++)
+        {
+            int row = WorldMapMath.BridgeRow(rows, i, H);
+            var place = BridgeRows.Best(banks, row, (int)num("bridgeRowSearch"), margin, num("maxBridgeTilt"), 240f / 1441f);
+            var s = new BridgeSpot { CenterX = WorldMapMath.WorldX((place.Left + place.Right) * 0.5f, W, Ppu), CenterY = WorldMapMath.WorldY(place.Row, H, Ppu), BaseWidth = place.BaseWidth / Ppu, Width = (place.Right - place.Left) / Ppu, Tilt = place.Tilt };
+            spots.Add(s);
+            var plain = BridgeRows.At(banks, row, margin, num("maxBridgeTilt"), 240f / 1441f);
+            Check(Math.Abs(place.Row - row) <= 60 && Math.Abs(place.Tilt) <= 6.001f && place.Uneven <= plain.Uneven, "best row " + i);
+            int rise = (int)Math.Round(Math.Tan(place.Tilt * Math.PI / 180) * place.BaseWidth * 0.5);
+            int ground = (int)Math.Round(place.BaseWidth * 240f / 1441f * BridgeRows.Ground);
+            float l = banks.BankX(false, place.Row + ground) - place.Left, r = place.Right - banks.BankX(true, place.Row + ground);
+            Check(Near(l, r, 0.01f) && l > 30 && l < 90, "reaches equally onto both banks " + l + " " + r);
+            float over = (place.Right - place.Left) / place.BaseWidth;
+            Check(over >= 0.799f && over <= 1.201f, "stretched at most 20% " + over);
+            float middle = (banks.BankX(false, place.Row) + banks.BankX(true, place.Row)) * 0.5f;
+            Check(Math.Abs((place.Left + place.Right) * 0.5f - middle) <= 0.04f * place.BaseWidth + Math.Abs(place.Right - place.Left - place.BaseWidth) * 0.5f + 0.01f, "moved within the limits");
+            Check(place.Tilt == 0, "flat " + place.Tilt);
+            Check(!water((int)place.Left, place.Row + rise) && !water((int)place.Right, place.Row - rise), "bridge ends on land");
+            Check(s.Width > 3.5f && s.Width < 7f, "bridge width " + s.Width);
+            Console.WriteLine("bridge " + (i + 1) + ": row " + place.Row + " (base " + row + "), pixels " + (int)place.Left + ".." + (int)place.Right + ", on banks " + l.ToString("0") + "/" + r.ToString("0") + ", uneven " + place.Uneven.ToString("0.0") + " (base row " + plain.Uneven.ToString("0.0") + "), tilt " + place.Tilt.ToString("0.0"));
+        }
+        Check(spots[0].CenterY > spots[1].CenterY, "bridge 1 above bridge 2");
+        Check(WorldMapMath.BridgeRow(rows, 2, H) == 1080 && WorldMapMath.BridgeRow(rows, 99, H) == 2047 && WorldMapMath.BridgeRow(null, 0, H) == 400, "more bridges");
+        Check(!WorldMapMath.TryFindRiver((x, y) => false, W, H, 400, 40, out _, out _), "no water");
+
+        // The five bridge pictures: box, shape and size.
+        for (int level = 1; level <= 5; level++)
+        {
+            byte[] alpha = File.ReadAllBytes(Path.Combine(bin, "bridge" + level + ".bin"));
+            Check(WorldMapMath.TryBoundingBox(alpha, 1536, 1024, 40, out PixelBox box), "box " + level);
+            float ratio = (float)box.Height / box.Width;
+            Check(box.Width > 1300 && box.Width <= 1536 && box.Height > 150 && box.Height < 400 && ratio > 0.14f && ratio < 0.2f, "box size " + level + " " + box.Width + "x" + box.Height);
+            foreach (var s in spots) Check(s.Width * ratio > 0.5f && s.Width * ratio < 1.3f, "bridge height on screen " + s.Width * ratio);
+        }
+        Check(!WorldMapMath.TryBoundingBox(new byte[16], 4, 4, 40, out _), "empty picture");
+
+        // At the start (zoomed out a little) the view shows the house, the forest, both bridges and their builders.
+        float[] cam = vec("cameraStart");
+        float zoom = num("startZoom"), halfW = 500 / zoom, halfH = 281.25f / zoom;
+        float left = cam[0] - halfW, right = cam[0] + halfW, top = cam[1] - halfH, bottom = cam[1] + halfH;
+        float buttons = bottom - 140 / zoom;
+        Console.WriteLine("view " + left + ".." + right + " x " + top + ".." + bottom + ", buttons from " + buttons);
+        Func<float, float> px = x => x * Ppu + W / 2f, py = y => H / 2f - y * Ppu;
+        float aspect = 240f / 1441f;
+        for (int i = 0; i < 2; i++)
+        {
+            var s = spots[i];
+            float h = s.BaseWidth * aspect * Ppu;
+            float feet = py(s.CenterY) + h / 2 - 0.3f * h;
+            float edge = Math.Min(banks.BankX(false, (int)feet + 5), banks.BankX(false, (int)feet - 10));
+            float x = edge - num("builderBankGap") * Ppu;
+            Check(px(s.Left) > left && px(s.Right) + 20 + 35 < right, "bridge on the start screen " + i + " " + px(s.Right));
+            Check(x - 45 > left && feet < buttons && feet - 98 > top, "builder on screen over the buttons " + i + " " + x + " " + feet);
+            for (int dx = -30; dx <= 30; dx += 10) Check(!water((int)x + dx, (int)feet) && !water((int)x + dx, (int)feet - 8), "builder on land " + i + " " + dx);
+            Console.WriteLine("builder " + (i + 1) + ": " + x + "," + feet);
+        }
+
+        // The forest.
+        int from = cfg.IndexOf("forestTrees:"), to = cfg.IndexOf("treeWaterMargin");
+        var trees = Regex.Matches(cfg.Substring(from, to - from), @"\{x: (-?\d+), y: (\d+)\}")
+            .Cast<Match>().Select(m => new[] { float.Parse(m.Groups[1].Value), float.Parse(m.Groups[2].Value) }).ToArray();
+        Check(trees.Length >= 8 && trees.Length <= 12, "8 to 12 trees " + trees.Length);
+        var forest = new System.Collections.Generic.List<ForestSpot>();
+        for (int i = 0; i < trees.Length; i++)
+        {
+            int row = (int)trees[i][1];
+            float bank = banks.LandX(false, row - 10, row + 5);
+            var spot = ForestMath.Variation(i, ForestMath.AwayFromWater(trees[i][0], bank, num("treeWaterMargin")), row);
+            forest.Add(spot);
+            Check(bank - spot.X >= 60 && spot.X - 140 > -W, "tree far from the water " + i);
+            Check(spot.Scale >= 0.85f && spot.Scale <= 1.15f && spot.Red > 0.8f && spot.Red <= 1 && spot.Green > 0.8f && spot.Blue > 0.8f, "variation " + i);
+        }
+        Check(forest.Select(f => f.Scale).Distinct().Count() > 5 && forest.Any(f => f.Flip) && forest.Any(f => !f.Flip), "they differ");
+        float houseRow = num("houseRow");
+        float houseX = banks.LandX(false, (int)houseRow - 10, (int)houseRow + 5) - num("houseBankGap");
+        int work = ForestMath.Nearest(forest, houseX, houseRow);
+        Check(work == 0, "the working tree is the nearest " + work);
+        Check(houseX - 119 > left && houseX + 119 < right && houseRow - 215 > top && houseRow < buttons, "house on the start screen " + houseX);
+        for (int x = (int)houseX - 119; x <= houseX + 119; x += 5) Check(!water(x, (int)houseRow), "house on land");
+        var w0 = forest[work];
+        Check(w0.X - 134 > left && w0.Row - 260 > top && w0.Row < buttons, "working tree on screen " + w0.X);
+        // Its beaver stands right of the trunk: no nearer tree hides it (crown about 268 x 260 px).
+        float bx = w0.X + 45, by = w0.Row + 15;
+        for (int i = 1; i < forest.Count; i++)
+        {
+            var f = forest[i];
+            bool hides = f.Row > by && Math.Abs(bx - f.X) < 134 * f.Scale + 25 && f.Row - 260 * f.Scale < by - 20;
+            Check(!hides, "beaver not hidden by tree " + i);
+        }
+        Console.WriteLine("house " + houseX + "," + houseRow + ", working tree " + w0.X + "," + w0.Row);
+    }
+
+    static void Dust()
+    {
+        var s = new DustSettings();
+        float rate = -1, alpha = -1, size = -1;
+        bool rising = true;
+        for (int i = 0; i <= 100; i++)
+        {
+            float p = i / 100f;
+            float r = DustMath.Rate(s, p, true), a = DustMath.Alpha(s, p), z = DustMath.Size(s, p);
+            rising &= r >= rate && a >= alpha && z >= size;
+            rate = r; alpha = a; size = z;
+        }
+        Check(rising && Near(DustMath.Rate(s, 0, true), s.startRate) && Near(DustMath.Rate(s, 1, true), s.endRate), "dust grows with progress");
+        Check(DustMath.Rate(s, 0, true) > 0 && DustMath.Rate(s, 0.5f, false) == 0 && DustMath.Rate(s, 1, false) == 0, "no new dust when done");
+        Check(Near(DustMath.Alpha(s, 7), 1) && Near(DustMath.Alpha(s, -1), s.startAlpha) && Near(DustMath.Alpha(s, float.NaN), s.startAlpha), "progress is kept in range");
+        Check(s.endRate * s.lifetime >= s.maxPuffs && s.maxPuffs == 24 && s.settleSeconds == 1.5f, "pool is full at the end");
+        Check(DustMath.SettleFade(0, 1.5f) == 1 && Near(DustMath.SettleFade(0.75f, 1.5f), 0.5f) && DustMath.SettleFade(1.5f, 1.5f) == 0 && DustMath.SettleFade(9, 1.5f) == 0 && DustMath.SettleFade(0, 0) == 0, "settles to nothing");
+        Check(DustMath.LifeAlpha(0) > 0 && DustMath.LifeAlpha(0.4f) == 1 && DustMath.LifeAlpha(0.99f) < 0.1f && DustMath.LifeAlpha(1) == 0 && DustMath.LifeScale(1) > DustMath.LifeScale(0), "one puff");
+    }
+
+    static void Levels(string asset)
+    {
+        var levels = BridgeDefaults.Levels();
+        Check(levels.Count == 5, "five levels");
+        Check(levels[3].woodCost == 500 && levels[3].buildSeconds == 1800 && levels[3].requiredPlayerLevel == 5 && levels[3].maxBuilders == 5 && levels[3].xpReward == 120 && levels[3].tollIntervalSeconds == 15, "level 4");
+        Check(levels[4].woodCost == 1200 && levels[4].buildSeconds == 3600 && levels[4].requiredPlayerLevel == 7 && levels[4].maxBuilders == 5 && levels[4].xpReward == 200 && levels[4].tollIntervalSeconds == 12, "level 5");
+        Func<BridgeLevel, string> guests = l => string.Join(",", l.guests.Select(g => g.animal + g.resource + g.amount));
+        Check(guests(levels[3]) == guests(levels[2]) && guests(levels[4]) == guests(levels[2]), "same guests as level 3");
+        var walk = Regex.Matches(File.ReadAllText(asset), @"walkLine: ([\d.]+)").Cast<Match>().Select(m => m.Groups[1].Value);
+        Check(walk.SequenceEqual(new[] { "0.82", "0.82", "0.58", "0.58", "0.58" }), "walk lines in the asset");
+        Check(levels.Select(l => l.walkLine).SequenceEqual(new[] { 0.82f, 0.82f, 0.58f, 0.58f, 0.58f }), "walk lines built in");
+
+        // Saves with level 4 and 5 (and an upgrade from 4 to 5 under way).
+        foreach (int level in new[] { 4, 5 })
+        {
+            var data = new SaveData { wood = 5000, lastSavedUtc = 5, beavers = new List<Beaver>() };
+            data.bridges.Add(new BridgeData { level = level, xpLevel = level, lastCrossingUtc = 100 });
+            data.bridges.Add(new BridgeData { level = level - 1, targetLevel = level, xpLevel = level - 1, builderIds = new List<int> { 1 }, buildStartUtc = 100, buildTotalSeconds = 1800, buildEndUtc = 1900 });
+            string json = SaveCodec.ToJson(data);
+            Check(SaveCodec.TryParse(json, out SaveData back, out string e) && back.version == 7 && back.bridges[0].level == level && back.bridges[1].targetLevel == level && SaveCodec.ToJson(back) == json, "save level " + level + " " + e);
+            var beavers = TripLogic.CreateNew(5, 10);
+            var one = back.bridges[0];
+            BridgeLogic.Reconcile(one, beavers, levels);
+            Check(one.level == level && BridgeLogic.ForLevel(levels, level) == levels[level - 1], "level kept " + level);
+            Check((BridgeLogic.NextLevel(levels, one) == null) == (level == 5), "next level after " + level);
+            var two = back.bridges[1];
+            BridgeLogic.Reconcile(two, beavers, levels);
+            BridgeLogic.Advance(two, 1900, levels, 8, beavers);
+            Check(two.level == level && two.Phase == BridgePhase.Built && beavers.FreeCount == 5, "finishes level " + level);
+        }
+    }
+}
