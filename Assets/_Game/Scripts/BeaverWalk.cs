@@ -7,7 +7,8 @@ namespace BeaverTown
 {
     /// <summary>
     /// One beaver walking between the house and its work: out of the door and in through it from the front,
-    /// around the obstacles (NavMap). As fast as before: the straight distance in straightSeconds.
+    /// around the obstacles (NavMap). The speed: the straight distance in straightSeconds, times
+    /// WorldConfig.walkSpeedMultiplier.
     /// </summary>
     public static class BeaverWalk
     {
@@ -19,7 +20,8 @@ namespace BeaverTown
             List<Vector3> way = Way(from, to, fromHouse);
             float length = 0f;
             for (int i = 1; i < way.Count; i++) length += Vector3.Distance(way[i - 1], way[i]);
-            float speed = Mathf.Max(0.2f, Vector3.Distance(from, to) / straightSeconds);
+            float multiplier = SmoothWorld.Instance != null ? SmoothWorld.Instance.Config.walkSpeedMultiplier : 1f;
+            float speed = BeaverFrames.WalkSpeed(Vector3.Distance(from, to), straightSeconds, multiplier);
             float seconds = length / speed;
 
             float hysteresis = SmoothWorld.Instance != null ? SmoothWorld.Instance.Config.turnHysteresis : 1.3f;

@@ -7,8 +7,8 @@ namespace BeaverTown
     /// <summary>
     /// The animals of one bridge. For each toll paid while the game runs one comes from the edge of the world
     /// along the right bank, walks up the ramp, stops in the middle, pays (an icon and "+N" float up), walks
-    /// down to the left and goes on along the left bank to the edge of the world. At most three for one bridge,
-    /// and no more than WorldConfig says on the whole map.
+    /// down to the left and goes on along the left bank to the edge of the world. At full speed at most three for one
+    /// bridge and as many on the whole map as WorldConfig says (more when they walk slower, AnimalMath.Places).
     /// </summary>
     public class TollAnimals : MonoBehaviour
     {
@@ -70,6 +70,8 @@ namespace BeaverTown
             return active;
         }
 
+        float SpeedFactor => art.Config.walkSpeedMultiplier;
+
         // The icons and numbers live next to the bridge object, so they are not sorted with it.
         Transform floating;
         Transform Floating
@@ -91,7 +93,7 @@ namespace BeaverTown
             if (!bridge.IsUsable) return;
             int onMap = 0;
             foreach (TollAnimals other in everywhere) onMap += other.Active();
-            if (!AnimalMath.MayAppear(Active(), onMap, settings.maxOnMap)) return; // the toll is counted anyway
+            if (!AnimalMath.MayAppear(Active(), onMap, settings.maxOnMap, SpeedFactor)) return; // the toll is counted anyway
 
             AnimalKind kind = AnimalMath.KindFor(guest);
             if (Sheet(kind, settings) == null) return;
@@ -193,7 +195,7 @@ namespace BeaverTown
             NavPoint end = art.ToMap(middle + new Vector3(x, y, 0f));
             float tall = (float)(AnimalMath.HeightInBeavers(settings, kind) * SpriteSheetMath.BeaverHeight) * ppu;
             float edge = AnimalMath.EdgeRow(direction, art.MapRows, tall, settings.animalEdgeMargin,
-                                            settings.walkSpeed * settings.animalFadeSeconds * ppu);
+                                            settings.walkSpeed * SpeedFactor * settings.animalFadeSeconds * ppu);
             var way = new List<Vector2>();
             foreach (NavPoint p in AnimalMath.ToEdge(art.AnimalNav(gap), row => art.BankColumn(right, row), end, right, gap, direction, edge))
                 way.Add((Vector2)(art.WorldPoint(p.X, p.Y) - middle));
@@ -203,7 +205,7 @@ namespace BeaverTown
 
         void Place(Walker walker)
         {
-            AnimalStep step = AnimalMath.At(settings, walker.Path, walker.Time);
+            AnimalStep step = AnimalMath.At(settings, walker.Path, walker.Time, SpeedFactor);
             walker.Step = step;
             if (step.Done)
             {

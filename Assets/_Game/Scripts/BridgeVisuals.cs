@@ -304,7 +304,8 @@ namespace BeaverTown
         // Far out the whole sign grows about the foot of its post (which never moves), as far as there is room.
         void GrowSign()
         {
-            float grow = Mathf.Min(signMaxScale, ZoomMath.Grow(KeepScreenSize.Zoom, SmoothWorld.Instance.Config.signFullSizeZoom));
+            WorldConfig config = SmoothWorld.Instance.Config;
+            float grow = ZoomMath.SignGrow(KeepScreenSize.Zoom, config.startZoom, config.signGrowFromZoom, signMaxScale);
             if (grow == signGrown) return;
             signGrown = grow;
             sign.localScale = new Vector3(grow, grow, 1f);

@@ -167,13 +167,14 @@ namespace BeaverTown
             float lift = config != null && config.carryBob ? config.carryLift : 0f;
             BeaverFrame frame = BeaverFrames.Choose(state, facing.x, facing.y, time, lift);
             sheet = frame.Sheet;
-            Sprite sprite = state == BeaverState.Carry ? SmoothBeaverArt.Carry(frame.Sheet, frame.Cell) : null;
+            bool logs = state == BeaverState.Carry || state == BeaverState.Hold;
+            Sprite sprite = logs ? SmoothBeaverArt.Carry(frame.Sheet, frame.Cell) : null;
             if (sprite == null)
             {
                 // Without the carry pictures: the standing beaver with logs, bobbing.
-                if (state == BeaverState.Carry)
+                if (logs)
                 {
-                    frame = BeaverFrames.Choose(state, facing.x, facing.y, time, BeaverFrames.CarryLift);
+                    if (state == BeaverState.Carry) frame = BeaverFrames.Choose(state, facing.x, facing.y, time, BeaverFrames.CarryLift);
                     frame.Cell = BeaverFrames.LogsCell;
                 }
                 sprite = SmoothBeaverArt.Get(frame.Sheet, frame.Cell);

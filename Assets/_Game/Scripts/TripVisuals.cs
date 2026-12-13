@@ -12,6 +12,7 @@ namespace BeaverTown
     public class TripVisuals : MonoBehaviour
     {
         const float WalkSeconds = 1.5f;
+        const float UnloadedSeconds = 1f; // stands in the normal pose before it goes into the house
         const float FastestWalk = 4f; // units per second: the way to a far tree takes longer
 
         static readonly Color WallBrown = new Color(0.55f, 0.35f, 0.18f);
@@ -30,6 +31,10 @@ namespace BeaverTown
         int walkersGoingHome;
         GameObject waiting; // the beaver at the house with wood that does not fit
         TMP_Text waitingLabel;
+        BeaverSpriteAnimator waitingBeaver; // null without the smooth pictures
+        GameObject waitingLogs; // the icon over its head
+        bool holding;
+        float unloadedUntil;
         Vector3 doorPosition;
         Vector3 treePosition;
 
@@ -126,34 +131,45 @@ namespace BeaverTown
             if (countLabel != null) countLabel.enabled = false;
         }
 
+        // While wood waits: the beaver with the logs. When it is all in the store: the normal pose for a moment,
+        // then into the house (it is not seen there, like every free beaver).
         void ShowWaiting(int count)
         {
-            bool show = count > 0 && walkersGoingHome == 0;
+            bool waits = count > 0 && (holding || walkersGoingHome == 0); // it comes when the walk home is over
             if (waiting == null)
             {
-                if (!show) return;
+                if (!waits) return;
                 waiting = BuildWaiting();
             }
-            waiting.SetActive(show);
-            waitingLabel.enabled = show && KeepScreenSize.Zoom >= SmallLabelsMinZoom;
+            if (waits != holding)
+            {
+                holding = waits;
+                if (waitingBeaver != null) waitingBeaver.Play(waits ? BeaverState.Hold : BeaverState.Idle, Vector2.down);
+                waitingLogs.SetActive(waits);
+                if (!waits) unloadedUntil = Time.time + UnloadedSeconds;
+            }
+            bool visible = waits || Time.time < unloadedUntil;
+            waiting.SetActive(visible);
+            waitingLabel.enabled = waits && KeepScreenSize.Zoom >= SmallLabelsMinZoom;
             waitingLabel.text = count.ToString();
         }
 
-        // A standing beaver in front of the house with the wood icon over its head and how many wait.
+        // A beaver with logs in front of the house, the wood icon over its head and how many wait.
         GameObject BuildWaiting()
         {
             var go = new GameObject("WaitingBeaver");
             if (world != null) go.transform.SetParent(world, true);
             go.transform.position = doorPosition + new Vector3(-0.3f, -0.35f, 0f);
             BeaverSpriteAnimator smooth = BeaverSpriteAnimator.Create(go.transform, 8);
+            waitingBeaver = smooth;
             if (smooth != null) smooth.Play(BeaverState.Idle, Vector2.down);
             else if (beaverSprite != null)
                 ShapeFactory.Create("Sprite", go.transform, beaverSprite, Color.white, Vector2.zero, Vector2.one, 8);
             DepthSorted.Add(go);
 
             float head = smooth != null ? smooth.HeadHeight : 0.6f;
-            ShapeFactory.Create("Logs", go.transform, ResourceIcons.Get(ResourceType.Wood), Color.white,
-                                new Vector2(0f, head + 0.2f), new Vector2(0.35f, 0.35f), DepthOrder.Floating);
+            waitingLogs = ShapeFactory.Create("Logs", go.transform, ResourceIcons.Get(ResourceType.Wood), Color.white,
+                                              new Vector2(0f, head + 0.2f), new Vector2(0.35f, 0.35f), DepthOrder.Floating).gameObject;
             waitingLabel = WorldText.Create(go.transform, "WaitingCountText", new Vector2(0.24f, head + 0.2f), new Vector2(40f, 14f),
                                             new Vector2(0f, 0.5f), TextAnchor.MiddleLeft, 12, "");
             return go;

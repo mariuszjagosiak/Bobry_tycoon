@@ -2,7 +2,8 @@ using System;
 
 namespace BeaverTown
 {
-    public enum BeaverState { Idle, Walk, Chop, Carry }
+    /// <summary>Hold = standing still with the logs.</summary>
+    public enum BeaverState { Idle, Walk, Chop, Carry, Hold }
 
     /// <summary>The sheets: from the side (facing right), from the front and from the back.</summary>
     public enum BeaverSheet { Side = 0, Front = 1, Back = 2 }
@@ -34,7 +35,16 @@ namespace BeaverTown
         /// <summary>The standing beaver with logs on the normal sheet (used only without the carry sheets).</summary>
         public const int LogsCell = 5;
         public const int CarryCells = 3;
+        /// <summary>The cell of a carry sheet where the beaver stands on both feet.</summary>
+        public const int CarryStandCell = 1;
         static readonly int[] WalkCells = { 0, 1, 2, 1 };
+
+        /// <summary>
+        /// Units per second of a walking beaver: the straight distance in straightSeconds, times multiplier
+        /// (WorldConfig.walkSpeedMultiplier). The pictures of the walk change as fast as before.
+        /// </summary>
+        public static float WalkSpeed(float straightDistance, float straightSeconds, float multiplier) =>
+            Math.Max(0.2f, straightDistance / straightSeconds) * Math.Max(0.1f, multiplier);
 
         /// <summary>
         /// state = what the beaver does; (x, y) = where it moves or looks (y up); time = seconds in this state.
@@ -65,6 +75,9 @@ namespace BeaverTown
                 case BeaverState.Carry:
                     frame.Cell = WalkCells[Step(time, WalkFps, WalkCells.Length)]; // step A, middle, step B, middle
                     frame.Lift = (float)Math.Abs(Math.Sin(time * Math.PI * 4.0)) * carryLift;
+                    break;
+                case BeaverState.Hold:
+                    frame.Cell = CarryStandCell;
                     break;
                 default:
                     frame.Cell = Stand;

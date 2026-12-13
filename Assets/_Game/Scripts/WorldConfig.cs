@@ -56,8 +56,10 @@ namespace BeaverTown
 
         [Header("Zoom (1 = the view of 10 x 5.6 units; smaller shows more)")]
         [Range(0.1f, 1f)] public float minZoom = 0.3f;
-        [Tooltip("Farther out than this the bridge signs grow, so their letters stay readable.")]
+        [Tooltip("The smallest size of the letters on the signs is worked out for this zoom.")]
         [Range(0.3f, 1f)] public float signFullSizeZoom = 0.7f;
+        [Tooltip("The bridge signs start to grow here, smoothly, and have their full size at startZoom and farther out.")]
+        [Range(0.6f, 2f)] public float signGrowFromZoom = 1f;
         [Tooltip("Farther out than this the numbers over the working beavers are hidden.")]
         [Range(0.3f, 1f)] public float smallLabelsMinZoom = 0.55f;
         [Range(1f, 4f)] public float maxZoom = 2f;
@@ -102,6 +104,10 @@ namespace BeaverTown
         [Range(0f, 0.5f)] public float minTreeHouseGap = 0.15f;
         [Tooltip("How far the building beaver stands from the water edge (world units, to its middle).")]
         [Min(0f)] public float builderBankGap = 0.6f;
+
+        [Header("Walking")]
+        [Tooltip("Beavers and animals move over the map at this part of their speed (the walk pictures keep their pace). Trips, building and tolls go by the clock and do not change.")]
+        [Range(0.1f, 1f)] public float walkSpeedMultiplier = 0.6f;
 
         [Header("Walking around things (map pixels)")]
         [Tooltip("The ground the house stands on: its width, and its depth behind the row of its feet.")]

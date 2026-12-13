@@ -26,6 +26,8 @@ MonoBehaviour:
   minBridgeSpacing: 230
   minZoom: 0.3
   signFullSizeZoom: 0.7
+  signGrowFromZoom: 1
+  walkSpeedMultiplier: 0.6
   houseFootprintWidth: 200
   houseFootprintDepth: 70
   doorFront: {x: -37, y: 34}

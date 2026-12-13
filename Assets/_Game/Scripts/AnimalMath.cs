@@ -131,8 +131,16 @@ namespace BeaverTown
 
         public static bool MayAppear(int onBridge) => onBridge < MaxPerBridge;
 
+        /// <summary>
+        /// Slower animals stay longer, so more of them may be there at once: every toll that had an animal at
+        /// full speed still has one. 3 on a bridge at speed 0.6 become 5.
+        /// </summary>
+        public static int Places(int atFullSpeed, float speedFactor) =>
+            (int)Math.Ceiling(atFullSpeed / Math.Max(0.1f, Math.Min(1f, speedFactor)) - 0.001f);
+
         /// <summary>onBridge = walking to, over or from this bridge; onMap = all of them.</summary>
-        public static bool MayAppear(int onBridge, int onMap, int maxOnMap) => MayAppear(onBridge) && onMap < maxOnMap;
+        public static bool MayAppear(int onBridge, int onMap, int maxOnMap, float speedFactor = 1f) =>
+            onBridge < Places(MaxPerBridge, speedFactor) && onMap < Places(maxOnMap, speedFactor);
 
         /// <summary>The picture of an animal may be this much higher than the standing one.</summary>
         public const float PoseRoom = 1.3f;
@@ -150,9 +158,9 @@ namespace BeaverTown
         /// Along its way with a stop to pay in the middle of the bridge. It fades in at the start and out at
         /// the end, both on land.
         /// </summary>
-        public static AnimalStep At(AnimalSettings s, AnimalPath path, float time)
+        public static AnimalStep At(AnimalSettings s, AnimalPath path, float time, float speedFactor = 1f)
         {
-            float speed = Math.Max(0.05f, s.walkSpeed);
+            float speed = Math.Max(0.05f, s.walkSpeed * speedFactor);
             float toPay = path.PayAt / speed;
             float total = path.Length / speed + s.paySeconds;
             float t = Math.Max(0f, Math.Min(total, time));
