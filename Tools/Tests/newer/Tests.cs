@@ -270,10 +270,10 @@ static class Tests
         foreach (int[] s in screens)
         {
             float half = SpriteSheetMath.OrthographicSize(s[0], s[1]), halfW = half * s[0] / s[1];
-            float zoom = ZoomMath.Smallest(0.4f, halfW, half, WorldW, WorldH);
+            float zoom = ZoomMath.Smallest(0.3f, halfW, half, WorldW, WorldH);
             string at = s[0] + "x" + s[1] + " zoom " + zoom;
-            Check(zoom >= 0.4f && 2 * halfW / zoom <= WorldW + 0.001f && 2 * half / zoom <= WorldH + 0.001f, "view inside the world " + at);
-            Check(zoom == 0.4f || Math.Abs(2 * halfW / zoom - WorldW) < 0.01f || Math.Abs(2 * half / zoom - WorldH) < 0.01f, "as far out as the world allows " + at);
+            Check(zoom >= 0.3f && 2 * halfW / zoom <= WorldW + 0.001f && 2 * half / zoom <= WorldH + 0.001f, "view inside the world " + at);
+            Check(zoom == 0.3f || Math.Abs(2 * halfW / zoom - WorldW) < 0.01f || Math.Abs(2 * half / zoom - WorldH) < 0.01f, "as far out as the world allows " + at);
             var pan = new PanCamera();
             foreach (float x in new[] { -100f, 0f, 100f })
                 foreach (float y in new[] { -100f, 0f, 100f })
@@ -285,7 +285,8 @@ static class Tests
             if (s[0] >= 960 && s[1] >= 540 && s[0] > s[1]) Check(zoom <= 0.5f, "landscape devices reach 0.5 " + at);
             if (zoom > 0.5f) Console.WriteLine("window too small to reach 0.5: " + at);
         }
-        Check(ZoomMath.Smallest(0.4f, 7f, 3.23f, WorldW, WorldH) == 0.4f, "a phone reaches 0.4");
+        Check(Math.Abs(ZoomMath.Smallest(0.3f, 7f, 3.23f, WorldW, WorldH) - 6.46f / WorldH) < 0.001f, "a phone goes out to the height of the world");
+        Check(ZoomMath.Smallest(0.3f, 5f, 2.8125f, WorldW, WorldH) == 0.3f, "a 16:9 screen reaches 0.3");
         Check(ZoomMath.Fit(7f, 3f, 0f, 0f) == 0f, "no world: no limit");
         Check(ZoomMath.Grow(1f, 0.7f) == 1f && ZoomMath.Grow(0.7f, 0.7f) == 1f && Math.Abs(ZoomMath.Grow(0.4f, 0.7f) - 1.75f) < 0.001f, "signs grow below 0.7");
         foreach (float z in new[] { 0.4f, 0.5f, 0.69f })
@@ -298,9 +299,9 @@ static class Tests
 
         string config = File.ReadAllText(args[0]).Replace("\r\n", "\n");
         foreach (string line in new[] { "minTextPixels: 22", "signScale: 1.25", "tripListMarginLeft: 20", "tripListMarginRight: 20",
-                                        "tripListMarginTop: 140", "tripListMarginBottom: 175", "minZoom: 0.4", "signFullSizeZoom: 0.7", "smallLabelsMinZoom: 0.55" })
+                                        "tripListMarginTop: 140", "tripListMarginBottom: 175", "minZoom: 0.3", "signFullSizeZoom: 0.7", "smallLabelsMinZoom: 0.55" })
             Check(config.Contains("\n  " + line + "\n"), "asset " + line);
-        Check(config.Contains("cameraStart: {x: 350, y: 670}"), "asset camera");
+        Check(config.Contains("cameraStart: {x: -175, y: 700}"), "asset camera");
 
         Console.WriteLine("sign text " + (size * 2.8f) + " px at minZoom, outline " + outline + " px");
         Console.WriteLine(failed == 0 ? "ALL TESTS PASSED (" + checks + " checks)" : failed + " of " + checks + " FAILED");

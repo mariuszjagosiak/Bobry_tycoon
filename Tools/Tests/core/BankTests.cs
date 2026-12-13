@@ -92,7 +92,7 @@ static class BankTests
             Check(Math.Abs(pan.X + hw - 23.04f) < 1e-3 && Math.Abs(pan.Y - hh + 15.36f) < 1e-3, "other corner at zoom " + zz);
         }
         string zc = File.ReadAllText(config).Replace("\r\n", "\n");
-        foreach (string line in new[] { "minZoom: 0.4", "maxZoom: 2", "startZoom: 0.75", "treeWaterMargin: 60" })
+        foreach (string line in new[] { "minZoom: 0.3", "maxZoom: 2", "startZoom: 0.6", "treeWaterMargin: 60" })
             Check(zc.Contains("\n  " + line + "\n"), "asset " + line);
 
         // Text that must stay on a sign.

@@ -21,7 +21,7 @@ namespace BeaverTown
         float signHeight, signWidth;
         Transform sign; // on the left bank, sorted by the foot of its own post
         MapRect signRect; // at its full size (map pixels)
-        readonly List<MapRect> decks = new List<MapRect>(); // all bridges, for the grown sign
+        float signMaxScale = 1f; // grown signs cross nothing
         Vector3 signLabelScale;
         float signGrown = 1f;
         const float BuilderFeetLift = 0.3f; // of the bridge height: where the ramp meets the land
@@ -39,7 +39,7 @@ namespace BeaverTown
         BridgeDust dust;
         TMP_Text signLabel;
         TMP_Text timerLabel;
-        TollAnimals animals;
+        TollAnimals animals; // an object of its own: on land the animals are sorted by their own feet
         int shownLevel = -1;
 
         // The builder beaver at the bridge (the same picture as the beaver at the tree).
@@ -61,11 +61,7 @@ namespace BeaverTown
         {
             var found = new List<Transform>();
             if (animals == null) return found;
-            foreach (Transform child in animals.transform)
-            {
-                var r = child.GetComponent<SpriteRenderer>();
-                if (child.name == "Animal" && r != null && r.enabled) found.Add(child);
-            }
+            animals.DevOnBridge(found);
             return found;
         }
 #endif
@@ -104,12 +100,13 @@ namespace BeaverTown
 
             timerLabel = WorldText.Create(world, "BridgeTimer", new Vector2(spot.CenterX, spot.CenterY - height * 0.5f - 0.04f), new Vector2(120f, 16f),
                 new Vector2(0.5f, 1f), TextAnchor.UpperCenter, 12, "");
-            var animalsObject = new GameObject("Animals");
-            animalsObject.transform.SetParent(root, false);
+            var animalsObject = new GameObject("Animals" + (bridge.Index + 1));
+            animalsObject.transform.SetParent(world, false);
+            animalsObject.transform.position = root.position;
             animals = animalsObject.AddComponent<TollAnimals>();
-            animals.Init(art.Config, bridge, spot.Width, height, spot.Tilt);
+            animals.Init(art, bridge, spot, height);
 
-            // One object in the drawing order: the deck, then the animals and the dust on it.
+            // One object in the drawing order: the deck, then the dust on it.
             DepthSorted.Add(root.gameObject);
 
             bridge.TollPaid += OnTollPaid;
@@ -137,14 +134,8 @@ namespace BeaverTown
             signWidth = signHeight * 1230f / 1100f;
 
             SmoothWorld art = SmoothWorld.Instance;
-            signRect = art.SignRect(spot, height, signWidth, signHeight);
-            float aspect = height / spot.BaseWidth;
-            int count = art.Config.bridgeRows != null ? art.Config.bridgeRows.Length : 0;
-            for (int i = 0; i < count; i++)
-            {
-                BridgeSpot other = art.Bridge(i, aspect);
-                decks.Add(art.DeckRect(other, other.BaseWidth * aspect));
-            }
+            List<MapRect> signs = art.Signs(height / spot.BaseWidth, signWidth, signHeight, out signMaxScale);
+            signRect = signs[Mathf.Min(bridge.Index, signs.Count - 1)];
             sign.position = Foot(signRect);
 
             Sprite board = UiSkin.Sign;
@@ -265,13 +256,12 @@ namespace BeaverTown
             return TapPick.OnPicture(alpha, sprite.texture.width, box, x, y, reach / height * box.Height);
         }
 
-        // Far out the whole sign grows, so its letters keep their size on the screen: down and away from the water.
+        // Far out the whole sign grows about the foot of its post (which never moves), as far as there is room.
         void GrowSign()
         {
-            float grow = ZoomMath.Grow(KeepScreenSize.Zoom, SmoothWorld.Instance.Config.signFullSizeZoom);
+            float grow = Mathf.Min(signMaxScale, ZoomMath.Grow(KeepScreenSize.Zoom, SmoothWorld.Instance.Config.signFullSizeZoom));
             if (grow == signGrown) return;
             signGrown = grow;
-            sign.position = Foot(BankLayout.Grown(signRect, grow, decks));
             sign.localScale = new Vector3(grow, grow, 1f);
             signLabel.transform.position = sign.position + new Vector3(0f, signHeight * FieldMiddle * grow, 0f);
             signLabel.transform.localScale = new Vector3(signLabelScale.x * grow, signLabelScale.y * grow, signLabelScale.z);

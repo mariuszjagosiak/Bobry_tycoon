@@ -5,8 +5,9 @@ using UnityEngine;
 namespace BeaverTown
 {
     /// <summary>
-    /// The animals on one bridge. For each toll paid while the game runs one walks in from the right, stops in the
-    /// middle, pays (an icon and "+N" float up) and walks off to the left. At most three at once.
+    /// The animals of one bridge. For each toll paid while the game runs one comes over the land from the right,
+    /// walks up the ramp, stops in the middle, pays (an icon and "+N" float up), walks down to the left and goes
+    /// on over the land. At most three at once.
     /// </summary>
     public class TollAnimals : MonoBehaviour
     {
@@ -17,6 +18,8 @@ namespace BeaverTown
         {
             public SpriteRenderer Picture;
             public AnimalKind Kind;
+            public AnimalPath Path;
+            public AnimalStep Step;
             public double[] Amounts;
             public float Time;
             public bool Alive, Paid;
@@ -40,18 +43,19 @@ namespace BeaverTown
         AnimalSettings settings;
         BridgeRamp[] ramps;
         BridgeManager bridge;
-        float half, width, height, slope;
+        SmoothWorld art;
+        BridgeSpot spot;
+        float height;
 
         /// <summary>The object of this component lies in the middle of the bridge.</summary>
-        public void Init(WorldConfig config, BridgeManager bridgeManager, float bridgeWidth, float bridgeHeight, float tilt)
+        public void Init(SmoothWorld world, BridgeManager bridgeManager, BridgeSpot bridgeSpot, float bridgeHeight)
         {
-            settings = config.animals;
-            ramps = config.ramps;
+            art = world;
+            settings = world.Config.animals;
+            ramps = world.Config.ramps;
             bridge = bridgeManager;
-            width = bridgeWidth;
-            half = bridgeWidth * 0.48f;
+            spot = bridgeSpot;
             height = bridgeHeight;
-            slope = Mathf.Tan(tilt * Mathf.Deg2Rad);
         }
 
         // The icons and numbers live next to the bridge object, so they are not sorted with it.
@@ -91,10 +95,10 @@ namespace BeaverTown
             }
             walker.Kind = kind;
             walker.Amounts = (double[])amounts.Clone();
+            walker.Path = MakePath();
             walker.Time = 0f;
             walker.Alive = true;
             walker.Paid = false;
-            walker.Picture.flipX = true; // the sheets look right, the animals walk left
             walker.Picture.enabled = true;
             TollDisplay.Hold(walker.Amounts); // the counter waits until it has paid
             Place(walker);
@@ -102,7 +106,6 @@ namespace BeaverTown
 
         void Update()
         {
-            if (bridge != null && !bridge.IsUsable) Clear(); // the upgrade started: nobody is on the bridge
             foreach (Walker w in walkers)
             {
                 if (!w.Alive) continue;
@@ -128,9 +131,71 @@ namespace BeaverTown
             }
         }
 
+        // From the land right of the bridge, over its ramps and deck, to the land left of it.
+        AnimalPath MakePath()
+        {
+            float line = bridge.Current != null ? Mathf.Clamp01(bridge.Current.walkLine) : 0.7f;
+            BridgeRamp ramp = DeckProfile.ForLevel(ramps, bridge.Level);
+            float slope = Mathf.Tan(spot.Tilt * Mathf.Deg2Rad);
+            var x = new List<float>();
+            var y = new List<float>();
+            const int Parts = 48;
+            var deckX = new float[Parts + 1];
+            var deckY = new float[Parts + 1];
+            for (int i = 0; i <= Parts; i++) // from the right end to the left one
+            {
+                float u = 1f - (float)i / Parts;
+                deckX[i] = (u - 0.5f) * spot.Width;
+                deckY[i] = height * (DeckProfile.Height(line, ramp, u) - 0.5f) - settings.feetDrop + deckX[i] * slope;
+            }
+
+            // The land way goes away from the other bridges: up for the top bridge, down for the others.
+            int direction = bridge.Index == 0 ? -1 : 1;
+            List<Vector2> before = Lead(deckX[0], deckY[0], true, settings.animalLeadIn, direction);
+            for (int i = before.Count - 1; i > 0; i--)
+            {
+                x.Add(before[i].x);
+                y.Add(before[i].y);
+            }
+            int deckFrom = x.Count;
+            x.AddRange(deckX);
+            y.AddRange(deckY);
+            int deckTo = x.Count - 1;
+            List<Vector2> after = Lead(deckX[Parts], deckY[Parts], false, settings.animalLeadOut, direction);
+            for (int i = 1; i < after.Count; i++)
+            {
+                x.Add(after[i].x);
+                y.Add(after[i].y);
+            }
+            return new AnimalPath(x, y, deckFrom, deckTo);
+        }
+
+        // The way on land from an end of the bridge (units from its middle), the end of the bridge first.
+        List<Vector2> Lead(float x, float y, bool right, float length, int direction)
+        {
+            Vector3 middle = transform.position;
+            NavPoint end = art.ToMap(middle + new Vector3(x, y, 0f));
+            Camera cam = Camera.main;
+            System.Func<NavPoint, bool> inView = null;
+            if (cam != null)
+            {
+                inView = p =>
+                {
+                    Vector3 v = cam.WorldToViewportPoint(art.WorldPoint(p.X, p.Y));
+                    return v.x > -0.03f && v.x < 1.03f && v.y > -0.1f && v.y < 1.03f;
+                };
+            }
+            var way = new List<Vector2>();
+            foreach (NavPoint p in AnimalMath.Lead(art.Nav, row => art.BankColumn(right, row), end, right, length, direction, inView))
+                way.Add((Vector2)(art.WorldPoint(p.X, p.Y) - middle));
+            way[0] = new Vector2(x, y);
+            return way;
+        }
+
         void Place(Walker walker)
         {
-            AnimalStep step = AnimalMath.At(settings, half, walker.Time);
+            AnimalStep step = AnimalMath.At(settings, walker.Path, walker.Time);
+            walker.Step = step;
             if (step.Done)
             {
                 if (!walker.Paid) TollDisplay.Release(walker.Amounts); // a very long frame skipped the stop
@@ -139,21 +204,30 @@ namespace BeaverTown
                 return;
             }
 
-            float line = bridge.Current != null ? Mathf.Clamp01(bridge.Current.walkLine) : 0.7f;
-            // Up the ramp, over the deck and down the other ramp, on the tilted bridge.
-            float surface = DeckProfile.Height(line, DeckProfile.ForLevel(ramps, bridge.Level), 0.5f + step.X / width);
-            float feet = height * (surface - 0.5f) - settings.feetDrop + step.X * slope;
             walker.Picture.sprite = Sheet(walker.Kind, settings)[step.Cell];
             walker.Picture.color = new Color(1f, 1f, 1f, step.Alpha);
-            walker.Picture.transform.localPosition = new Vector3(step.X, feet, 0f);
+            walker.Picture.transform.localPosition = new Vector3(step.X, step.Y, 0f);
+            if (step.Dx != 0f) walker.Picture.flipX = step.Dx < 0f; // the sheets look right
+            // On the bridge it is drawn over the deck; on land it is sorted by its own feet.
+            float feet = step.OnBridge ? transform.position.y : transform.position.y + step.Y;
+            walker.Picture.sortingOrder = DepthOrder.Of(feet, AnimalOrder);
 
-            if (step.Paying && !walker.Paid)
+            if (!walker.Paid && step.Distance >= walker.Path.PayAt)
             {
                 walker.Paid = true;
                 TollDisplay.Release(walker.Amounts);
-                Pay(walker, feet + (float)(AnimalMath.HeightInBeavers(settings, walker.Kind) * SpriteSheetMath.BeaverHeight));
+                Pay(walker, step.Y + (float)(AnimalMath.HeightInBeavers(settings, walker.Kind) * SpriteSheetMath.BeaverHeight));
             }
         }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        /// <summary>The animals on the bridge and its ramps now (for the development checks).</summary>
+        public void DevOnBridge(List<Transform> found)
+        {
+            foreach (Walker w in walkers)
+                if (w.Alive && w.Step.OnBridge) found.Add(w.Picture.transform);
+        }
+#endif
 
         // One icon with "+N" for each resource, side by side over the head.
         void Pay(Walker walker, float headHeight)

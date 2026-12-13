@@ -12,6 +12,7 @@ namespace BeaverTown
     public class TripVisuals : MonoBehaviour
     {
         const float WalkSeconds = 1.5f;
+        const float FastestWalk = 4f; // units per second: the way to a far tree takes longer
 
         static readonly Color WallBrown = new Color(0.55f, 0.35f, 0.18f);
         static readonly Color RoofRed = new Color(0.75f, 0.18f, 0.15f);
@@ -166,7 +167,8 @@ namespace BeaverTown
                     new Vector2(0f, 0.25f), new Vector2(0.5f, 0.4f), 8);
 
             DepthSorted.Add(go);
-            yield return BeaverWalk.Run(go.transform, smooth, toTree ? BeaverState.Walk : BeaverState.Carry, from, to, toTree, WalkSeconds);
+            yield return BeaverWalk.Run(go.transform, smooth, toTree ? BeaverState.Walk : BeaverState.Carry, from, to, toTree,
+                                        Mathf.Max(WalkSeconds, Vector3.Distance(from, to) / FastestWalk));
 
             Destroy(go);
             if (toTree) walkersGoingToTree--;

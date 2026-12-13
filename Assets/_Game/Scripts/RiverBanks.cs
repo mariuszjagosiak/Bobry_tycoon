@@ -225,10 +225,6 @@ namespace BeaverTown
         public const float SignGap = 0.15f;
         /// <summary>The top of a sign is this far under the bridge it belongs to (map pixels).</summary>
         public const float UnderBridge = 10f;
-        /// <summary>A grown sign keeps this far from another bridge (map pixels).</summary>
-        public const float BesideBridge = 4f;
-        /// <summary>From this much growth on it has given way completely.</summary>
-        public const float FullShift = 1.15f;
         // The visible part of house_closed.png.
         public const float HouseAspect = 948f / 860f;
 
@@ -263,18 +259,55 @@ namespace BeaverTown
         }
 
         /// <summary>
-        /// The same sign made bigger (far zoom): the side at the water and the top stay, so it grows away from
-        /// its bridge; it gives way to the left of other bridges, bit by bit up to FullShift, so it does not jump.
+        /// The signs of all bridges (top bridge first). Under its landing each sign leaves room to grow up to
+        /// maxScale, as far as the next bridge below allows.
         /// </summary>
-        public static MapRect Grown(MapRect sign, float grow, IList<MapRect> bridges)
+        public static List<MapRect> Signs(Func<int, int, float> landX, IList<MapRect> bridges, MapRect house,
+                                          float width, float height, float waterMargin, float maxScale)
         {
-            var big = new MapRect(sign.Right - sign.Width * grow, sign.Top, sign.Right, sign.Top + sign.Height * grow);
-            if (grow <= 1f || bridges == null) return big;
-            float right = big.Right;
-            foreach (MapRect bridge in bridges)
-                if (big.Near(bridge, 0f) && bridge.Left - BesideBridge < right)
-                    right -= (big.Right - (bridge.Left - BesideBridge)) * Math.Min(1f, (grow - 1f) / (FullShift - 1f));
-            return new MapRect(right - big.Width, big.Top, right, big.Bottom);
+            var signs = new List<MapRect>();
+            for (int i = 0; i < bridges.Count; i++)
+            {
+                float under = bridges[i].Bottom + height * Math.Max(0f, maxScale - 1f);
+                foreach (MapRect other in bridges)
+                    if (other.Top > bridges[i].Bottom) under = Math.Min(under, other.Top - height - UnderBridge);
+                signs.Add(Sign(landX, Math.Max(bridges[i].Bottom, under), house, width, height, waterMargin));
+            }
+            return signs;
+        }
+
+        /// <summary>The sign made bigger about the foot of its post (the bottom middle stays where it is).</summary>
+        public static MapRect Scaled(MapRect sign, float scale)
+        {
+            float middle = (sign.Left + sign.Right) * 0.5f, half = sign.Width * scale * 0.5f;
+            return new MapRect(middle - half, sign.Bottom - sign.Height * scale, middle + half, sign.Bottom);
+        }
+
+        /// <summary>
+        /// How much all signs may grow (at most wanted): grown together about their feet they do not cross each
+        /// other, the bridges or the house, and stay on land. bankX(row) = the column of the water edge.
+        /// </summary>
+        public static float MaxScale(IList<MapRect> signs, IList<MapRect> bridges, MapRect house, Func<int, float> bankX, float wanted)
+        {
+            for (float scale = wanted; scale > 1f; scale -= 0.005f)
+                if (Fits(signs, bridges, house, bankX, scale)) return scale;
+            return 1f;
+        }
+
+        public static bool Fits(IList<MapRect> signs, IList<MapRect> bridges, MapRect house, Func<int, float> bankX, float scale)
+        {
+            for (int i = 0; i < signs.Count; i++)
+            {
+                MapRect big = Scaled(signs[i], scale);
+                if (big.Near(house, 0f)) return false;
+                foreach (MapRect bridge in bridges)
+                    if (big.Near(bridge, 0f)) return false;
+                for (int k = i + 1; k < signs.Count; k++)
+                    if (big.Near(Scaled(signs[k], scale), 0f)) return false;
+                for (int row = (int)Math.Floor(big.Top); row <= (int)Math.Ceiling(big.Bottom); row++)
+                    if (big.Right > bankX(row)) return false;
+            }
+            return true;
         }
     }
 

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace BeaverTown
 {
@@ -13,8 +14,13 @@ namespace BeaverTown
         public float squirrel = 0.55f;
         public float hedgehog = 0.5f;
         public float hare = 0.85f;
-        /// <summary>Units per second on the bridge.</summary>
+        /// <summary>Units per second.</summary>
         public float walkSpeed = 1.5f;
+        /// <summary>The way on land before the bridge and after it (map pixels from its end, along the bank).</summary>
+        public float animalLeadIn = 250f;
+        public float animalLeadOut = 250f;
+        /// <summary>Seconds it takes to appear and to disappear.</summary>
+        public float animalFadeSeconds = 0.5f;
         /// <summary>Seconds it stands in the middle and pays.</summary>
         public float paySeconds = 0.8f;
         /// <summary>The feet stand this far under the walking line, so they overlap the front rail a little.</summary>
@@ -25,11 +31,63 @@ namespace BeaverTown
         public float iconRise = 0.4f;
     }
 
-    /// <summary>Where one animal is on its way over a bridge.</summary>
+    /// <summary>
+    /// The way of one animal: points from its start on land, over the bridge, to its end on land (units, from
+    /// the middle of the bridge). The points deckFrom .. deckTo are the bridge with its ramps.
+    /// </summary>
+    public class AnimalPath
+    {
+        public readonly float[] X, Y;
+        readonly float[] far; // the way up to each point
+        public readonly float DeckStart, DeckEnd, PayAt;
+
+        public AnimalPath(IList<float> x, IList<float> y, int deckFrom, int deckTo)
+        {
+            X = new float[x.Count];
+            Y = new float[x.Count];
+            far = new float[x.Count];
+            for (int i = 0; i < x.Count; i++)
+            {
+                X[i] = x[i];
+                Y[i] = y[i];
+                if (i == 0) continue;
+                float dx = X[i] - X[i - 1], dy = Y[i] - Y[i - 1];
+                far[i] = far[i - 1] + (float)Math.Sqrt(dx * dx + dy * dy);
+            }
+            DeckStart = far[deckFrom];
+            DeckEnd = far[deckTo];
+            // It pays in the middle of the bridge.
+            int middle = deckFrom;
+            for (int i = deckFrom; i <= deckTo; i++)
+                if (Math.Abs(X[i]) < Math.Abs(X[middle])) middle = i;
+            PayAt = far[middle];
+        }
+
+        public float Length => far[far.Length - 1];
+
+        /// <summary>The point this far along the way; dx = the direction to the right there.</summary>
+        public void At(float distance, out float x, out float y, out float dx)
+        {
+            int i = 1;
+            while (i < far.Length - 1 && far[i] < distance) i++;
+            float piece = far[i] - far[i - 1];
+            float t = piece > 0f ? Math.Max(0f, Math.Min(1f, (distance - far[i - 1]) / piece)) : 0f;
+            x = X[i - 1] + (X[i] - X[i - 1]) * t;
+            y = Y[i - 1] + (Y[i] - Y[i - 1]) * t;
+            dx = X[i] - X[i - 1];
+        }
+    }
+
+    /// <summary>Where one animal is on its way.</summary>
     public struct AnimalStep
     {
-        /// <summary>From the middle of the bridge (units, right is positive).</summary>
-        public float X;
+        /// <summary>From the middle of the bridge (units, right and up are positive).</summary>
+        public float X, Y;
+        /// <summary>The direction to the right (negative: it walks left).</summary>
+        public float Dx;
+        public float Distance;
+        /// <summary>On the bridge or a ramp (not on the land before or after).</summary>
+        public bool OnBridge;
         /// <summary>Cell of the sheet: 0 walk A, 1 stand, 2 walk B, 3 pay.</summary>
         public int Cell;
         public float Alpha;
@@ -45,7 +103,6 @@ namespace BeaverTown
         public const int PayCell = 3;
         public const int MaxPerBridge = 3;
         public const float WalkFps = 8f;
-        const float FadeDistance = 0.3f;
         static readonly int[] WalkCells = { 0, 1, 2, 1 };
 
         /// <summary>The animal of a toll guest; a new kind of guest looks like a squirrel.</summary>
@@ -74,39 +131,85 @@ namespace BeaverTown
         public static bool MayAppear(int onBridge) => onBridge < MaxPerBridge;
 
         /// <summary>
-        /// From the right end (+half) to the middle, a stop to pay, then on to the left end (-half), where it fades out.
+        /// Along its way with a stop to pay in the middle of the bridge. It fades in at the start and out at
+        /// the end, both on land.
         /// </summary>
-        public static AnimalStep At(AnimalSettings s, float half, float time)
+        public static AnimalStep At(AnimalSettings s, AnimalPath path, float time)
         {
             float speed = Math.Max(0.05f, s.walkSpeed);
-            float toMiddle = half / speed;
-            float t = Math.Max(0f, time);
-            var step = new AnimalStep { Alpha = 1f };
+            float toPay = path.PayAt / speed;
+            float total = path.Length / speed + s.paySeconds;
+            float t = Math.Max(0f, Math.Min(total, time));
+            var step = new AnimalStep();
 
-            if (t < toMiddle)
+            if (t < toPay)
             {
-                step.X = half - t * speed;
+                step.Distance = t * speed;
                 step.Cell = Walk(t);
             }
-            else if (t < toMiddle + s.paySeconds)
+            else if (t < toPay + s.paySeconds)
             {
+                step.Distance = path.PayAt;
                 step.Cell = PayCell;
                 step.Paying = true;
             }
             else
             {
-                float after = t - toMiddle - s.paySeconds;
-                step.X = -after * speed;
-                step.Cell = Walk(after);
-                if (step.X <= -half)
+                step.Distance = (t - s.paySeconds) * speed;
+                step.Cell = Walk(t - toPay - s.paySeconds);
+            }
+            path.At(step.Distance, out step.X, out step.Y, out step.Dx);
+            step.OnBridge = step.Distance >= path.DeckStart && step.Distance <= path.DeckEnd;
+            float fade = Math.Max(0.01f, s.animalFadeSeconds);
+            step.Alpha = Math.Max(0f, Math.Min(1f, Math.Min(time / fade, (total - time) / fade)));
+            step.Done = time >= total;
+            return step;
+        }
+
+        // How far from the water an animal walks on land at least (map pixels).
+        const float BankRoom = 45f;
+        const float BankStep = 25f;
+
+        /// <summary>
+        /// The way on land from the end of a bridge, along the bank: up (direction -1) or down (+1) the map,
+        /// length pixels long. A farther start is taken while the point is in view and a longer way is allowed.
+        /// Around obstacles if something is in the way. The first point is the end of the bridge.
+        /// </summary>
+        public static List<NavPoint> Lead(NavMap nav, Func<float, float> bankColumn, NavPoint end, bool rightBank,
+                                          float length, int direction, Func<NavPoint, bool> inView)
+        {
+            List<NavPoint> way = null;
+            foreach (float times in new[] { 1f, 1.5f, 2f, 3f })
+            {
+                List<NavPoint> longer = AlongBank(bankColumn, end, rightBank, length * times, direction);
+                if (inView == null || !inView(longer[longer.Count - 1]))
                 {
-                    step.X = -half;
-                    step.Done = true;
+                    way = longer;
+                    break;
                 }
             }
-            step.Alpha = Math.Max(0f, Math.Min(1f, (half - Math.Abs(step.X)) / FadeDistance));
-            if (step.Done) step.Alpha = 0f;
-            return step;
+            if (way == null) way = AlongBank(bankColumn, end, rightBank, length, direction);
+
+            if (nav == null) return way;
+            for (int i = 1; i < way.Count; i++)
+                if (!nav.Clear(way[i - 1], way[i])) return nav.Path(end, way[way.Count - 1]);
+            return way;
+        }
+
+        static List<NavPoint> AlongBank(Func<float, float> bankColumn, NavPoint end, bool rightBank, float length, int direction)
+        {
+            float side = rightBank ? 1f : -1f;
+            float room = Math.Max(BankRoom, side * (end.X - bankColumn(end.Y)));
+            var way = new List<NavPoint> { end };
+            float walked = 0f;
+            for (int i = 1; walked < length && i < 200; i++)
+            {
+                float row = end.Y + direction * BankStep * i;
+                var next = new NavPoint(bankColumn(row) + side * room, row);
+                walked += way[way.Count - 1].DistanceTo(next);
+                way.Add(next);
+            }
+            return way;
         }
 
         static int Walk(float t) => WalkCells[(int)(Math.Floor(t * WalkFps) % WalkCells.Length)];

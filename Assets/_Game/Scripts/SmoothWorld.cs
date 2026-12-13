@@ -288,11 +288,16 @@ namespace BeaverTown
         {
             Forest.Clear();
             Vector2[] trees = Config.forestTrees ?? new Vector2[0];
+            // The whole forest goes to the left edge of the world (one map width left of the map).
+            var wanted = new List<ForestSpot>();
+            for (int i = 0; i < trees.Length; i++) wanted.Add(ForestMath.Variation(i, trees[i].x, trees[i].y));
+            float shift = ForestMath.ShiftToEdge(wanted, Config.treeHeight * Config.mapPixelsPerUnit,
+                                                 -mapWidth + Config.forestLeftMargin * mapWidth);
             for (int i = 0; i < trees.Length; i++)
             {
                 int row = Mathf.RoundToInt(trees[i].y);
                 float bank = banks != null ? banks.LandX(false, row - 10, row + 5) : 540f;
-                float x = trees[i].x - Config.forestShiftLeft * mapWidth;
+                float x = trees[i].x - shift;
                 Forest.Add(ForestMath.Variation(i, ForestMath.AwayFromWater(x, bank, Config.treeWaterMargin), row));
             }
             WorkTree = ForestMath.Nearest(Forest, houseSpot.x, houseSpot.y);
@@ -302,24 +307,48 @@ namespace BeaverTown
 
         float HouseHeightPixels => (float)(Config.houseHeightInBeavers * SpriteSheetMath.BeaverHeight) * Config.mapPixelsPerUnit;
 
-        // Beside the water of houseRow, then moved up (not over the resource counter of the start view).
+        // Beside the water of houseRow, moved left, then moved up (not over the resource counter of the start view).
         Vector2 HouseSpot()
         {
             Vector2 spot = LeftBankPoint(Config.houseRow, Config.houseBankGap);
+            spot.x -= Config.houseShiftLeft * mapWidth;
             float halfView = 2.8125f * Config.mapPixelsPerUnit / Mathf.Max(0.1f, Config.startZoom);
             float safeTop = Config.houseSafeTop * 2f * halfView / 1080f;
             spot.y = BankLayout.HouseRow(spot.y, Config.houseShiftUp * mapHeight, Config.cameraStart.y - halfView, safeTop, HouseHeightPixels);
             return spot;
         }
 
-        /// <summary>The sign of a bridge on the left bank (map pixels); its bottom middle is the foot of the post.</summary>
-        public MapRect SignRect(BridgeSpot bridge, float deckHeight, float width, float height)
+        List<MapRect> signs;
+        float signMaxScale = 1f;
+
+        /// <summary>
+        /// The signs of all bridges on the left bank (map pixels; the bottom middle is the foot of the post), and
+        /// how much they may grow when the camera is far out.
+        /// </summary>
+        public List<MapRect> Signs(float aspect, float width, float height, out float maxScale)
         {
-            float ppu = Config.mapPixelsPerUnit;
-            Func<int, int, float> landX = (from, to) => banks != null ? banks.LandX(false, from, to) : 540f;
-            return BankLayout.Sign(landX, DeckRect(bridge, deckHeight).Bottom, BankLayout.House(houseSpot.x, houseSpot.y, HouseHeightPixels),
-                                   width * ppu, height * ppu, Config.signWaterMargin);
+            if (signs == null)
+            {
+                float ppu = Config.mapPixelsPerUnit;
+                var decks = new List<MapRect>();
+                int count = Config.bridgeRows != null ? Config.bridgeRows.Length : 0;
+                for (int i = 0; i < count; i++)
+                {
+                    BridgeSpot bridge = Bridge(i, aspect);
+                    decks.Add(DeckRect(bridge, bridge.BaseWidth * aspect));
+                }
+                Func<int, int, float> landX = (from, to) => banks != null ? banks.LandX(false, from, to) : 540f;
+                MapRect house = BankLayout.House(houseSpot.x, houseSpot.y, HouseHeightPixels);
+                signs = BankLayout.Signs(landX, decks, house, width * ppu, height * ppu, Config.signWaterMargin, Config.signMaxScale);
+                signMaxScale = BankLayout.MaxScale(signs, decks, house, row => BankColumn(false, row), Config.signMaxScale);
+            }
+            maxScale = signMaxScale;
+            return signs;
         }
+
+        /// <summary>The column of the water edge at this row (map pixels).</summary>
+        public float BankColumn(bool right, float row) =>
+            banks != null ? banks.BankX(right, Mathf.RoundToInt(row)) : right ? 920f : 540f;
 
         /// <summary>The picture of a bridge as a rectangle on the map.</summary>
         public MapRect DeckRect(BridgeSpot bridge, float deckHeight)

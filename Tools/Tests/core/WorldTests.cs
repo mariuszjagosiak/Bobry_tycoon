@@ -30,7 +30,7 @@ static class WorldTests
         string c = File.ReadAllText(config);
         cfg = c;
         num = key => float.Parse(Regex.Match(c, @"\b" + key + @": ([\d.]+)").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
-        Func<string, float[]> vec = key => { var m = Regex.Match(c, key + @": \{x: (\d+), y: (\d+)\}"); return new[] { float.Parse(m.Groups[1].Value), float.Parse(m.Groups[2].Value) }; };
+        Func<string, float[]> vec = key => { var m = Regex.Match(c, key + @": \{x: (-?\d+), y: (\d+)\}"); return new[] { float.Parse(m.Groups[1].Value), float.Parse(m.Groups[2].Value) }; };
         int[] rows = Regex.Matches(c, @"(?m)^  - (\d+)").Cast<Match>().Select(m => int.Parse(m.Groups[1].Value)).ToArray();
         Check(rows.SequenceEqual(new[] { 470, 760 }) && num("mapPixelsPerUnit") == 100 && num("bridgeMargin") == 0.12f && num("maxPuffs") == 24, "config asset");
         River(bin, rows, num("bridgeMargin"), vec);
@@ -203,7 +203,7 @@ static class WorldTests
             float feet = py(s.CenterY) + h / 2 - 0.3f * h;
             float edge = Math.Min(banks.BankX(false, (int)feet + 5), banks.BankX(false, (int)feet - 10));
             float x = edge - num("builderBankGap") * Ppu;
-            Check(px(s.Left) > left && px(s.Right) + 20 < right, "bridge on the start screen " + i + " " + px(s.Right));
+            Check(px(s.Left) > left && px(s.Left) + 150 < right, "landing of the bridge on the start screen " + i + " " + px(s.Left));
             Check(x - 45 > left && feet < buttons && feet - 98 > top, "builder on screen over the buttons " + i + " " + x + " " + feet);
             for (int dx = -30; dx <= 30; dx += 10) Check(!water((int)x + dx, (int)feet) && !water((int)x + dx, (int)feet - 8), "builder on land " + i + " " + dx);
             Console.WriteLine("builder " + (i + 1) + ": " + x + "," + feet);
@@ -215,24 +215,31 @@ static class WorldTests
             .Cast<Match>().Select(m => new[] { float.Parse(m.Groups[1].Value), float.Parse(m.Groups[2].Value) }).ToArray();
         Check(trees.Length >= 8 && trees.Length <= 12, "8 to 12 trees " + trees.Length);
         var forest = new System.Collections.Generic.List<ForestSpot>();
+        var wanted = trees.Select((t, i) => ForestMath.Variation(i, t[0], t[1])).ToList();
+        float treeTall = num("treeHeight") * Ppu, edgeColumn = -W + num("forestLeftMargin") * W;
+        float shift = ForestMath.ShiftToEdge(wanted, treeTall, edgeColumn);
+        Check(shift > 500 && Near(wanted.Min(t => ForestMath.CrownLeft(t, treeTall)) - shift, edgeColumn, 0.01f), "forest at the left edge " + shift);
+        Check(ForestMath.ShiftToEdge(new ForestSpot[0], treeTall, 0) == 0 && num("forestLeftMargin") == 0.04f, "no trees, no shift");
         for (int i = 0; i < trees.Length; i++)
         {
             int row = (int)trees[i][1];
             float bank = banks.LandX(false, row - 10, row + 5);
-            var spot = ForestMath.Variation(i, ForestMath.AwayFromWater(trees[i][0] - num("forestShiftLeft") * W, bank, num("treeWaterMargin")), row);
+            var spot = ForestMath.Variation(i, ForestMath.AwayFromWater(trees[i][0] - shift, bank, num("treeWaterMargin")), row);
             forest.Add(spot);
-            Check(bank - spot.X >= 60 && spot.X - 140 > -W, "tree far from the water " + i);
+            Check(bank - spot.X >= 60 && ForestMath.CrownLeft(spot, treeTall) >= edgeColumn - 0.01f, "tree on the map and far from the water " + i);
+            Check(i == 0 || Near(spot.X - forest[0].X, trees[i][0] - trees[0][0], 0.01f), "distances between the trees stay " + i);
             Check(spot.Scale >= 0.85f && spot.Scale <= 1.15f && spot.Red > 0.8f && spot.Red <= 1 && spot.Green > 0.8f && spot.Blue > 0.8f, "variation " + i);
         }
         Check(forest.Select(f => f.Scale).Distinct().Count() > 5 && forest.Any(f => f.Flip) && forest.Any(f => !f.Flip), "they differ");
         // The house: as far from the water as before, but higher (never over the safe top of the start view).
         float wantedRow = num("houseRow");
-        float houseX = banks.LandX(false, (int)wantedRow - 10, (int)wantedRow + 5) - num("houseBankGap");
+        float houseX = banks.LandX(false, (int)wantedRow - 10, (int)wantedRow + 5) - num("houseBankGap") - num("houseShiftLeft") * W;
+        Check(num("houseShiftLeft") == 0.08f, "house shift");
         float houseTall = (float)(num("houseHeightInBeavers") * SpriteSheetMath.BeaverHeight) * Ppu;
         float safeTop = num("houseSafeTop") * 2f * halfH / 1080f;
         float houseRow = BankLayout.HouseRow(wantedRow, num("houseShiftUp") * H, top, safeTop, houseTall);
         Check(Near(wantedRow - houseRow, num("houseShiftUp") * H, 0.01f) && houseRow - houseTall >= top + safeTop, "house higher, under the counter " + houseRow);
-        Check(Near(num("houseShiftUp"), 0.065f) && Near(num("forestShiftLeft"), 0.08f) && num("signWaterMargin") == 60, "new settings");
+        Check(Near(num("houseShiftUp"), 0.065f) && num("signWaterMargin") == 60 && num("signMaxScale") == 1.2f && num("minZoom") == 0.3f, "new settings");
         Check(BankLayout.HouseRow(640, 500, 295, 60, 215) == 570 && BankLayout.HouseRow(640, 0, 295, 60, 215) == 640
               && BankLayout.HouseRow(500, 60, 295, 60, 215) == 500, "the safe top stops the house");
         int work = ForestMath.Nearest(forest, houseX, houseRow);
@@ -240,8 +247,9 @@ static class WorldTests
         Check(houseX - 119 > left && houseX + 119 < right && houseRow - 215 > top && houseRow < buttons, "house on the start screen " + houseX);
         for (int x = (int)houseX - 119; x <= houseX + 119; x += 5) Check(!water(x, (int)houseRow), "house on land");
         Village(bin, banks, spots, forest, houseX, houseRow, houseTall, cam, zoom);
+        Animals(banks, spots, forest, houseX, houseRow);
         var w0 = forest[work];
-        Check(w0.X - 134 > left && w0.Row - 260 > top && w0.Row < buttons, "working tree on screen " + w0.X);
+        Check(w0.X - 60 > left && w0.X < right && w0.Row - 260 > top && w0.Row < buttons, "working tree on screen " + w0.X);
         // Its beaver stands right of the trunk: no nearer tree hides it (crown about 268 x 260 px).
         float bx = w0.X + 45, by = w0.Row + 15;
         for (int i = 1; i < forest.Count; i++)
@@ -281,7 +289,8 @@ static class WorldTests
 
         float signTall = 1.3f * num("signScale") * Ppu, signWide = signTall * 1230f / 1100f, margin = num("signWaterMargin");
         Func<int, int, float> land = (a, b) => banks.LandX(false, a, b);
-        var signs = decks.Select(d => BankLayout.Sign(land, d.Bottom, house, signWide, signTall, margin)).ToList();
+        Func<int, float> bank = row => banks.BankX(false, row);
+        var signs = BankLayout.Signs(land, decks, house, signWide, signTall, margin, num("signMaxScale"));
         float gap = signWide * BankLayout.SignGap;
         for (int i = 0; i < signs.Count; i++)
         {
@@ -297,22 +306,26 @@ static class WorldTests
         }
         Check(!signs[0].Near(signs[1], gap), "signs apart");
 
-        // Far out the signs grow: never over a bridge or the house, and not into the water.
-        foreach (float grow in new[] { 1.2f, 1.75f })
+        // At every zoom from the farthest to the closest: the foot stays, nothing is crossed, nothing in the water.
+        float most = BankLayout.MaxScale(signs, decks, house, bank, num("signMaxScale"));
+        Check(most > 1.1f && most <= num("signMaxScale"), "signs may grow " + most);
+        for (float z = num("minZoom"); z <= num("maxZoom") + 0.001f; z += 0.01f)
         {
-            for (int i = 0; i < signs.Count; i++)
+            float grow = Math.Min(most, ZoomMath.Grow(z, num("signFullSizeZoom")));
+            var big = signs.Select(s => BankLayout.Scaled(s, grow)).ToList();
+            for (int i = 0; i < big.Count; i++)
             {
-                MapRect g = BankLayout.Grown(signs[i], grow, decks);
-                Check(Near(g.Width, signWide * grow, 0.01f) && g.Top == signs[i].Top && g.Right <= signs[i].Right, "grown sign " + i);
-                for (int b = 0; b < decks.Count; b++) Check(!g.Near(decks[b], 0f), "grown sign " + i + " not over bridge " + b);
-                Check(!g.Near(house, 0f), "grown sign " + i + " not over the house");
-                for (int row = (int)g.Top; row <= (int)g.Bottom; row += 4) Check(banks.BankX(false, row) - g.Right > 0, "grown sign " + i + " on land " + row);
+                Check(Near(big[i].Bottom, signs[i].Bottom) && Near(big[i].Left + big[i].Right, signs[i].Left + signs[i].Right, 0.01f), "foot of sign " + i + " stays at zoom " + z);
+                Check(!big[i].Near(house, 0f), "sign " + i + " off the house at zoom " + z);
+                for (int b = 0; b < decks.Count; b++) Check(!big[i].Near(decks[b], 0f), "sign " + i + " off bridge " + b + " at zoom " + z);
+                for (int k = i + 1; k < big.Count; k++) Check(!big[i].Near(big[k], 0f), "signs do not cross at zoom " + z);
+                bool dry = true;
+                for (int row = (int)big[i].Top; row <= (int)Math.Ceiling(big[i].Bottom); row++) dry &= big[i].Right <= bank(row);
+                Check(dry, "sign " + i + " on land at zoom " + z);
             }
         }
-        Check(BankLayout.Grown(signs[0], 1f, decks).Right == signs[0].Right, "not grown: not moved");
-        for (float grow = 1f; grow < 1.75f; grow += 0.01f)
-            foreach (MapRect s in signs)
-                Check(Math.Abs(BankLayout.Grown(s, grow + 0.01f, decks).Right - BankLayout.Grown(s, grow, decks).Right) < 8f, "grown sign does not jump " + grow);
+        Check(!BankLayout.Fits(signs, decks, house, bank, 3f) && BankLayout.MaxScale(signs, decks, house, bank, 1f) == 1f, "too big does not fit");
+        Console.WriteLine("signs may grow " + most.ToString("0.000"));
 
         // House and trees: apart by the same part of a tree as before, also at the trunk.
         for (int t = 0; t < crowns.Count; t++)
@@ -333,10 +346,90 @@ static class WorldTests
                 Check(s.Left > view.Left && s.Right < view.Right && s.Top > view.Top && s.Bottom < view.Bottom && !s.Near(buttons[0], 0f) && !s.Near(buttons[1], 0f),
                       "sign on the start screen " + screen[0] + " " + s.Left + ".." + s.Right);
             Check(house.Left > view.Left && house.Right < view.Right && house.Top >= view.Top + 80 * unit, "house under the counter " + screen[0]);
+            // The test panel: 300 wide and 10 from the right edge, in the middle.
+            foreach (MapRect s in signs)
+                Check(BankLayout.Scaled(s, Math.Min(most, ZoomMath.Grow(zoom, num("signFullSizeZoom")))).Right <= view.Right - 310 * unit, "sign beside the test panel " + screen[0]);
             Check(crowns.Count(t => t.Near(view, 0f)) >= 3, "forest in sight " + screen[0]);
         }
         for (int i = 0; i < signs.Count; i++)
             Console.WriteLine("sign " + (i + 1) + ": " + (int)signs[i].Left + ".." + (int)signs[i].Right + " x " + (int)signs[i].Top + ".." + (int)signs[i].Bottom);
+    }
+
+    // Animals: from the land beyond the end of a bridge, over it, and on over the land.
+    static void Animals(RiverBanks banks, List<BridgeSpot> spots, List<ForestSpot> forest, float houseX, float houseRow)
+    {
+        var settings = new AnimalSettings();
+        Check(settings.animalLeadIn == 250 && settings.animalLeadOut == 250 && settings.animalFadeSeconds == 0.5f, "animal settings");
+        foreach (string line in new[] { "animalLeadIn: 250", "animalLeadOut: 250", "animalFadeSeconds: 0.5" })
+            Check(cfg.Contains(line), "asset " + line);
+        var nav = new NavMap((x, row) => x > banks.BankX(false, (int)row) && x < banks.BankX(true, (int)row));
+        float aspect = 240f / 1441f;
+        nav.Obstacles.Add(new NavObstacle { Name = "the house", X = houseX, Y = houseRow - 35, HalfWidth = 100, HalfHeight = 35 });
+        foreach (var f in forest) nav.Obstacles.Add(new NavObstacle { Name = "a tree trunk", X = f.X, Y = f.Row, HalfWidth = 22, HalfHeight = 13, Ellipse = true });
+        var ends = spots.Select(s =>
+        {
+            float row = H / 2f - s.CenterY * Ppu, h = s.BaseWidth * aspect * Ppu;
+            nav.AddDeck(s.Left * Ppu + W / 2f, row - h / 2, s.Right * Ppu + W / 2f, row + h / 2);
+            return new[] { new NavPoint(s.Left * Ppu + W / 2f, row), new NavPoint(s.Right * Ppu + W / 2f, row) };
+        }).ToList();
+
+        for (int i = 0; i < ends.Count; i++)
+        {
+            int direction = i == 0 ? -1 : 1;
+            var sides = new List<List<NavPoint>>();
+            foreach (bool right in new[] { false, true })
+            {
+                NavPoint end = ends[i][right ? 1 : 0];
+                var way = AnimalMath.Lead(nav, row => banks.BankX(right, (int)row), end, right, 250, direction, p => false);
+                sides.Add(way);
+                NavPoint last = way[way.Count - 1];
+                Check(way[0].X == end.X && way[0].Y == end.Y && NavMap.Length(way) >= 249, "way on land " + i + " " + right + " " + NavMap.Length(way));
+                Check(last.DistanceTo(end) > 150, "starts well away from the bridge " + i + " " + right);
+                Check(direction < 0 ? last.Y < end.Y : last.Y > end.Y, "away from the other bridge " + i);
+                for (int k = 1; k < way.Count; k++)
+                    for (float t = 0; t <= 1.001f; t += 0.1f)
+                    {
+                        float x = way[k - 1].X + (way[k].X - way[k - 1].X) * t, row = way[k - 1].Y + (way[k].Y - way[k - 1].Y) * t;
+                        Check(nav.Trouble(x, row) == null, "way " + i + " " + right + " " + nav.Trouble(x, row) + " at " + x + "," + row);
+                    }
+                // In view at the usual length: it starts farther, out of view.
+                var far = AnimalMath.Lead(nav, row => banks.BankX(right, (int)row), end, right, 250, direction, p => Math.Abs(p.Y - end.Y) < 330);
+                Check(Math.Abs(far[far.Count - 1].Y - end.Y) >= 330, "starts out of view " + i + " " + right);
+                var seen = AnimalMath.Lead(nav, row => banks.BankX(right, (int)row), end, right, 250, direction, p => true);
+                Check(Math.Abs(NavMap.Length(seen) - NavMap.Length(way)) < 1, "all in view: the usual way " + i);
+            }
+
+            // The whole walk in world units, from the middle of the bridge.
+            var s = spots[i];
+            float height = s.BaseWidth * aspect, middle = H / 2f - s.CenterY * Ppu;
+            var xs = new List<float>();
+            var ys = new List<float>();
+            foreach (NavPoint p in Enumerable.Reverse(sides[1]).Take(sides[1].Count - 1)) { xs.Add((p.X - W / 2f) / Ppu - s.CenterX); ys.Add((middle - p.Y) / Ppu); }
+            int from = xs.Count;
+            for (int k = 0; k <= 48; k++) { xs.Add((0.5f - k / 48f) * s.Width); ys.Add(height * (DeckProfile.Height(0.58f, new BridgeRamp(0.15f, 0.25f), 1f - k / 48f) - 0.5f)); }
+            int to = xs.Count - 1;
+            foreach (NavPoint p in sides[0].Skip(1)) { xs.Add((p.X - W / 2f) / Ppu - s.CenterX); ys.Add((middle - p.Y) / Ppu); }
+            var path = new AnimalPath(xs, ys, from, to);
+            float total = path.Length / settings.walkSpeed + settings.paySeconds;
+            Check(Near(path.PayAt, (path.DeckStart + path.DeckEnd) / 2, 0.1f) && path.DeckStart >= 2.4f && path.Length - path.DeckEnd >= 2.4f, "pays in the middle " + i);
+
+            AnimalStep first = AnimalMath.At(settings, path, 0f), end0 = AnimalMath.At(settings, path, total);
+            Check(first.Alpha == 0f && !first.OnBridge && !first.Done && first.X > s.Width / 2 - 0.5f && end0.Done && end0.Alpha == 0f && !end0.OnBridge, "appears and goes on land " + i);
+            Check(Near(AnimalMath.At(settings, path, 0.25f).Alpha, 0.5f) && AnimalMath.At(settings, path, 0.5f).Alpha == 1f && Near(AnimalMath.At(settings, path, total - 0.25f).Alpha, 0.5f), "fades " + i);
+            AnimalStep before = first;
+            bool solid = true, smooth = true, paid = false, left = true, onBridge = false;
+            for (float t = 0.02f; t < total; t += 0.02f)
+            {
+                AnimalStep step = AnimalMath.At(settings, path, t);
+                if (step.OnBridge) { solid &= step.Alpha == 1f; onBridge = true; }
+                smooth &= Math.Abs(step.X - before.X) <= 0.031f && Math.Abs(step.Y - before.Y) <= 0.031f && step.Distance >= before.Distance;
+                if (step.Paying) { paid = true; left &= step.Cell == AnimalMath.PayCell && Math.Abs(step.X) < 0.2f; }
+                before = step;
+            }
+            Check(onBridge && solid, "never appears or vanishes on the bridge or a ramp " + i);
+            Check(smooth, "no jumps " + i);
+            Check(paid && left, "stops to pay " + i);
+        }
     }
 
     static void Dust()

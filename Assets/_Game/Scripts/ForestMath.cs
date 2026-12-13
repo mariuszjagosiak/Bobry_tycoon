@@ -37,6 +37,25 @@ namespace BeaverTown
             return (float)(v - Math.Floor(v));
         }
 
+        // The visible part of tree.png: width / height, and where the foot of the trunk is (from the left).
+        public const float TreeAspect = 1173f / 1140f, TreeFoot = 0.467f;
+
+        /// <summary>The leftmost point of the crown of a tree (map pixels); height = of a tree at scale 1.</summary>
+        public static float CrownLeft(ForestSpot tree, float height) =>
+            tree.X - height * tree.Scale * TreeAspect * (tree.Flip ? 1f - TreeFoot : TreeFoot);
+
+        /// <summary>
+        /// How far all trees move left (negative: right) so that the leftmost crown begins at edge. They all
+        /// move by the same way, so the distances between them stay.
+        /// </summary>
+        public static float ShiftToEdge(IList<ForestSpot> trees, float height, float edge)
+        {
+            if (trees.Count == 0) return 0f;
+            float left = float.MaxValue;
+            foreach (ForestSpot tree in trees) left = Math.Min(left, CrownLeft(tree, height));
+            return left - edge;
+        }
+
         /// <summary>The foot of a tree, moved left if it is closer to the water (column bankX) than margin.</summary>
         public static float AwayFromWater(float x, float bankX, float margin) => Math.Min(x, bankX - Math.Max(0f, margin));
 

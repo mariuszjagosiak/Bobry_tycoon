@@ -212,25 +212,28 @@ static class VillageTests
               && AnimalMath.HeightInBeavers(s, AnimalKind.Hedgehog) == 0.5f && AnimalMath.HeightInBeavers(s, AnimalKind.Hare) == 0.85f, "heights to the beaver");
         Check(AnimalMath.MayAppear(0) && AnimalMath.MayAppear(2) && !AnimalMath.MayAppear(3) && !AnimalMath.MayAppear(9), "three per bridge");
 
+        // A straight way: 2.5 units of land, the bridge from 2.55 to -2.55, 2.5 units of land.
         const float half = 2.55f;
-        float x = half, time = 0, paid = 0;
+        var path = new AnimalPath(new[] { half + 2.5f, half, 0f, -half, -half - 2.5f }, new float[5], 1, 3);
+        float x = half + 2.5f, time = 0, paid = 0;
         var cells = new List<int>();
         bool ok = true;
         AnimalStep step;
         do
         {
-            step = AnimalMath.At(s, half, time);
-            ok &= step.X <= x + 1e-4f && step.Alpha >= 0 && step.Alpha <= 1 && step.Cell >= 0 && step.Cell < 4;
+            step = AnimalMath.At(s, path, time);
+            ok &= step.X <= x + 1e-4f && step.Alpha >= 0 && step.Alpha <= 1 && step.Cell >= 0 && step.Cell < 4 && step.Dx < 0;
             ok &= step.Paying == (step.Cell == 3) && (!step.Paying || step.X == 0);
             x = step.X;
             if (step.Paying) paid += 0.01f;
             cells.Add(step.Cell);
             time += 0.01f;
-        } while (!step.Done && time < 20);
+        } while (!step.Done && time < 30);
         Check(ok, "walks right to left and pays in the middle");
-        Check(step.Done && step.X == -half && step.Alpha == 0 && Math.Abs(paid - 0.8f) < 0.03f && Math.Abs(time - (2 * half / 1.5f + 0.8f)) < 0.05f, "pause 0.8 s, gone at the left end " + time);
-        Check(AnimalMath.At(s, half, 0).X == half && AnimalMath.At(s, half, 0).Alpha == 0 && AnimalMath.At(s, half, 0.5f).Alpha == 1, "fades in at the right end");
-        int[] walk = Enumerable.Range(0, 8).Select(i => AnimalMath.At(s, half, (i + 0.5f) / 8f).Cell).ToArray();
+        Check(step.Done && Math.Abs(step.X + half + 2.5f) < 0.001f && step.Alpha == 0 && Math.Abs(paid - 0.8f) < 0.03f
+              && Math.Abs(time - ((2 * half + 5f) / 1.5f + 0.8f)) < 0.05f, "pause 0.8 s, gone at the far end " + time);
+        Check(AnimalMath.At(s, path, 0).Alpha == 0 && AnimalMath.At(s, path, 0.5f).Alpha == 1, "fades in on the land");
+        int[] walk = Enumerable.Range(0, 8).Select(i => AnimalMath.At(s, path, (i + 0.5f) / 8f).Cell).ToArray();
         Check(walk.SequenceEqual(new[] { 0, 1, 2, 1, 0, 1, 2, 1 }), "walk 1,2,3,2 at 8 fps");
     }
 
