@@ -1,4 +1,3 @@
-using System.Collections;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -16,8 +15,12 @@ namespace BeaverTown
         {
             public GameObject root;
             public TMP_Text title;
-            public GameObject icon;
-            public Image face;
+            public int index; // the slot it shows
+            public readonly List<GameObject> frames = new List<GameObject>();
+            public readonly List<Image> faces = new List<Image>();
+            public TMP_Text note; // under a grey ad button
+            public TMP_Text wait; // "New order in", always at the same height
+            public Image picture;
             public TMP_Text body;
             public TMP_Text have;
             public TMP_Text reward;
@@ -38,6 +41,7 @@ namespace BeaverTown
 
         /// <summary>The top left corner the level panel takes (pixels of the 1920x1080 canvas, with its margin).</summary>
         public static readonly Vector2 LevelCorner = new Vector2(LevelWidth + LevelMargin, LevelHeight + LevelMargin);
+        const int MaxFaces = 3;
         const float LevelWidth = 480f, LevelHeight = 232f, LevelMargin = 16f;
 
         /// <summary>True while the order panel is open (taps in the world are ignored then).</summary>
@@ -52,9 +56,8 @@ namespace BeaverTown
         GameObject badge;
         TMP_Text badgeText;
         GameObject panel;
+        RectTransform window;
         TMP_Text noBridge;
-        GameObject adPanel;
-        const float FakeAdSeconds = 2f;
         readonly List<Card> cards = new List<Card>();
         float nextRefresh;
 
@@ -132,40 +135,51 @@ namespace BeaverTown
             UiKit.Stretch(dim);
             panel = dim.gameObject;
 
-            Transform back = UiKit.MakePicture("OrdersPanel", dim, UiSkin.PlainWindow, new Vector2(1680f, 920f), Vector2.zero, 90f, true).transform;
+            Transform back = UiKit.MakePicture("OrdersPanel", dim, UiSkin.PlainWindow, new Vector2(OrderLayout.PanelWidth, OrderLayout.PanelHeight), Vector2.zero, 90f, true).transform;
+            window = (RectTransform)back;
             UiKit.MakeText("OrdersTitle", back, Texts.Get("orders.title"), 68, UiKit.Ink, new Vector2(800f, 90f), center, new Vector2(0f, 310f), TextAnchor.MiddleCenter, true);
 
-            int count = Mathf.Max(1, progress.SlotCount);
-            float step = Mathf.Min(500f, 1470f / count);
+            // The slots side by side.
+            int count = progress.SlotCount;
             for (int i = 0; i < count; i++)
-            {
-                float x = (i - (count - 1) * 0.5f) * step;
-                Transform card = UiKit.MakePicture("Card" + (i + 1), back, UiSkin.Slot(SlotSkin.Normal), new Vector2(step - 20f, 560f), new Vector2(x, -20f), 46f).transform;
-                var c = new Card { root = card.gameObject };
-                float width = step - 100f;
-                c.title = UiKit.MakeText("CardTitle", card, "", 40, UiKit.Cream, new Vector2(width, 56f), center, new Vector2(0f, 222f), TextAnchor.MiddleCenter, true);
-                BuildFace(card, c, new Vector2(0f, 120f));
-                c.body = UiKit.MakeText("CardBody", card, "", 36, Color.white, new Vector2(width, 100f), center, new Vector2(0f, 10f), TextAnchor.MiddleCenter);
-                UiKit.Shrink(c.body, 22f);
-                c.have = UiKit.MakeText("CardHave", card, "", 34, Color.white, new Vector2(width, 50f), center, new Vector2(0f, -66f), TextAnchor.MiddleCenter);
-                UiKit.Shrink(c.have, 22f);
-                c.reward = UiKit.MakeText("CardReward", card, "", 44, new Color(1f, 0.85f, 0.3f), new Vector2(width, 56f), center, new Vector2(0f, -120f), TextAnchor.MiddleCenter, true);
-                int index = i;
-                var size = new Vector2((step - 90f) * 0.5f, 90f);
-                c.deliver = UiKit.MakeButton("DeliverButton", card, Texts.Get("orders.deliver"), ButtonSkin.Green, size, center, new Vector2(-size.x * 0.5f - 4f, -200f), 34, out c.deliverLabel);
-                c.skip = UiKit.MakeButton("SkipButton", card, Texts.Get("orders.skip"), ButtonSkin.Brown, size, center, new Vector2(size.x * 0.5f + 4f, -200f), 34, out _);
-                c.ad = UiKit.MakeButton("AdButton", card, Texts.Get("orders.ad"), ButtonSkin.Green, new Vector2(size.x * 1.5f, size.y), center, new Vector2(0f, -200f), 34, out c.adLabel);
-                c.deliver.onClick.AddListener(() => progress.Deliver(index));
-                c.skip.onClick.AddListener(() => progress.Skip(index));
-                c.ad.onClick.AddListener(() => StartCoroutine(FakeAd(index)));
-                cards.Add(c);
-            }
-            noBridge = UiKit.MakeText("NoBridge", back, Texts.Get("orders.noBridge"), 52, UiKit.Ink, new Vector2(1200f, 200f), center, Vector2.zero, TextAnchor.MiddleCenter, true);
+                cards.Add(BuildCard(back, "Card" + (i + 1), i, OrderLayout.CardX(i, count), OrderLayout.CardWidth(count), MaxFaces));
+            noBridge = UiKit.MakeText("NoBridge", back, Texts.Get("orders.noBridge"), 52, UiKit.Ink, new Vector2(1000f, 200f), center, Vector2.zero, TextAnchor.MiddleCenter, true);
 
             Button close = UiKit.MakeButton("CloseButton", back, Texts.Get("common.close"), ButtonSkin.Brown, new Vector2(300f, 90f), center, new Vector2(0f, -340f), 42, out _);
             close.onClick.AddListener(Close);
-            BuildAdPanel(dim);
             panel.SetActive(false);
+        }
+
+        Card BuildCard(Transform back, string objectName, int index, float x, float cardWidth, int faces)
+        {
+            var center = new Vector2(0.5f, 0.5f);
+            Image picture = UiKit.MakePicture(objectName, back, UiSkin.Slot(SlotSkin.Normal), new Vector2(cardWidth, AdLayout.CardHeight), new Vector2(x, -20f), 46f);
+            Transform card = picture.transform;
+            var c = new Card { root = card.gameObject, index = index, picture = picture };
+            float width = cardWidth - 70f;
+            c.title = UiKit.MakeText("CardTitle", card, "", 40, UiKit.Cream, new Vector2(width, 56f), center, new Vector2(0f, 222f), TextAnchor.MiddleCenter, true);
+            UiKit.Shrink(c.title, 24f);
+            for (int i = 0; i < faces; i++) BuildFace(card, c, new Vector2(0f, 120f));
+            c.body = UiKit.MakeText("CardBody", card, "", 36, Color.white, new Vector2(width, 110f), center, new Vector2(0f, 8f), TextAnchor.MiddleCenter);
+            UiKit.Shrink(c.body, 20f);
+            c.have = UiKit.MakeText("CardHave", card, "", 34, Color.white, new Vector2(width, 50f), center, new Vector2(0f, -70f), TextAnchor.MiddleCenter);
+            UiKit.Shrink(c.have, 20f);
+            c.reward = UiKit.MakeText("CardReward", card, "", 44, new Color(1f, 0.85f, 0.3f), new Vector2(width, 56f), center, new Vector2(0f, -120f), TextAnchor.MiddleCenter, true);
+            c.wait = UiKit.MakeText("CardWait", card, "", 36, Color.white, new Vector2(width, OrderLayout.WaitHeight), center,
+                                    new Vector2(0f, OrderLayout.WaitTop - OrderLayout.WaitHeight * 0.5f), TextAnchor.UpperCenter);
+            UiKit.Shrink(c.wait, 20f);
+            var size = new Vector2((cardWidth - 50f) * 0.5f, 90f);
+            c.deliver = UiKit.MakeButton("DeliverButton", card, Texts.Get("orders.deliver"), ButtonSkin.Green, size, center, new Vector2(-size.x * 0.5f - 4f, -188f), 34, out c.deliverLabel);
+            c.skip = UiKit.MakeButton("SkipButton", card, Texts.Get("orders.skip"), ButtonSkin.Brown, size, center, new Vector2(size.x * 0.5f + 4f, -188f), 34, out _);
+            c.ad = UiKit.MakeButton("AdButton", card, Texts.Get("orders.ad"), ButtonSkin.Green, new Vector2(width, AdLayout.CardButtonHeight), center, new Vector2(0f, AdLayout.CardButtonY), 34, out c.adLabel);
+            ScreenBox note = AdLayout.CardNote(cardWidth);
+            c.note = UiKit.MakeText("AdNote", card, "", AdLayout.CardNoteSize, Color.white, new Vector2(note.Width, note.Height), center,
+                                    new Vector2(0f, note.Y + note.Height * 0.5f), TextAnchor.MiddleCenter);
+            UiKit.Shrink(c.note, 14f); // never under the smallest text of the game
+            c.deliver.onClick.AddListener(() => progress.Deliver(index));
+            c.skip.onClick.AddListener(() => progress.Skip(index));
+            c.ad.onClick.AddListener(() => RewardedAds.Current.Show(watched => { if (watched) progress.Boost(index); }));
+            return c;
         }
 
         // A round frame with the standing animal in it.
@@ -176,37 +190,18 @@ namespace BeaverTown
             Image paper = UiKit.MakePicture("Paper", frame.transform, UiSkin.Circle, new Vector2(136f, 136f), Vector2.zero);
             paper.color = UiKit.Cream;
             var center = new Vector2(0.5f, 0.5f);
-            c.face = UiKit.MakeImage("Face", paper.transform, Color.white, new Vector2(108f, 108f), center, Vector2.zero, false).GetComponent<Image>();
-            c.face.preserveAspect = true;
-            c.icon = frame.gameObject;
-        }
-
-        void BuildAdPanel(Transform parent)
-        {
-            var center = new Vector2(0.5f, 0.5f);
-            RectTransform ad = UiKit.MakeImage("OrderAd", parent, new Color(0f, 0f, 0f, 0.92f), Vector2.zero, center, Vector2.zero, true);
-            UiKit.Stretch(ad);
-            UiKit.MakeText("AdTitle", ad, Texts.Get("ad.title"), 96, Color.white, new Vector2(1400f, 140f), center, new Vector2(0f, 60f), TextAnchor.MiddleCenter, true);
-            UiKit.MakeText("AdNote", ad, Texts.Get("ad.note"), 44, new Color(1f, 0.85f, 0.3f), new Vector2(1400f, 80f), center, new Vector2(0f, -60f), TextAnchor.MiddleCenter);
-            adPanel = ad.gameObject;
-            adPanel.SetActive(false);
-        }
-
-        // Covers the whole panel while it runs, so nothing else can be pressed.
-        IEnumerator FakeAd(int index)
-        {
-            adPanel.SetActive(true);
-            yield return new WaitForSecondsRealtime(FakeAdSeconds);
-            adPanel.SetActive(false);
-            progress.Boost(index);
+            Image face = UiKit.MakeImage("Face", paper.transform, Color.white, new Vector2(108f, 108f), center, Vector2.zero, false).GetComponent<Image>();
+            face.preserveAspect = true;
+            c.frames.Add(frame.gameObject);
+            c.faces.Add(face);
         }
 
         void Open()
         {
             if (IsOpen || TripWindows.IsOpen || MarketUI.IsOpen || StorageUI.IsOpen) return;
-            panel.SetActive(true);
             IsOpen = true;
             RefreshPanel();
+            panel.SetActive(true);
         }
 
         void Close()
@@ -245,34 +240,43 @@ namespace BeaverTown
         void RefreshPanel()
         {
             double now = TripManager.NowSeconds();
-            IReadOnlyList<OrderSlot> slots = progress.Slots;
+            OrderBoard board = progress.Board;
             int bridgeLevel = progress.BridgeLevel;
             noBridge.gameObject.SetActive(bridgeLevel < 1);
-            for (int i = 0; i < cards.Count; i++)
+            PlaceWindow();
+            // The same list the red number counts.
+            List<int> shown = board.Shown(bridgeLevel);
+            foreach (Card card in cards)
             {
-                Card card = cards[i];
-                card.root.SetActive(bridgeLevel >= 1 && i < slots.Count);
+                card.root.SetActive(shown.Contains(card.index));
                 if (!card.root.activeSelf) continue;
 
-                OrderSlot slot = slots[i];
-                OrderSpecies species = progress.Rules.Species[i];
-                string name = Texts.Get("animal." + species.animal);
+                OrderSlot slot = board.At(card.index);
                 bool active = slot.state == OrderState.Active;
-                bool open = active || bridgeLevel >= species.bridgeLevel;
-                card.title.text = name;
-                ShowFace(card, species.animal, open);
+                bool daily = active && slot.daily;
+                string[] animals = active ? slot.animal.Split('+') : new string[0];
+                var names = new string[animals.Length];
+                for (int i = 0; i < names.Length; i++) names[i] = Texts.Get("animal." + animals[i]);
+                string name = string.Join(" + ", names);
+
+                card.picture.color = daily ? new Color(1f, 0.82f, 0.35f) : Color.white;
+                card.title.text = daily ? Texts.Get("orders.daily") : active ? name : Texts.Get("orders.card", card.index + 1);
+                ShowFaces(card, animals);
                 card.deliver.gameObject.SetActive(active);
                 card.skip.gameObject.SetActive(active);
-                card.ad.gameObject.SetActive(!active && open);
+                card.ad.gameObject.SetActive(!active);
+                card.note.text = "";
+                card.wait.text = "";
 
                 if (!active)
                 {
+                    card.body.text = card.have.text = card.reward.text = "";
                     double left = OrderBoard.WaitRemaining(slot, now);
-                    card.body.text = open ? Texts.Get("orders.wait", TimeFormatter.Format(left))
-                                          : Texts.Get("orders.locked", species.bridgeLevel, name.ToLowerInvariant());
-                    card.have.text = card.reward.text = "";
-                    card.ad.interactable = !slot.boosted && left > 0.0;
+                    card.wait.text = Texts.Get("orders.wait", TimeFormatter.Format(left));
+                    AdButtonState ad = RewardedAds.Button(!slot.boosted && left > 0.0);
+                    card.ad.interactable = ad.Enabled;
                     card.adLabel.text = Texts.Get(slot.boosted ? "orders.boosted" : "orders.ad");
+                    if (ad.NoteKey != null) card.note.text = Texts.Get(ad.NoteKey);
                     continue;
                 }
 
@@ -288,10 +292,21 @@ namespace BeaverTown
                 card.body.text = Texts.Get("orders.line", name, Amounts(slot.requirements), Amounts(slot.rewards));
                 card.have.text = have.ToString();
                 card.reward.text = Texts.Get("orders.reward", NumberFormatter.Format(slot.xpReward));
-                card.deliver.interactable = progress.CanDeliver(i);
-                card.deliverLabel.text = Texts.Get(progress.RewardBlocked(i) ? "storage.full" : "orders.deliver");
+                card.deliver.interactable = progress.CanDeliver(card.index);
+                card.deliverLabel.text = Texts.Get(progress.RewardBlocked(card.index) ? "storage.full" : "orders.deliver");
                 card.skip.interactable = true;
             }
+        }
+
+        // Inside the safe part of the screen and beside the panel of the development tools.
+        void PlaceWindow()
+        {
+            float unit = Mathf.Max(0.01f, canvas.GetComponent<Canvas>().scaleFactor);
+            Rect area = Screen.safeArea;
+            var safe = new ScreenBox((area.x - Screen.width * 0.5f) / unit, (area.y - Screen.height * 0.5f) / unit, area.width / unit, area.height / unit);
+            ScreenBox place = OrderLayout.Place(safe, Screen.width * 0.5f / unit, OrderLayout.RightTaken, out float scale);
+            window.localScale = new Vector3(scale, scale, 1f);
+            window.anchoredPosition = new Vector2(place.X + place.Width * 0.5f, place.Y + place.Height * 0.5f);
         }
 
         static string Amounts(List<OrderRequirement> list)
@@ -305,15 +320,21 @@ namespace BeaverTown
             return sb.ToString();
         }
 
-        // Without the pictures there is no frame; an animal that cannot come yet is a dark shape.
-        static void ShowFace(Card card, string animal, bool open)
+        // One round picture for each animal of the order, side by side. Without the pictures there is no frame.
+        static void ShowFaces(Card card, string[] animals)
         {
-            Sprite picture = SmoothWorld.Instance == null ? null
-                : TollAnimals.Standing(AnimalMath.KindFor(animal), SmoothWorld.Instance.Config.animals);
-            card.icon.SetActive(picture != null);
-            if (picture == null) return;
-            card.face.sprite = picture;
-            card.face.color = open ? Color.white : new Color(0f, 0f, 0f, 0.55f);
+            float size = animals.Length > 2 ? 0.6f : animals.Length > 1 ? 0.72f : 1f;
+            for (int i = 0; i < card.frames.Count; i++)
+            {
+                Sprite picture = i >= animals.Length || SmoothWorld.Instance == null ? null
+                    : TollAnimals.Standing(AnimalMath.KindFor(animals[i]), SmoothWorld.Instance.Config.animals);
+                card.frames[i].SetActive(picture != null);
+                if (picture == null) continue;
+                var rect = (RectTransform)card.frames[i].transform;
+                rect.localScale = new Vector3(size, size, 1f);
+                rect.anchoredPosition = new Vector2((i - (animals.Length - 1) * 0.5f) * 150f * size, 120f);
+                card.faces[i].sprite = picture;
+            }
         }
     }
 }

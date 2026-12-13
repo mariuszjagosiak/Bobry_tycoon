@@ -180,7 +180,7 @@ namespace BeaverTown
 
         void Update()
         {
-            if (!started || Time.unscaledTime < nextCheck) return;
+            if (!started || Connection.Stopped || Time.unscaledTime < nextCheck) return;
             nextCheck = Time.unscaledTime + CheckInterval;
             Tick(true);
         }

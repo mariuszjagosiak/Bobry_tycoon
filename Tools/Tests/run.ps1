@@ -62,7 +62,7 @@ $balance = Join-Path $game 'Data\GameBalance.asset'
 $config = Join-Path $game 'Resources\WorldConfig.asset'
 
 # 1) core: saves, trips, bridges, market, orders, world layout
-$core = 'BridgeLogic BuildingLogic ResourceWallet TripLogic TripModel SaveData SaveCodec SaveFile MiniJson SaveSeal TrustedClock OrderModel OrderBoard XpLogic TaskSlotLogic MarketLogic ResourceSources ConstructionMath NumberFormatter TimeFormatter GameBalanceData WorldMapMath CameraPanLogic DustMath SpriteSheetMath EffectsMath SpriteCuts AnimalMath RiverBanks WorldOrder ForestMath UiMath Texts Navigation Readability'.Split(' ')
+$core = 'BridgeLogic BuildingLogic ResourceWallet TripLogic TripModel SaveData SaveCodec SaveFile MiniJson SaveSeal TrustedClock ConnectionGate RewardedAds AdLayout OrderModel OrderBoard XpLogic TaskSlotLogic MarketLogic ResourceSources ConstructionMath NumberFormatter TimeFormatter GameBalanceData WorldMapMath CameraPanLogic DustMath SpriteSheetMath EffectsMath SpriteCuts AnimalMath RiverBanks WorldOrder ForestMath UiMath Texts Navigation Readability'.Split(' ')
 $sources = @()
 foreach ($f in $core) { $sources += "$scripts\$f.cs" }
 # The tests need one resource that the game does not have (to check that new ones work).
@@ -95,7 +95,7 @@ Invoke-Compile 'Android.dll' 'library' $all $refs @('UNITY_ANDROID')
 Invoke-Compile 'iOS.dll' 'library' $all $refs @('UNITY_IOS')
 # A released game has no development tools.
 $released = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes("$out\Player.dll"))
-foreach ($n in 'DevShift', 'AddXpDebug', 'AddToAll', 'DevInspector') {
+foreach ($n in 'DevShift', 'AddXpDebug', 'AddToAll', 'DevInspector', 'AllowOffline', 'SimulateNoInternet', 'DevNewDay', 'New day (dev)', 'SimulateNoAd', 'DevFold', 'DevButton') {
     if ($released.Contains($n)) { $script:failed++; Write-Output "FAIL: the released game contains $n" }
     $script:total++
 }

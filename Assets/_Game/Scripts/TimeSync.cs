@@ -107,46 +107,131 @@ namespace BeaverTown
 
         public static void Woke() => monotonic?.Forget();
 
+        public static double Monotonic
+        {
+            get
+            {
+                if (clock == null) Reset();
+                return monotonic.Seconds;
+            }
+        }
+
         public static double Now => Clock.Now();
         public static bool Confirmed => Clock.Confirmed;
     }
 
     /// <summary>
-    /// Asks a few big public web sites for the time (the "Date" line of their answer), at the start and every time
-    /// the game comes to the front. Nothing about the player or the device is sent.
+    /// Asks a few big public web sites for the time (the "Date" line of their answer): at the start, every time
+    /// the game comes to the front and every few minutes. Nothing about the player or the device is sent.
+    /// It also keeps the ConnectionGate: the game starts only after an answer and stands still after too long without.
     /// </summary>
     public class TimeSync : MonoBehaviour
     {
         const string ClientName = "GameClient/1.0";
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        public const string AllowOfflineKey = "dev.allowOffline", NoInternetKey = "dev.noInternet";
+#endif
 
         GameBalanceData balance;
-        double lastTry = double.NegativeInfinity;
-        bool running;
+        ConnectionGate gate;
+        ConnectionScreen screen;
+        Action ready;
+        bool running, started, wasStopped;
+        float scaleBefore = 1f;
 
-        public void Init(GameBalanceData balanceData)
+        /// <summary>start runs once, as soon as the game may be played.</summary>
+        public void Init(GameBalanceData balanceData, Action start)
         {
             balance = balanceData;
-            Sync();
+            ready = start;
+            gate = new ConnectionGate(GameClock.Monotonic)
+            {
+                SyncInterval = balance.syncIntervalSeconds,
+                Grace = balance.connectionGraceSeconds,
+                StartTimeout = balance.connectionTimeoutSeconds,
+                RetryBlocked = balance.connectionRetrySeconds,
+                MinInterval = balance.timeSyncMinIntervalSeconds
+            };
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            gate.AllowOffline = PlayerPrefs.GetInt(AllowOfflineKey, 0) == 1;
+            gate.SimulateNoInternet = PlayerPrefs.GetInt(NoInternetKey, 0) == 1;
+#endif
+            Connection.Gate = gate;
+            screen = gameObject.AddComponent<ConnectionScreen>();
+            screen.Retry += AskNow;
+            AskNow();
+            Apply();
+        }
+
+        public void AskNow()
+        {
+            if (gate == null || running || !isActiveAndEnabled) return;
+            gate.Began(GameClock.Monotonic);
+            StartCoroutine(Ask());
+        }
+
+        void Update()
+        {
+            if (gate == null) return;
+            double now = GameClock.Monotonic;
+            gate.Tick(now);
+            if (gate.Due(now)) AskNow();
+            Apply();
         }
 
         void OnApplicationPause(bool paused)
         {
-            if (!paused) Sync();
+            if (gate == null) return;
+            GameClock.Woke();
+            if (paused) gate.Away(GameClock.Monotonic);
+            else Return();
         }
 
         void OnApplicationFocus(bool focused)
         {
-            if (focused) Sync();
+            if (gate != null && focused) Return();
         }
 
-        void Sync()
+        void Return()
         {
-            if (balance == null || running || !isActiveAndEnabled) return;
             GameClock.Woke();
-            double now = Time.realtimeSinceStartupAsDouble;
-            if (now - lastTry < balance.timeSyncMinIntervalSeconds) return;
-            lastTry = now;
-            StartCoroutine(Ask());
+            double now = GameClock.Monotonic;
+            gate.Returned(now);
+            if (gate.MayAskOnReturn(now)) AskNow();
+        }
+
+        // Shows or hides the screen, stops or starts the game.
+        void Apply()
+        {
+            bool stopped = gate.Stopped;
+            screen.Show(gate.State, stopped, running);
+            if (stopped != wasStopped)
+            {
+                wasStopped = stopped;
+                var save = GetComponent<SaveSystem>();
+                if (stopped)
+                {
+                    if (save != null) save.SaveNow(); // what happened before the stop
+                    scaleBefore = Time.timeScale > 0f ? Time.timeScale : 1f;
+                    Time.timeScale = 0f;
+                }
+                else
+                {
+                    Time.timeScale = scaleBefore;
+                    if (save != null) save.RaiseResumed();
+                }
+            }
+            if (!stopped && !started)
+            {
+                started = true;
+                ready?.Invoke();
+            }
+        }
+
+        void OnDestroy()
+        {
+            if (wasStopped) Time.timeScale = scaleBefore;
+            if (Connection.Gate == gate) Connection.Gate = null;
         }
 
         IEnumerator Ask()
@@ -155,7 +240,11 @@ namespace BeaverTown
             var requests = new List<UnityWebRequest>();
             var sent = new List<double>();
             var done = new List<double>(); // the realtime at which each answer came
-            foreach (string url in balance.timeServers ?? new List<string>())
+            var servers = balance.timeServers ?? new List<string>();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (gate.SimulateNoInternet) servers = new List<string>();
+#endif
+            foreach (string url in servers)
             {
                 if (string.IsNullOrEmpty(url) || !url.StartsWith("https://", StringComparison.Ordinal)) continue;
                 UnityWebRequest.ClearCookieCache(new Uri(url)); // no cookie says who asks
@@ -190,11 +279,13 @@ namespace BeaverTown
                     times.Add(utc + (end - (sent[i] + done[i]) / 2.0));
                 requests[i].Dispose();
             }
+            GameClock.Woke();
             if (times.Count > 0)
             {
-                GameClock.Woke();
                 GameClock.Clock.ApplyServer(ServerTime.Median(times));
+                gate.Succeeded(GameClock.Monotonic);
             }
+            else gate.Failed(GameClock.Monotonic);
             running = false;
         }
     }

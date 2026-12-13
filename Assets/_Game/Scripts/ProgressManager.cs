@@ -39,7 +39,8 @@ namespace BeaverTown
         public double LevelProgress => XpLogic.Progress(xp, balance.GetXpThresholds(), balance.xpGrowthAfterTable);
         public IReadOnlyList<OrderSlot> Slots => board.Slots;
         public bool HasBoard => board != null;
-        public int SlotCount => board == null ? 0 : board.Slots.Count;
+        /// <summary>The number of order slots; also before the save is loaded (the window is built then).</summary>
+        public int SlotCount => Math.Max(1, balance.orderSlots);
         public AnimalOrderRules Rules => rules;
         /// <summary>The highest level of any bridge (0 = none is built): it says which animals place orders.</summary>
         public int BridgeLevel
@@ -54,11 +55,13 @@ namespace BeaverTown
 
         /// <summary>How much of a resource the player has.</summary>
         public double Owned(ResourceType type) => wallet.Store.Get(type);
-        public int ReadyCount => board == null ? 0 : board.ReadyCount(wallet.Store);
+        /// <summary>The orders of the window that can be delivered now.</summary>
+        public int ReadyCount => board == null || BridgeLevel < 1 ? 0 : board.ReadyCount(wallet.Store);
+        public OrderBoard Board => board;
         public bool CanDeliver(int index) => board != null && board.CanDeliver(index, wallet.Store);
         /// <summary>What the order gives does not fit into the store.</summary>
         public bool RewardBlocked(int index) =>
-            board != null && board.Slots[index].state == OrderState.Active && !board.RewardFits(index, wallet.Store);
+            board != null && board.At(index)?.state == OrderState.Active && !board.RewardFits(index, wallet.Store);
 
         public int SlotsForLevel(int level) => TaskSlotLogic.SlotsForLevel(level, balance.taskSlotUnlockLevels);
         public int TotalSlots => SlotsForLevel(Level);
@@ -88,7 +91,7 @@ namespace BeaverTown
         {
             xp = data != null ? data.xp : 0.0;
             rules = balance.GetOrderRules();
-            board = OrderBoard.FromData(data, Math.Max(1, Math.Min(balance.orderSlots, rules.Species.Count)));
+            board = OrderBoard.FromData(data, SlotCount);
             lastSeen = data != null ? data.lastSavedUtc : 0.0;
             foreach (BridgeManager b in bridges) b.Built += OnBridgeBuilt;
         }
@@ -113,7 +116,7 @@ namespace BeaverTown
         public void WriteTo(SaveData data)
         {
             data.xp = xp;
-            data.orders = board.ToSave();
+            board.WriteTo(data);
         }
 
         static long NowUtc()
@@ -127,13 +130,15 @@ namespace BeaverTown
             double now = TripManager.NowSeconds();
             board.Delay(TimeRules.LostSeconds(lastSeen, now, balance.offlineRefillCapSeconds));
             lastSeen = now;
-            if (board.RefillAnimals(NowUtc(), rules, Level, BridgeLevel, wallet.Store.Capacity, random))
-                saveSystem.SaveNow();
+            // The daily order first, so a slot that waits can take it before a usual order comes.
+            bool changed = board.RefillDaily(now, rules, Level, BridgeLevel, wallet.Store.Capacity, random);
+            changed |= board.RefillAnimals(NowUtc(), rules, Level, BridgeLevel, wallet.Store.Capacity, random);
+            if (changed) saveSystem.SaveNow();
         }
 
         void Update()
         {
-            if (!started || Time.unscaledTime < nextCheck) return;
+            if (!started || Connection.Stopped || Time.unscaledTime < nextCheck) return;
             nextCheck = Time.unscaledTime + CheckInterval;
             Refill();
         }

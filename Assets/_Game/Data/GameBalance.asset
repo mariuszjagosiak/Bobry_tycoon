@@ -12,22 +12,144 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5d741e77c21efdf446f5f3fb6ce27386, type: 3}
   m_Name: GameBalance
   m_EditorClassIdentifier: 
-  chopDurationSeconds: 3
-  woodPerChop: 1
-  swayAngleDegrees: 10
-  swaysPerSecond: 2
-  tapReductionSeconds: 0.5
-  offlineCapHours: 8
-  offlineEfficiency: 1
   startBeavers: 5
   populationCap: 5
   basicBeaverCapacity: 10
   tripDurationSeconds: 300
   boostRemainingFactor: 0.5
+  trustedForwardJumpMaxSeconds: 3600
+  longTimerThresholdSeconds: 3600
+  maxBuildSeconds: 86400
+  maxExpeditionSeconds: 432000
+  offlineRefillCapSeconds: 28800
+  timeServers:
+  - https://www.google.com
+  - https://www.cloudflare.com
+  - https://www.microsoft.com
+  timeSyncTimeoutSeconds: 5
+  timeSyncMinIntervalSeconds: 60
+  syncIntervalSeconds: 300
+  connectionGraceSeconds: 300
+  connectionTimeoutSeconds: 10
+  connectionRetrySeconds: 10
+  storageBase: 200
+  storagePerLevel: 100
+  storageOverrides: []
+  storageBuildingMultiplier: 1
+  bridgeCount: 2
+  bridgeLevels:
+  - woodCost: 50
+    buildSeconds: 240
+    requiredPlayerLevel: 1
+    maxBuilders: 5
+    xpReward: 30
+    tollIntervalSeconds: 20
+    tollPerCrossing: 0.6
+    walkLine: 0.82
+    guests:
+    - animal: mouse
+      resource: 1
+      amount: 1
+    - animal: squirrel
+      resource: 2
+      amount: 1
+    sourceId: dam_twig
+  - woodCost: 120
+    buildSeconds: 480
+    requiredPlayerLevel: 2
+    maxBuilders: 5
+    xpReward: 50
+    tollIntervalSeconds: 15
+    tollPerCrossing: 0.5
+    walkLine: 0.82
+    guests:
+    - animal: mouse
+      resource: 1
+      amount: 1
+    - animal: squirrel
+      resource: 2
+      amount: 1
+    sourceId: dam_twig
+  - woodCost: 200
+    buildSeconds: 900
+    requiredPlayerLevel: 3
+    maxBuilders: 8
+    xpReward: 80
+    tollIntervalSeconds: 15
+    tollPerCrossing: 0.44
+    walkLine: 0.58
+    guests:
+    - animal: mouse
+      resource: 1
+      amount: 1
+    - animal: squirrel
+      resource: 2
+      amount: 1
+    - animal: hedgehog
+      resource: 3
+      amount: 1
+    - animal: hedgehog
+      resource: 4
+      amount: 1
+    - animal: hare
+      resource: 5
+      amount: 1
+    sourceId: dam_log
+  - woodCost: 500
+    buildSeconds: 1800
+    requiredPlayerLevel: 5
+    maxBuilders: 5
+    xpReward: 120
+    tollIntervalSeconds: 15
+    tollPerCrossing: 0.47
+    walkLine: 0.58
+    guests:
+    - animal: mouse
+      resource: 1
+      amount: 1
+    - animal: squirrel
+      resource: 2
+      amount: 1
+    - animal: hedgehog
+      resource: 3
+      amount: 1
+    - animal: hedgehog
+      resource: 4
+      amount: 1
+    - animal: hare
+      resource: 5
+      amount: 1
+    sourceId: dam_log
+  - woodCost: 1200
+    buildSeconds: 3600
+    requiredPlayerLevel: 7
+    maxBuilders: 5
+    xpReward: 200
+    tollIntervalSeconds: 12
+    tollPerCrossing: 0.4
+    walkLine: 0.58
+    guests:
+    - animal: mouse
+      resource: 1
+      amount: 1
+    - animal: squirrel
+      resource: 2
+      amount: 1
+    - animal: hedgehog
+      resource: 3
+      amount: 1
+    - animal: hedgehog
+      resource: 4
+      amount: 1
+    - animal: hare
+      resource: 5
+      amount: 1
+    sourceId: dam_log
+  bridgeOfflineCapHours: 8
   basicBeaverBuildPower: 1
-  constructionStages: 6
   tollEnabled: 0
   waitForClearMaxSeconds: 60
+  constructionStages: 6
   xpThresholds:
   - 100
   - 300
@@ -35,26 +157,6 @@ MonoBehaviour:
   - 1400
   xpGrowthAfterTable: 1.8
   orderSlots: 3
-  orderSpecies:
-  - animal: mouse
-    bridgeLevel: 1
-    gives: 01000000
-  - animal: squirrel
-    bridgeLevel: 1
-    gives: 02000000
-  - animal: hedgehog
-    bridgeLevel: 3
-    gives: 030000000400000005000000
-  orderPayments:
-  - resource: 0
-    baseAmount: 20
-  orderRewardFactor: 0.85
-  orderAmountPerLevel: 0.08
-  orderXpBase: 10
-  orderXpPerLevel: 0.05
-  orderCooldownSeconds: 240
-  orderCooldownPerLevel: 20
-  orderCooldownMax: 900
   orderRefillSeconds: 30
   orderSkipCooldownSeconds: 300
   orderTemplates:
@@ -63,36 +165,46 @@ MonoBehaviour:
     - resource: 0
       amount: 20
     xpReward: 10
+    rewards: []
     minLevel: 1
     requiresDam: 0
+    requiresLogDam: 0
   - id: wood_40
     requirements:
     - resource: 0
       amount: 40
     xpReward: 22
+    rewards: []
     minLevel: 1
     requiresDam: 0
+    requiresLogDam: 0
   - id: wood_80
     requirements:
     - resource: 0
       amount: 80
     xpReward: 50
+    rewards: []
     minLevel: 2
     requiresDam: 0
+    requiresLogDam: 0
   - id: acorns_5
     requirements:
     - resource: 1
       amount: 5
     xpReward: 15
+    rewards: []
     minLevel: 1
     requiresDam: 1
+    requiresLogDam: 0
   - id: nuts_5
     requirements:
     - resource: 2
       amount: 5
     xpReward: 15
+    rewards: []
     minLevel: 1
     requiresDam: 1
+    requiresLogDam: 0
   - id: wood_30_acorns_5
     requirements:
     - resource: 0
@@ -100,8 +212,10 @@ MonoBehaviour:
     - resource: 1
       amount: 5
     xpReward: 35
+    rewards: []
     minLevel: 2
     requiresDam: 1
+    requiresLogDam: 0
   - id: acorns_10_nuts_10
     requirements:
     - resource: 1
@@ -109,13 +223,16 @@ MonoBehaviour:
     - resource: 2
       amount: 10
     xpReward: 45
+    rewards: []
     minLevel: 3
     requiresDam: 1
+    requiresLogDam: 0
   - id: apples_10
     requirements:
     - resource: 3
       amount: 10
     xpReward: 40
+    rewards: []
     minLevel: 3
     requiresDam: 0
     requiresLogDam: 1
@@ -124,6 +241,7 @@ MonoBehaviour:
     - resource: 4
       amount: 10
     xpReward: 40
+    rewards: []
     minLevel: 3
     requiresDam: 0
     requiresLogDam: 1
@@ -132,6 +250,7 @@ MonoBehaviour:
     - resource: 5
       amount: 10
     xpReward: 40
+    rewards: []
     minLevel: 3
     requiresDam: 0
     requiresLogDam: 1
@@ -142,6 +261,7 @@ MonoBehaviour:
     - resource: 5
       amount: 5
     xpReward: 60
+    rewards: []
     minLevel: 3
     requiresDam: 0
     requiresLogDam: 1
@@ -150,15 +270,34 @@ MonoBehaviour:
     - resource: 0
       amount: 150
     xpReward: 90
+    rewards: []
     minLevel: 3
     requiresDam: 0
     requiresLogDam: 0
-  taskSlotUnlockLevels:
-  - 1
-  - 2
-  - 4
-  - 6
-  - 8
+  orderSpecies:
+  - animal: mouse
+    bridgeLevel: 1
+    gives: 01000000i
+  - animal: squirrel
+    bridgeLevel: 1
+    gives: 02000000i
+  - animal: hedgehog
+    bridgeLevel: 3
+    gives: 030000000400000005000000i
+  orderPayments:
+  - resource: 0
+    baseAmount: 20
+  orderRepeatWeight: 0.25
+  orderRewardFactor: 0.85
+  orderAmountPerLevel: 0.08
+  orderXpBase: 10
+  orderXpPerLevel: 0.05
+  orderCooldownBaseSeconds: 1200
+  orderCooldownPerLevelSeconds: 1200
+  orderCooldownMaxSeconds: 14400
+  dailyOrderWood: 120
+  dailyOrderXpFactor: 3
+  taskSlotUnlockLevels: 0100000002000000040000000600000008000000i
   forestMaxBeavers: 0
   buildPowerExponent: 0.5
   marketOffers:
@@ -248,128 +387,10 @@ MonoBehaviour:
   - resource: 5
     sources:
     - dam_log
-  trustedForwardJumpMaxSeconds: 3600
-  longTimerThresholdSeconds: 3600
-  maxBuildSeconds: 86400
-  maxExpeditionSeconds: 432000
-  offlineRefillCapSeconds: 28800
-  timeServers:
-  - https://www.google.com
-  - https://www.cloudflare.com
-  - https://www.microsoft.com
-  timeSyncTimeoutSeconds: 5
-  timeSyncMinIntervalSeconds: 60
-  storageBase: 200
-  storagePerLevel: 100
-  storageOverrides: []
-  storageBuildingMultiplier: 1
-  bridgeCount: 2
-  bridgeLevels:
-  - woodCost: 50
-    buildSeconds: 240
-    requiredPlayerLevel: 1
-    maxBuilders: 5
-    xpReward: 30
-    tollPerCrossing: 0.6
-    tollIntervalSeconds: 20
-    guests:
-    - animal: mouse
-      resource: 1
-      amount: 1
-    - animal: squirrel
-      resource: 2
-      amount: 1
-    walkLine: 0.82
-    sourceId: dam_twig
-  - woodCost: 120
-    buildSeconds: 480
-    requiredPlayerLevel: 2
-    maxBuilders: 5
-    xpReward: 50
-    tollPerCrossing: 0.5
-    tollIntervalSeconds: 15
-    guests:
-    - animal: mouse
-      resource: 1
-      amount: 1
-    - animal: squirrel
-      resource: 2
-      amount: 1
-    walkLine: 0.82
-    sourceId: dam_twig
-  - woodCost: 200
-    buildSeconds: 900
-    requiredPlayerLevel: 3
-    maxBuilders: 8
-    xpReward: 80
-    tollPerCrossing: 0.44
-    tollIntervalSeconds: 15
-    guests:
-    - animal: mouse
-      resource: 1
-      amount: 1
-    - animal: squirrel
-      resource: 2
-      amount: 1
-    - animal: hedgehog
-      resource: 3
-      amount: 1
-    - animal: hedgehog
-      resource: 4
-      amount: 1
-    - animal: hare
-      resource: 5
-      amount: 1
-    walkLine: 0.58
-    sourceId: dam_log
-  - woodCost: 500
-    buildSeconds: 1800
-    requiredPlayerLevel: 5
-    maxBuilders: 5
-    xpReward: 120
-    tollPerCrossing: 0.47
-    tollIntervalSeconds: 15
-    guests:
-    - animal: mouse
-      resource: 1
-      amount: 1
-    - animal: squirrel
-      resource: 2
-      amount: 1
-    - animal: hedgehog
-      resource: 3
-      amount: 1
-    - animal: hedgehog
-      resource: 4
-      amount: 1
-    - animal: hare
-      resource: 5
-      amount: 1
-    walkLine: 0.58
-    sourceId: dam_log
-  - woodCost: 1200
-    buildSeconds: 3600
-    requiredPlayerLevel: 7
-    maxBuilders: 5
-    xpReward: 200
-    tollPerCrossing: 0.4
-    tollIntervalSeconds: 12
-    guests:
-    - animal: mouse
-      resource: 1
-      amount: 1
-    - animal: squirrel
-      resource: 2
-      amount: 1
-    - animal: hedgehog
-      resource: 3
-      amount: 1
-    - animal: hedgehog
-      resource: 4
-      amount: 1
-    - animal: hare
-      resource: 5
-      amount: 1
-    walkLine: 0.58
-    sourceId: dam_log
-  bridgeOfflineCapHours: 8
+  swayAngleDegrees: 10
+  swaysPerSecond: 2
+  chopDurationSeconds: 3
+  woodPerChop: 1
+  tapReductionSeconds: 0.5
+  offlineCapHours: 8
+  offlineEfficiency: 1

@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -13,7 +12,6 @@ namespace BeaverTown
     /// </summary>
     public class TripWindows : MonoBehaviour
     {
-        const float FakeAdSeconds = 2f;
         const float ButtonSide = 225f;
         const float ButtonRow = -205f;
 
@@ -26,10 +24,10 @@ namespace BeaverTown
         TripManager trips;
         BridgeManager bridge;
         GameObject root;
-        GameObject adPanel;
         GameObject stepper;
         TMP_Text titleText;
         TMP_Text bodyText;
+        TMP_Text adNote; // under a grey ad button: why there is no ad
         TMP_Text countText;
         Button minusButton;
         Button plusButton;
@@ -113,9 +111,11 @@ namespace BeaverTown
             boostTrip = trip;
             titleText.text = Texts.Get("trip.boostTitle");
             SetButtons(Texts.Get("boost.watch"), Texts.Get("boost.no"));
+            RaiseButtons();
             stepper.SetActive(false);
-            OpenRoot();
+            adRunning = false;
             RefreshBoost();
+            OpenRoot();
         }
 
         /// <summary>The window of a bridge: build or upgrade, boost, or (at the highest level) its information.</summary>
@@ -141,9 +141,11 @@ namespace BeaverTown
                 mode = Mode.BridgeBoost;
                 titleText.text = Texts.Get("bridge.boostTitle");
                 SetButtons(Texts.Get("boost.watch"), Texts.Get("boost.no"));
+                RaiseButtons();
                 stepper.SetActive(false);
-                OpenRoot();
+                adRunning = false;
                 RefreshBridgeBoost();
+                OpenRoot();
             }
             else if (kind == BridgeWindow.Max)
             {
@@ -205,7 +207,6 @@ namespace BeaverTown
 
         void OpenRoot()
         {
-            adPanel.SetActive(false);
             adRunning = false;
             root.SetActive(true);
             IsOpen = true;
@@ -316,7 +317,7 @@ namespace BeaverTown
                             Texts.Get("trip.boostLeft", TimeFormatter.Format(remaining), TimeFormatter.Format(after)) +
                             (bridge.WaitingForAnimals ? "\n" + Texts.Get("bridge.waitAnimals") : "") +
                             (bridge.NeedsConnection ? "\n" + Texts.Get("time.connect") : "");
-            primaryButton.interactable = !bridge.Boosted && remaining > 0.0 && !adRunning;
+            RefreshAdButton(!bridge.Boosted && remaining > 0.0);
         }
 
         void RefreshBoost()
@@ -324,6 +325,7 @@ namespace BeaverTown
             double remaining = trips.RemainingSeconds(boostTrip);
             double after = remaining * Mathf.Clamp01(trips.BoostFactor);
             bodyText.text = Texts.Get("trip.boostLeft", TimeFormatter.Format(remaining), TimeFormatter.Format(after));
+            RefreshAdButton(true);
         }
 
         // ---- button actions ----
@@ -349,17 +351,17 @@ namespace BeaverTown
                     break;
                 case Mode.Boost:
                     Trip tripToBoost = boostTrip;
-                    StartCoroutine(FakeAdRoutine(() =>
+                    WatchAd(() =>
                     {
                         // The trip may have ended during the ad: then there is nothing to boost.
                         if (tripToBoost != null && trips.IsRunning(tripToBoost)) trips.Boost(tripToBoost);
-                    }));
+                    });
                     break;
                 case Mode.BridgeBoost:
-                    StartCoroutine(FakeAdRoutine(() =>
+                    WatchAd(() =>
                     {
                         if (bridge.Phase == BridgePhase.Building) bridge.Boost();
-                    }));
+                    });
                     break;
                 case Mode.BuildBridge:
                     int builders = count;
@@ -384,18 +386,26 @@ namespace BeaverTown
             Close();
         }
 
-        IEnumerator FakeAdRoutine(Action afterAd)
+        // The ad is a choice: without one nothing happens and the window stays as it was.
+        void WatchAd(Action afterAd)
         {
+            if (!RewardedAds.Current.Available) return;
             adRunning = true;
             primaryButton.interactable = false;
             secondaryButton.interactable = false;
-            adPanel.SetActive(true);
-            yield return new WaitForSecondsRealtime(FakeAdSeconds);
-            adPanel.SetActive(false);
+            RewardedAds.Current.Show(watched =>
+            {
+                if (watched) afterAd();
+                adRunning = false;
+                Close();
+            });
+        }
 
-            afterAd();
-            adRunning = false;
-            Close();
+        void RefreshAdButton(bool wanted)
+        {
+            AdButtonState state = RewardedAds.Button(wanted && !adRunning);
+            adNote.text = state.NoteKey == null ? "" : Texts.Get(state.NoteKey);
+            primaryButton.interactable = state.Enabled;
         }
 
         // ---- building the windows from code ----
@@ -403,6 +413,7 @@ namespace BeaverTown
         void SetButtons(string primary, string secondary)
         {
             primaryLabel.text = primary;
+            adNote.text = "";
             primaryButton.gameObject.SetActive(true);
             primaryButton.interactable = true;
             primaryRect.anchoredPosition = new Vector2(secondary == null ? 0f : -ButtonSide, ButtonRow);
@@ -414,6 +425,12 @@ namespace BeaverTown
                 secondaryButton.interactable = true;
                 secondaryRect.anchoredPosition = new Vector2(ButtonSide, ButtonRow);
             }
+        }
+
+        void RaiseButtons()
+        {
+            primaryRect.anchoredPosition = new Vector2(AdLayout.WindowButtonX, AdLayout.WindowButtonY);
+            secondaryRect.anchoredPosition = new Vector2(-AdLayout.WindowButtonX, AdLayout.WindowButtonY);
         }
 
         void EnsureBuilt()
@@ -429,7 +446,7 @@ namespace BeaverTown
             RectTransform dim = UiKit.MakeImage("Dim", root.transform, new Color(0f, 0f, 0f, 0.65f), Vector2.zero, center, Vector2.zero, true);
             UiKit.Stretch(dim);
 
-            Transform panel = UiKit.MakePicture("Panel", dim, UiSkin.PlainWindow, new Vector2(1180f, 720f), Vector2.zero, 85f, true).transform;
+            Transform panel = UiKit.MakePicture("Panel", dim, UiSkin.PlainWindow, new Vector2(AdLayout.WindowWidth, AdLayout.WindowHeight), Vector2.zero, 85f, true).transform;
             titleText = UiKit.MakeText("Title", panel, "", 60, UiKit.Ink, new Vector2(960f, 90f), center, new Vector2(0f, 220f), TextAnchor.MiddleCenter, true);
             UiKit.Shrink(titleText, 34f);
             bodyText = UiKit.MakeText("Body", panel, "", 40, UiKit.Ink, new Vector2(950f, 210f), center, new Vector2(0f, 70f), TextAnchor.MiddleCenter);
@@ -453,17 +470,12 @@ namespace BeaverTown
                 new Vector2(420f, 110f), center, new Vector2(ButtonSide, ButtonRow), 40, out secondaryLabel);
             primaryRect = (RectTransform)primaryButton.transform;
             secondaryRect = (RectTransform)secondaryButton.transform;
+            adNote = UiKit.MakeText("AdNote", panel, "", AdLayout.WindowNoteSize, UiKit.Ink, new Vector2(AdLayout.WindowNote.Width, AdLayout.WindowNote.Height), center,
+                new Vector2(AdLayout.WindowNote.X + AdLayout.WindowNote.Width * 0.5f, AdLayout.WindowNote.Y + AdLayout.WindowNote.Height * 0.5f), TextAnchor.MiddleCenter);
+            UiKit.Shrink(adNote, 18f);
             primaryButton.onClick.AddListener(OnPrimary);
             secondaryButton.onClick.AddListener(OnSecondary);
 
-            // The fake ad: clearly marked as a placeholder.
-            RectTransform ad = UiKit.MakeImage("PlaceholderAd", root.transform, new Color(0.1f, 0.05f, 0.2f, 0.95f), Vector2.zero, center, Vector2.zero, true);
-            UiKit.Stretch(ad);
-            UiKit.MakeText("AdTitle", ad, Texts.Get("ad.title"), 96, Color.white, new Vector2(1400f, 140f), center, new Vector2(0f, 60f), TextAnchor.MiddleCenter, true);
-            UiKit.MakeText("AdNote", ad, Texts.Get("ad.note"), 44, new Color(1f, 0.85f, 0.3f), new Vector2(1400f, 80f), center, new Vector2(0f, -60f), TextAnchor.MiddleCenter);
-            adPanel = ad.gameObject;
-
-            adPanel.SetActive(false);
             root.SetActive(false);
         }
     }

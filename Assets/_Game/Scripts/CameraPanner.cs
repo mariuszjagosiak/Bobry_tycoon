@@ -51,6 +51,12 @@ namespace BeaverTown
             target = Mathf.Max(target, MinZoom);
             TapInput.ThresholdFraction = config.tapThreshold;
             TapInput.Poll();
+            if (Connection.Stopped)
+            {
+                pan.Stop();
+                target = zoom;
+                return;
+            }
 
             if (TapInput.Pinching)
             {

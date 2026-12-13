@@ -21,14 +21,11 @@ namespace BeaverTown
         bool tollPending;
         bool ready;
 
-        /// <summary>Loads the save and starts the game. Runs in Awake, before the first Start.</summary>
+        /// <summary>Loads the save and starts the game.</summary>
         public void Init(GameBalanceData balance, WoodWallet woodWallet)
         {
             wallet = woodWallet;
             Transform world = wallet.transform.parent;
-            GameClock.Reset();
-            GameClock.Clock.ForwardJumpMax = balance.trustedForwardJumpMaxSeconds;
-            foreach (string problem in balance.TimeLimitProblems()) Debug.LogWarning("GameBalance: " + problem);
 
             saveSystem = gameObject.AddComponent<SaveSystem>();
             trips = gameObject.AddComponent<TripManager>();
@@ -53,6 +50,9 @@ namespace BeaverTown
             wallet.Store.CapacityProvider = type => balance.StorageCapacity(type, progress.Level);
 
             // Everything that listens is created before the trips and the bridges start.
+            RewardedAds.Current = gameObject.AddComponent<FakeRewardedAds>();
+            // Without a network there is no ad, even before the next check of the time notices it.
+            RewardedAds.NetworkUp = () => Application.internetReachability != NetworkReachability.NotReachable;
             var windows = gameObject.AddComponent<TripWindows>();
             windows.Init(trips);
             gameObject.AddComponent<TripVisuals>().Init(trips, world);
@@ -118,7 +118,6 @@ namespace BeaverTown
             saveSystem.Resumed += trips.OnResumed;
             foreach (BridgeManager b in bridges) saveSystem.Resumed += b.OnResumed;
             saveSystem.Resumed += progress.OnResumed;
-            gameObject.AddComponent<TimeSync>().Init(balance);
         }
 
         void UnlockSources(BridgeManager bridge)

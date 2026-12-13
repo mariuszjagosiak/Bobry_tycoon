@@ -54,6 +54,19 @@ namespace BeaverTown
         [Min(1)] public int timeSyncTimeoutSeconds = 5;
         [Min(0f)] public double timeSyncMinIntervalSeconds = 60;
 
+        [Header("Connection")]
+        [Tooltip("While the game runs it asks for the time this often.")]
+        [Min(10f)] public double syncIntervalSeconds = 300;
+
+        [Tooltip("Attempts that fail for this long stop the game until a server answers.")]
+        [Min(0f)] public double connectionGraceSeconds = 300;
+
+        [Tooltip("At the start: after this long without an answer the \"Connection required\" screen shows.")]
+        [Min(1f)] public double connectionTimeoutSeconds = 10;
+
+        [Tooltip("While the game is stopped it asks again this often.")]
+        [Min(1f)] public double connectionRetrySeconds = 10;
+
         /// <summary>What breaks the limits of the times (empty = all is well).</summary>
         public List<string> TimeLimitProblems()
         {
@@ -63,7 +76,7 @@ namespace BeaverTown
                 if (all[i].buildSeconds > maxBuildSeconds) problems.Add("bridge level " + (i + 1) + " takes " + all[i].buildSeconds + " s");
             if (tripDurationSeconds > maxExpeditionSeconds) problems.Add("a trip takes " + tripDurationSeconds + " s");
             if (longTimerThresholdSeconds <= 0 || maxBuildSeconds <= 0 || maxExpeditionSeconds <= 0) problems.Add("a limit is not above 0");
-            if (orderCooldownMax > offlineRefillCapSeconds) problems.Add("an order waits longer than one absence can make up for");
+            if (orderCooldownMaxSeconds > offlineRefillCapSeconds) problems.Add("an order waits longer than one absence can make up for");
             return problems;
         }
 
@@ -120,13 +133,13 @@ namespace BeaverTown
         [Min(1.01f)] public float xpGrowthAfterTable = 1.8f;
 
         [Header("Orders")]
-        [Tooltip("The most orders at once. Each animal has at most one.")]
+        [Tooltip("The order slots; each draws one of the animals that can come.")]
         [Min(1)] public int orderSlots = 3;
 
-        [Tooltip("NOT USED any more (the animal orders use orderCooldownSeconds).")]
+        [Tooltip("NOT USED any more (the animal orders use orderCooldownBaseSeconds).")]
         [Min(0f)] public float orderRefillSeconds = 30f;
 
-        [Tooltip("NOT USED any more (the animal orders use orderCooldownSeconds).")]
+        [Tooltip("NOT USED any more (the animal orders use orderCooldownBaseSeconds).")]
         [Min(0f)] public float orderSkipCooldownSeconds = 300f;
 
         [Tooltip("NOT USED any more: the old orders without animals.")]
@@ -138,6 +151,9 @@ namespace BeaverTown
         [Tooltip("What the animals ask for and how much at player level 1.")]
         public List<OrderPayment> orderPayments = AnimalOrderRules.DefaultPayments();
 
+        [Tooltip("An animal that already asks in another slot is drawn with this weight (the others with 1).")]
+        [Range(0f, 1f)] public double orderRepeatWeight = 0.25;
+
         [Tooltip("The animal gives back this part of the value (tradeValues) of what it gets.")]
         public double orderRewardFactor = 0.85;
 
@@ -148,10 +164,14 @@ namespace BeaverTown
         public double orderXpBase = 10;
         public double orderXpPerLevel = 0.05;
 
-        [Tooltip("Seconds until the next order of an animal at level 1, more for every level, and the most.")]
-        public double orderCooldownSeconds = 240;
-        public double orderCooldownPerLevel = 20;
-        public double orderCooldownMax = 900;
+        [Tooltip("Seconds an order slot waits for a new order: at player level 1, more for every level, and the most.")]
+        public double orderCooldownBaseSeconds = 1200;
+        public double orderCooldownPerLevelSeconds = 1200;
+        public double orderCooldownMaxSeconds = 14400;
+
+        [Tooltip("The daily order of two or more animals: wood at player level 1 and its xp as a multiple of a usual order.")]
+        public double dailyOrderWood = 120;
+        public double dailyOrderXpFactor = 3;
 
         /// <summary>The numbers of the animal orders.</summary>
         public AnimalOrderRules GetOrderRules() => new AnimalOrderRules
@@ -159,8 +179,9 @@ namespace BeaverTown
             Species = orderSpecies != null && orderSpecies.Count > 0 ? orderSpecies : AnimalOrderRules.DefaultSpecies(),
             Payments = orderPayments != null && orderPayments.Count > 0 ? orderPayments : AnimalOrderRules.DefaultPayments(),
             Rates = new MarketRates(tradeValues, marketFee),
-            RewardFactor = orderRewardFactor, AmountPerLevel = orderAmountPerLevel, XpBase = orderXpBase, XpPerLevel = orderXpPerLevel,
-            CooldownSeconds = orderCooldownSeconds, CooldownPerLevel = orderCooldownPerLevel, CooldownMax = orderCooldownMax
+            RepeatWeight = orderRepeatWeight, RewardFactor = orderRewardFactor, AmountPerLevel = orderAmountPerLevel, XpBase = orderXpBase, XpPerLevel = orderXpPerLevel,
+            CooldownSeconds = orderCooldownBaseSeconds, CooldownPerLevel = orderCooldownPerLevelSeconds, CooldownMax = orderCooldownMaxSeconds,
+            DailyAmount = dailyOrderWood, DailyXpFactor = dailyOrderXpFactor
         };
 
         /// <summary>The xp table (the built-in one if the list is empty).</summary>

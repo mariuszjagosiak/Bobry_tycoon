@@ -128,6 +128,13 @@ namespace BeaverTown
             state.AnchorUtc += seconds;
             state.MaxSeenUtc += seconds;
         }
+
+        /// <summary>Development tools only: forward to just after the next midnight UTC.</summary>
+        public void DevNewDay()
+        {
+            double now = Now();
+            DevShift((Math.Floor(now / 86400.0) + 1.0) * 86400.0 - now + 1.0);
+        }
 #endif
     }
 

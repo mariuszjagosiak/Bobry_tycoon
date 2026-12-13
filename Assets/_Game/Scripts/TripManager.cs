@@ -30,7 +30,8 @@ namespace BeaverTown
 
         public static double NowSeconds()
         {
-            return GameClock.Now; // the trusted time, never the clock of the device alone
+            // The trusted time, never the clock of the device alone; it stands still while the game is stopped.
+            return Connection.Gate == null ? GameClock.Now : Connection.Gate.GameTime(GameClock.Now);
         }
 
         /// <summary>The beavers and trips. The Twig Dam builders share the same beavers.</summary>
@@ -128,7 +129,7 @@ namespace BeaverTown
 
         void Update()
         {
-            if (logic == null || Time.unscaledTime < nextCheck) return;
+            if (logic == null || Connection.Stopped || Time.unscaledTime < nextCheck) return;
             nextCheck = Time.unscaledTime + CheckInterval;
             FinishDue(true);
         }

@@ -7,7 +7,7 @@ namespace BeaverTown
 {
     /// <summary>
     /// Turns SaveData into JSON text and back (no Unity code, testable outside Unity).
-    /// Reads version 1 (wood and time only), 2 (also beavers and trips) 3 (also acorns, nuts and the dam) 4 (also the builders), 5 (also xp and orders) and 6 (also apples, mushrooms, carrots and the Log Dam) and 7 (two upgradable bridges instead of the dams) and 8 (also the tasks of the buildings, paused or running). 9 has the animal of an order. 10 adds the game clock and the start of a task (SaveFile adds the check sum). Writes version 10.
+    /// Reads version 1 (wood and time only), 2 (also beavers and trips) 3 (also acorns, nuts and the dam) 4 (also the builders), 5 (also xp and orders) and 6 (also apples, mushrooms, carrots and the Log Dam) and 7 (two upgradable bridges instead of the dams) and 8 (also the tasks of the buildings, paused or running). 9 has the animal of an order. 10 adds the game clock and the start of a task (SaveFile adds the check sum). 11 has orders of any animal in every slot and the daily order. 12 has the daily order in one of the slots. Writes version 12.
     /// TryParse never throws: a bad text just returns false.
     /// </summary>
     public static class SaveCodec
@@ -80,31 +80,10 @@ namespace BeaverTown
             {
                 sb.Append(firstOrder ? "\n" : ",\n");
                 firstOrder = false;
-                sb.Append("    { \"slot\": ").Append(Int(o.slot)).Append(", \"templateId\": ").Append(Str(o.templateId));
-                if (!string.IsNullOrEmpty(o.animal)) sb.Append(", \"animal\": ").Append(Str(o.animal)); // version 9
-                if (o.boosted) sb.Append(", \"boosted\": true");
-                sb.Append(", \"xpReward\": ").Append(Num(o.xpReward)).Append(", \"state\": \"").Append(o.state.ToString());
-                sb.Append("\", \"waitEndUtc\": ").Append(Int(o.waitEndUtc)).Append(", \"waitTotalSeconds\": ").Append(Int(o.waitTotalSeconds));
-                sb.Append(", \"requirements\": [");
-                for (int i = 0; i < o.requirements.Count; i++)
-                {
-                    if (i > 0) sb.Append(", ");
-                    sb.Append("{ \"resource\": \"").Append(o.requirements[i].resource.ToString()).Append("\", \"amount\": ").Append(Num(o.requirements[i].amount)).Append(" }");
-                }
-                sb.Append("]");
-                if (o.rewards != null && o.rewards.Count > 0) // optional
-                {
-                    sb.Append(", \"rewards\": [");
-                    for (int i = 0; i < o.rewards.Count; i++)
-                    {
-                        if (i > 0) sb.Append(", ");
-                        sb.Append("{ \"resource\": \"").Append(o.rewards[i].resource.ToString()).Append("\", \"amount\": ").Append(Num(o.rewards[i].amount)).Append(" }");
-                    }
-                    sb.Append("]");
-                }
-                sb.Append(" }");
+                AppendOrder(sb, o);
             }
             sb.Append(firstOrder ? "],\n" : "\n  ],\n");
+            sb.Append("  \"dailyDay\": ").Append(Int(data.dailyDay)).Append(",\n");
             sb.Append("  \"nextTripId\": ").Append(Int(data.nextTripId)).Append(",\n");
 
             sb.Append("  \"beavers\": [");
@@ -337,35 +316,86 @@ namespace BeaverTown
             result.orders = new List<OrderSlot>();
             foreach (object item in orderList)
             {
-                var d = item as Dictionary<string, object>;
-                if (d == null || !GetLong(d, "slot", out long slot) || slot < 0 || slot > 1000
-                    || !(Get(d, "templateId") is string templateId)
-                    || !GetNumber(d, "xpReward", out double reward) || reward < 0.0
-                    || !(Get(d, "state") is string stateName) || !Enum.TryParse(stateName, false, out OrderState state) || !Enum.IsDefined(typeof(OrderState), state)
-                    || !GetLong(d, "waitEndUtc", out long waitEnd) || waitEnd < 0
-                    || !GetLong(d, "waitTotalSeconds", out long waitTotal) || waitTotal < 0
-                    || !(Get(d, "requirements") is List<object> reqList))
-                { error = "bad order entry"; return false; }
-
-                var order = new OrderSlot { slot = (int)slot, templateId = templateId, xpReward = reward, state = state,
-                                            waitEndUtc = waitEnd, waitTotalSeconds = waitTotal };
-                if (d.TryGetValue("animal", out object animal))
-                {
-                    if (!(animal is string name)) { error = "bad order animal"; return false; }
-                    order.animal = name;
-                }
-                if (d.TryGetValue("boosted", out object boosted))
-                {
-                    if (!(boosted is bool once)) { error = "bad order boost"; return false; }
-                    order.boosted = once;
-                }
-                if (!ReadAmounts(reqList, order.requirements)) { error = "bad order requirement"; return false; }
-                if (d.TryGetValue("rewards", out object rewards)
-                    && (!(rewards is List<object> rewardList) || !ReadAmounts(rewardList, order.rewards)))
-                { error = "bad order reward"; return false; }
+                if (!ReadOrder(item, false, out OrderSlot order, out error)) return false;
                 result.orders.Add(order);
             }
+            if (root.ContainsKey("dailyDay"))
+            {
+                if (!GetLong(root, "dailyDay", out long day) || day < 0) { error = "bad daily day"; return false; }
+                result.dailyDay = day;
+            }
+            if (root.TryGetValue("daily", out object daily))
+            {
+                if (!ReadOrder(daily, true, out OrderSlot order, out error)) return false;
+                result.daily = order;
+            }
             return true;
+        }
+
+        static bool ReadOrder(object item, bool daily, out OrderSlot order, out string error)
+        {
+            order = null;
+            error = null;
+            var d = item as Dictionary<string, object>;
+            if (d == null || !GetLong(d, "slot", out long slot) || slot < (daily ? -1 : 0) || slot > 1000
+                || !(Get(d, "templateId") is string templateId)
+                || !GetNumber(d, "xpReward", out double reward) || reward < 0.0
+                || !(Get(d, "state") is string stateName) || !Enum.TryParse(stateName, false, out OrderState state) || !Enum.IsDefined(typeof(OrderState), state)
+                || !GetLong(d, "waitEndUtc", out long waitEnd) || waitEnd < 0
+                || !GetLong(d, "waitTotalSeconds", out long waitTotal) || waitTotal < 0
+                || !(Get(d, "requirements") is List<object> reqList))
+            { error = "bad order entry"; return false; }
+
+            order = new OrderSlot { slot = (int)slot, templateId = templateId, xpReward = reward, state = state,
+                                        waitEndUtc = waitEnd, waitTotalSeconds = waitTotal };
+            if (d.TryGetValue("animal", out object animal))
+            {
+                if (!(animal is string name)) { error = "bad order animal"; return false; }
+                order.animal = name;
+            }
+            if (d.TryGetValue("boosted", out object boosted))
+            {
+                if (!(boosted is bool once)) { error = "bad order boost"; return false; }
+                order.boosted = once;
+            }
+            if (d.TryGetValue("daily", out object isDaily))
+            {
+                if (!(isDaily is bool one)) { error = "bad order daily"; return false; }
+                order.daily = one;
+            }
+            if (!ReadAmounts(reqList, order.requirements)) { error = "bad order requirement"; return false; }
+            if (d.TryGetValue("rewards", out object rewards)
+                && (!(rewards is List<object> rewardList) || !ReadAmounts(rewardList, order.rewards)))
+            { error = "bad order reward"; return false; }
+            return true;
+        }
+
+        static void AppendOrder(StringBuilder sb, OrderSlot o)
+        {
+            sb.Append("    { \"slot\": ").Append(Int(o.slot)).Append(", \"templateId\": ").Append(Str(o.templateId));
+            if (!string.IsNullOrEmpty(o.animal)) sb.Append(", \"animal\": ").Append(Str(o.animal)); // version 9
+            if (o.boosted) sb.Append(", \"boosted\": true");
+            if (o.daily) sb.Append(", \"daily\": true"); // version 12
+            sb.Append(", \"xpReward\": ").Append(Num(o.xpReward)).Append(", \"state\": \"").Append(o.state.ToString());
+            sb.Append("\", \"waitEndUtc\": ").Append(Int(o.waitEndUtc)).Append(", \"waitTotalSeconds\": ").Append(Int(o.waitTotalSeconds));
+            sb.Append(", \"requirements\": [");
+            for (int i = 0; i < o.requirements.Count; i++)
+            {
+                if (i > 0) sb.Append(", ");
+                sb.Append("{ \"resource\": \"").Append(o.requirements[i].resource.ToString()).Append("\", \"amount\": ").Append(Num(o.requirements[i].amount)).Append(" }");
+            }
+            sb.Append("]");
+            if (o.rewards != null && o.rewards.Count > 0) // optional
+            {
+                sb.Append(", \"rewards\": [");
+                for (int i = 0; i < o.rewards.Count; i++)
+                {
+                    if (i > 0) sb.Append(", ");
+                    sb.Append("{ \"resource\": \"").Append(o.rewards[i].resource.ToString()).Append("\", \"amount\": ").Append(Num(o.rewards[i].amount)).Append(" }");
+                }
+                sb.Append("]");
+            }
+            sb.Append(" }");
         }
 
         static bool ReadAmounts(List<object> list, List<OrderRequirement> into)

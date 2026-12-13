@@ -43,8 +43,6 @@ namespace BeaverTown
             SaveData data = SaveFile.Read(directory, warnings);
             foreach (string warning in warnings) Debug.LogWarning("Save: " + warning);
             if (data != null) LastSavedUtc = data.lastSavedUtc;
-            // An older save has no clock: it knows at least when it was written.
-            GameClock.Clock.Load(data == null ? null : data.clock ?? new ClockState { MaxSeenUtc = data.lastSavedUtc });
             return data;
         }
 
@@ -71,8 +69,12 @@ namespace BeaverTown
             dirty = true;
         }
 
+        /// <summary>The game goes on after a stop: the same as after a pause.</summary>
+        public void RaiseResumed() => Resumed?.Invoke();
+
         void Update()
         {
+            if (Connection.Stopped) return;
             float sinceSave = Time.unscaledTime - lastSaveTime;
             if (dirty && sinceSave >= MinSecondsBetweenChangeSaves) SaveNow();
             else if (sinceSave >= AutoSaveSeconds) SaveNow();
@@ -85,7 +87,7 @@ namespace BeaverTown
             else
             {
                 GameClock.Woke();
-                Resumed?.Invoke();
+                if (!Connection.Stopped) Resumed?.Invoke();
             }
         }
 

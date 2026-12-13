@@ -32,6 +32,13 @@ static class AnimalOrderTests
         Orders(asset);
         Cooldowns();
         Saves();
+        Daily();
+        Badge();
+        AdNotes();
+        AdButtons();
+        Window();
+        Repeats(asset);
+        NewDay();
         Table();
     }
 
@@ -111,23 +118,37 @@ static class AnimalOrderTests
     static void Orders(string asset)
     {
         AnimalOrderRules rules = B.GetOrderRules();
-        string text = File.ReadAllText(asset).Replace("\r\n", "\n");
+        // Unity may write a packed list with an "i" after it.
+        string text = Regex.Replace(File.ReadAllText(asset).Replace("\r\n", "\n"), "([0-9a-f]{8})i\n", "$1\n");
         foreach (string line in new[] { "  orderSlots: 3", "  - animal: mouse\n    bridgeLevel: 1\n    gives: 01000000", "  - animal: squirrel\n    bridgeLevel: 1\n    gives: 02000000",
                                         "  - animal: hedgehog\n    bridgeLevel: 3\n    gives: 030000000400000005000000", "  orderPayments:\n  - resource: 0\n    baseAmount: 20",
                                         "  orderRewardFactor: 0.85", "  orderAmountPerLevel: 0.08", "  orderXpBase: 10", "  orderXpPerLevel: 0.05",
-                                        "  orderCooldownSeconds: 240", "  orderCooldownPerLevel: 20", "  orderCooldownMax: 900" })
+                                        "  orderCooldownBaseSeconds: 1200", "  orderCooldownPerLevelSeconds: 1200", "  orderCooldownMaxSeconds: 14400",
+                                        "  dailyOrderWood: 120", "  dailyOrderXpFactor: 3" })
             Check(text.Contains(line + "\n"), "asset has " + line);
         Check(rules.Species.Select(s => s.animal).SequenceEqual(new[] { "mouse", "squirrel", "hedgehog" }), "three species");
         var market = new MarketRates(B.tradeValues, B.marketFee);
 
-        // No bridge: nothing. Levels 1 and 2: mouse and squirrel. From 3 the hedgehog.
+        // No bridge: nothing. Every slot draws from the animals that can come.
         Check(Board(1, 0).Slots.All(s => s.state == OrderState.Waiting), "no bridge, no orders");
-        for (int bridge = 1; bridge <= 5; bridge++)
+        foreach (var pair in new[] { (bridge: 1, kinds: new[] { "mouse", "squirrel" }), (bridge: 3, kinds: new[] { "mouse", "squirrel", "hedgehog" }) })
         {
-            var slots = Board(5, bridge).Slots;
-            Check(slots[0].animal == "mouse" && slots[1].animal == "squirrel", "mouse and squirrel at bridge " + bridge);
-            Check((slots[2].state == OrderState.Active) == (bridge >= 3), "hedgehog from bridge 3, now " + bridge);
+            var seen = new HashSet<string>();
+            bool twice = false;
+            for (int seed = 0; seed < 200; seed++)
+            {
+                var slots = Board(5, pair.bridge, seed).Slots;
+                Check(slots.Count == 3 && slots.All(s => s.state == OrderState.Active), "three orders at once");
+                foreach (var s in slots) seen.Add(s.animal);
+                twice |= slots.Select(s => s.animal).Distinct().Count() < 3;
+            }
+            Check(seen.SetEquals(pair.kinds) && twice, "bridge " + pair.bridge + ": only unlocked animals, the same one may come twice");
         }
+        var alone = B.GetOrderRules();
+        alone.Species = new List<OrderSpecies> { new OrderSpecies("mouse", 1, ResourceType.Acorns), new OrderSpecies("squirrel", 2, ResourceType.Nuts) };
+        var mice = OrderBoard.FromSave((IList<OrderSlot>)null, 3);
+        mice.RefillAnimals(0, alone, 1, 1, t => 200, new Random(3));
+        Check(mice.Slots.All(s => s.animal == "mouse"), "one kind unlocked: all three are mice");
 
         var hedgehog = new HashSet<ResourceType>();
         for (int level = 1; level <= 120; level++)
@@ -146,9 +167,9 @@ static class AnimalOrderTests
                 Check(0.85 > 1 - B.marketFee && get.amount >= market.Received(pay.resource, get.resource, pay.amount), "not worse than the market, level " + level);
                 Check(pay.amount <= limit && get.amount <= B.StorageCapacity(get.resource, level), "inside the store");
                 Check(o.xpReward == Math.Round(10 * (1 + 0.05 * (level - 1)) + 1e-9, MidpointRounding.AwayFromZero), "xp at level " + level + ": " + o.xpReward);
-                if (i == 0) Check(get.resource == ResourceType.Acorns, "mouse gives acorns");
-                if (i == 1) Check(get.resource == ResourceType.Nuts, "squirrel gives nuts");
-                if (i == 2) hedgehog.Add(get.resource);
+                if (o.animal == "mouse") Check(get.resource == ResourceType.Acorns, "mouse gives acorns");
+                if (o.animal == "squirrel") Check(get.resource == ResourceType.Nuts, "squirrel gives nuts");
+                if (o.animal == "hedgehog") hedgehog.Add(get.resource);
             }
         }
         Check(hedgehog.SetEquals(new[] { ResourceType.Apples, ResourceType.Mushrooms, ResourceType.Carrots }), "the hedgehog gives all three");
@@ -173,19 +194,20 @@ static class AnimalOrderTests
         w.Set(ResourceType.Wood, 19);
         Check(!board.TryDeliver(0, w, 1000, rules.Cooldown(1), out double xp, out string error) && error == "not enough resources", "19 wood is not enough");
         w.Set(ResourceType.Wood, 20);
-        w.Set(ResourceType.Acorns, 198);
+        ResourceType paid = board.Slots[0].rewards[0].resource;
+        w.Set(paid, 198);
         Check(!board.RewardFits(0, w) && !board.CanDeliver(0, w), "storage full");
-        w.Set(ResourceType.Acorns, 197);
-        Check(board.TryDeliver(0, w, 1000, rules.Cooldown(1), out xp, out error) && xp == 10 && w.Get(ResourceType.Wood) == 0 && w.Get(ResourceType.Acorns) == 200, "delivered");
-        Check(board.Slots[0].state == OrderState.Waiting && board.Slots[0].waitEndUtc == 1240, "waits 4 minutes");
-        Check(!board.RefillAnimals(1239, rules, 1, 1, t => 200, new Random(1)), "not before");
-        Check(board.RefillAnimals(1240, rules, 1, 1, t => 200, new Random(1)) && board.Slots[0].state == OrderState.Active, "a new one after");
-        Check(board.TrySkip(1, 2000, rules.Cooldown(1), out _) && board.Slots[1].waitEndUtc == 2240, "skip waits the same");
+        w.Set(paid, 197);
+        Check(board.TryDeliver(0, w, 1000, rules.Cooldown(1), out xp, out error) && xp == 10 && w.Get(ResourceType.Wood) == 0 && w.Get(paid) == 200, "delivered");
+        Check(board.Slots[0].state == OrderState.Waiting && board.Slots[0].waitEndUtc == 2200, "waits 20 minutes");
+        Check(!board.RefillAnimals(2199, rules, 1, 1, t => 200, new Random(1)), "not before");
+        Check(board.RefillAnimals(2200, rules, 1, 1, t => 200, new Random(1)) && board.Slots[0].state == OrderState.Active, "a new one after");
+        Check(board.TrySkip(1, 3000, rules.Cooldown(1), out _) && board.Slots[1].waitEndUtc == 4200, "skip waits the same");
 
         // A long time away: each slot holds one order, orders that wait stay as they are.
         var before = board.ToSave();
         board.RefillAnimals(10000000, rules, 1, 1, t => 200, new Random(9));
-        Check(board.Slots.Count == 3 && board.Slots.Count(s => s.state == OrderState.Active) == 2, "one order per animal");
+        Check(board.Slots.Count == 3 && board.Slots.Count(s => s.state == OrderState.Active) == 3, "three slots");
         Check(board.Slots[0].rewards[0].amount == before[0].rewards[0].amount && board.Slots[0].requirements[0].amount == before[0].requirements[0].amount, "a waiting order stays");
         Check(!board.RefillAnimals(20000000, rules, 1, 1, t => 200, new Random(9)), "nothing more piles up");
 
@@ -202,11 +224,11 @@ static class AnimalOrderTests
     static void Cooldowns()
     {
         AnimalOrderRules rules = B.GetOrderRules();
-        Check(rules.Cooldown(1) == 240, "level 1");
-        Check(rules.Cooldown(5) == 320, "level 5");
-        Check(rules.Cooldown(20) == 620, "level 20");
-        Check(rules.Cooldown(100) == 900, "level 100");
-        Check(rules.Cooldown(34) == 900 && rules.Cooldown(33) == 880, "the most");
+        Check(rules.Cooldown(1) == 1200, "level 1");
+        Check(rules.Cooldown(3) == 3600, "level 3");
+        Check(rules.Cooldown(6) == 7200, "level 6");
+        Check(rules.Cooldown(12) == 14400, "level 12");
+        Check(rules.Cooldown(50) == 14400 && rules.Cooldown(13) == 14400 && rules.Cooldown(11) == 13200, "the most: 4 hours");
     }
 
     static void Saves()
@@ -217,10 +239,10 @@ static class AnimalOrderTests
         board.TryBoost(1, 1000, 0.5);
         var data = new SaveData { beavers = new List<Beaver>(), orders = board.ToSave(), xp = 900 };
         string json = SaveCodec.ToJson(data);
-        Check(json.Contains("\"version\": 10") && SaveCodec.TryParse(json, out SaveData back, out _) && SaveCodec.ToJson(back) == json, "orders saved");
+        Check(json.Contains("\"version\": 12") && SaveCodec.TryParse(json, out SaveData back, out _) && SaveCodec.ToJson(back) == json, "orders saved");
         SaveCodec.TryParse(json, out back, out _);
         var loaded = OrderBoard.FromData(back, 3);
-        Check(loaded.Slots[0].animal == "mouse" && loaded.Slots[0].rewards[0].amount == board.Slots[0].rewards[0].amount && loaded.Slots[2].animal == "hedgehog", "same orders");
+        Check(loaded.Slots[0].animal == board.Slots[0].animal && loaded.Slots[0].rewards[0].amount == board.Slots[0].rewards[0].amount && loaded.Slots[2].animal == board.Slots[2].animal, "same orders");
         Check(loaded.Slots[1].boosted && loaded.Slots[1].waitEndUtc == board.Slots[1].waitEndUtc, "waiting and the ad kept");
 
         // Version 8 with the old orders (also a long waiting): replaced by new ones, the xp stays.
@@ -231,22 +253,348 @@ static class AnimalOrderTests
         Check(SaveCodec.TryParse(old, out SaveData eight, out string error) && eight.version == 8 && eight.xp == 321 && eight.wood == 50, "version 8 loads " + error);
         var fresh = OrderBoard.FromData(eight, 3);
         Check(fresh.Slots.Count == 3 && fresh.Slots.All(s => s.state == OrderState.Waiting && s.waitEndUtc == 0), "old orders are gone");
-        Check(fresh.RefillAnimals(200, rules, 4, 1, t => 500, new Random(1)) && fresh.Slots[0].animal == "mouse" && fresh.Slots[1].animal == "squirrel", "new ones at once");
+        Check(fresh.RefillAnimals(200, rules, 4, 1, t => 500, new Random(1)) && fresh.Slots.All(s => s.animal == "mouse" || s.animal == "squirrel"), "new ones at once");
         Check(!SaveCodec.TryParse(json.Replace("\"animal\": \"mouse\"", "\"animal\": 5"), out _, out _), "broken animal");
         Check(OrderBoard.FromData(null, 3).Slots.Count == 3, "no save");
     }
 
-    // For the report: what the mouse and the hedgehog ask at some player levels.
+    const double Day = 86400, Noon = 20000 * Day + 43200;
+
+    static bool RefillDaily(OrderBoard board, double now, int level, int bridge, int seed = 1, Func<ResourceType, double> limit = null) =>
+        board.RefillDaily(now, B.GetOrderRules(), level, bridge, limit ?? (t => B.StorageCapacity(t, level)), new Random(seed));
+
+    static OrderSlot DailyOf(OrderBoard board) => board.Slots.SingleOrDefault(s => s.daily);
+
+    static OrderBoard Full(int level, int bridge, int seed = 1)
+    {
+        var board = OrderBoard.FromSave((IList<OrderSlot>)null, 3);
+        board.RefillAnimals(0, B.GetOrderRules(), level, bridge, t => B.StorageCapacity(t, level), new Random(seed));
+        return board;
+    }
+
+    static void Daily()
+    {
+        AnimalOrderRules rules = B.GetOrderRules();
+        var market = new MarketRates(B.tradeValues, B.marketFee);
+        var none = Full(1, 1);
+        Check(!RefillDaily(none, Noon, 1, 0) && none.DailyDay == 0 && DailyOf(none) == null, "no bridge, no daily order");
+        var alone = B.GetOrderRules();
+        alone.Species = new List<OrderSpecies> { new OrderSpecies("mouse", 1, ResourceType.Acorns) };
+        Check(!none.RefillDaily(Noon, alone, 1, 5, t => 200, new Random(1)) && none.Slots.Count == 3 && DailyOf(none) == null, "one kind: the slots stay usual");
+
+        // amounts, rewards and xp at many levels, with two and three kinds
+        var sizes = new HashSet<int>();
+        foreach (int bridge in new[] { 1, 3 })
+            for (int level = 1; level <= 60; level++)
+            {
+                var board = Full(level, bridge, level);
+                Check(RefillDaily(board, Noon, level, bridge, level) && board.Slots.Count == 3, "a daily order in one of three slots");
+                OrderSlot o = DailyOf(board);
+                string[] animals = o.animal.Split('+');
+                sizes.Add(animals.Length);
+                Check(animals.Length >= 2 && animals.Distinct().Count() == animals.Length && (bridge >= 3 || !animals.Contains("hedgehog")), "two or more different animals");
+                double want = Math.Min(Math.Round(120 * (1 + 0.08 * (level - 1)) + 1e-9, MidpointRounding.AwayFromZero), B.StorageCapacity(ResourceType.Wood, level));
+                Check(o.requirements.Single().resource == ResourceType.Wood && o.requirements[0].amount == want, "wood at level " + level);
+                Check(o.rewards.Count == animals.Length, "a reward of each animal");
+                foreach (var r in o.rewards)
+                    Check(r.amount == Math.Max(1, Math.Min(Math.Floor(0.85 * want / animals.Length / market.Value(r.resource) + 1e-9), B.StorageCapacity(r.resource, level))), "equal share, rounded down");
+                Check(o.rewards.Sum(r => r.amount * market.Value(r.resource)) <= 0.85 * want + 1e-9, "worth at most 0.85 of the wood");
+                Check(o.xpReward == 3 * rules.Xp(level), "three times the usual xp");
+            }
+        Check(sizes.SetEquals(new[] { 2, 3 }), "sometimes two, sometimes three");
+
+        // cut to the store
+        var small = Full(50, 3);
+        RefillDaily(small, Noon, 50, 3, 1, t => t == ResourceType.Wood ? 60 : 2);
+        Check(DailyOf(small).requirements[0].amount == 60 && DailyOf(small).rewards.All(r => r.amount >= 1 && r.amount <= 2), "cut to the limit");
+        var tiny = Full(1, 1);
+        RefillDaily(tiny, Noon, 1, 1, 1, t => t == ResourceType.Wood ? 1 : 200);
+        Check(DailyOf(tiny).rewards.All(r => r.amount == 1), "at least one of each");
+
+        // a waiting slot is taken first: the one that would wait longest
+        var waiting = Full(1, 1);
+        waiting.TrySkip(0, (long)Noon, 1200, out _);
+        waiting.TrySkip(2, (long)Noon, 3600, out _);
+        var kept = waiting.Slots[1].requirements[0].amount;
+        RefillDaily(waiting, Noon, 1, 1);
+        Check(waiting.Slots[2].daily && waiting.Slots[2].state == OrderState.Active && waiting.Slots[0].state == OrderState.Waiting
+              && !waiting.Slots[1].daily && waiting.Slots[1].requirements[0].amount == kept, "into the waiting slot, the others stay");
+        // else any of the usual orders
+        var places = new HashSet<int>();
+        for (int seed = 0; seed < 100; seed++)
+        {
+            var active = Full(1, 1);
+            RefillDaily(active, Noon, 1, 1, seed);
+            Check(active.Slots.Count(s => s.daily) == 1 && active.Slots.All(s => s.state == OrderState.Active), "it replaces one order");
+            places.Add(active.Slots.FindIndex(s => s.daily));
+        }
+        Check(places.SetEquals(new[] { 0, 1, 2 }), "a random one");
+
+        // once a day, over midnight UTC
+        var day = Full(1, 1);
+        RefillDaily(day, Noon, 1, 1);
+        int at = day.Slots.FindIndex(s => s.daily);
+        Check(!RefillDaily(day, Noon + 100, 1, 1), "once");
+        day.RefillAnimals((long)Noon + 40000, rules, 1, 1, t => 200, new Random(2));
+        Check(day.Slots[at].daily, "it stays the whole day");
+        var w = Store(1);
+        w.Set(ResourceType.Wood, 119);
+        Check(!day.CanDeliver(at, w), "not enough wood");
+        w.Set(ResourceType.Wood, 120);
+        w.Set(day.Slots[at].rewards[0].resource, 200);
+        Check(!day.TryDeliver(at, w, (long)Noon, 1200, out _, out string error) && error == "storage full" && w.Get(ResourceType.Wood) == 120, "storage full");
+        w.Set(day.Slots[at].rewards[0].resource, 0);
+        Check(day.TryDeliver(at, w, (long)Noon, 1200, out double xp, out _) && xp == 30 && w.Get(ResourceType.Wood) == 0, "delivered");
+        Check(!day.Slots[at].daily && day.Slots[at].state == OrderState.Waiting && day.Slots[at].waitEndUtc == (long)Noon + 1200, "a usual waiting");
+        Check(!RefillDaily(day, 20000 * Day + Day - 1, 1, 1), "no second one before midnight");
+        day.RefillAnimals((long)Noon + 1200, rules, 1, 1, t => 200, new Random(3));
+        Check(day.Slots[at].state == OrderState.Active && !day.Slots[at].daily, "then a usual order");
+        Check(RefillDaily(day, 20001 * Day, 1, 1) && DailyOf(day) != null, "a new one at midnight UTC");
+        at = day.Slots.FindIndex(s => s.daily);
+        Check(day.TrySkip(at, (long)(20001 * Day), 1200, out _) && !day.Slots[at].daily && !RefillDaily(day, 20001 * Day + 80000, 1, 1), "a skip does not bring it back");
+        Check(day.TryBoost(at, 20001 * Day, 0.5), "the waiting may be shortened by an ad");
+        Check(!RefillDaily(day, 20000 * Day, 1, 1), "an earlier day gives nothing");
+        day.Delay(100000);
+        Check(day.DailyDay == 20001, "an absence does not move the day");
+
+        // an undelivered one is replaced in its own slot, even if another slot waits
+        RefillDaily(day, 20005 * Day, 1, 1);
+        at = day.Slots.FindIndex(s => s.daily);
+        day.TrySkip((at + 1) % 3, (long)(20005 * Day), 1200, out _);
+        Check(RefillDaily(day, 20006 * Day, 1, 1, 7) && day.Slots.FindIndex(s => s.daily) == at && day.Slots.Count(s => s.daily) == 1, "replaced in the same slot");
+
+        // saved and loaded
+        var data = new SaveData { beavers = new List<Beaver>() };
+        day.WriteTo(data);
+        string json = SaveCodec.ToJson(data);
+        Check(SaveCodec.TryParse(json, out SaveData back, out string parse) && SaveCodec.ToJson(back) == json && back.daily == null, "saved " + parse);
+        var loaded = OrderBoard.FromData(back, 3);
+        Check(loaded.DailyDay == 20006 && loaded.Slots.Count == 3 && loaded.Slots[at].daily && loaded.Slots[at].animal == day.Slots[at].animal
+              && loaded.Slots[at].rewards.Count == day.Slots[at].rewards.Count && !RefillDaily(loaded, 20006 * Day + 5, 1, 1), "same orders after loading");
+        foreach (int version in new[] { 9, 10 })
+        {
+            back.version = version;
+            var old = OrderBoard.FromData(back, 3);
+            Check(old.Slots.Count == 3 && old.DailyDay == 0 && old.Slots.All(s => !s.daily && s.state == OrderState.Waiting && s.waitEndUtc == 0), "orders of version " + version + " are replaced");
+        }
+        Check(!SaveCodec.TryParse(json.Replace("\"daily\": true", "\"daily\": 1"), out _, out _), "broken daily mark");
+        Check(!SaveCodec.TryParse(json.Replace("\"dailyDay\": 20006", "\"dailyDay\": -1"), out _, out _), "broken day");
+        FourSlots();
+    }
+
+    // A save of version 11: three slots and the daily order as a fourth one.
+    static void FourSlots()
+    {
+        Func<int, string, string, string> order = (slot, animal, state) =>
+            "{ \"slot\": " + slot + ", \"templateId\": \"\", \"animal\": \"" + animal + "\", \"xpReward\": 10, \"state\": \"" + state + "\", \"waitEndUtc\": "
+            + (state == "Waiting" ? "5000" : "0") + ", \"waitTotalSeconds\": " + (state == "Waiting" ? "1200" : "0") + ", \"requirements\": ["
+            + (state == "Waiting" ? "" : "{ \"resource\": \"Wood\", \"amount\": " + (slot < 0 ? 120 : 20) + " }") + "] }";
+        Func<string, string> save = middle =>
+            "{ \"version\": 11, \"wood\": 50, \"lastSavedUtc\": 100, \"acorns\": 0, \"nuts\": 0, \"bridges\": [], \"apples\": 0, \"mushrooms\": 0, \"carrots\": 0, \"xp\": 321, \"orders\": ["
+            + order(0, "mouse", "Active") + "," + order(1, "squirrel", middle) + "," + order(2, "mouse", "Active")
+            + "], \"dailyDay\": 20000, \"daily\": " + order(-1, "mouse+squirrel", "Active") + ", \"nextTripId\": 1, \"beavers\": [], \"trips\": [] }";
+
+        Check(SaveCodec.TryParse(save("Waiting"), out SaveData a, out string error) && a.daily != null, "version 11 loads " + error);
+        var board = OrderBoard.FromData(a, 3);
+        Check(board.Slots.Count == 3 && board.Slots[1].daily && board.Slots[1].animal == "mouse+squirrel" && board.Slots[1].requirements[0].amount == 120
+              && board.DailyDay == 20000, "the fourth slot moves into the waiting one");
+        Check(SaveCodec.TryParse(save("Active"), out SaveData b, out _), "all busy loads");
+        board = OrderBoard.FromData(b, 3);
+        Check(board.Slots.Count == 3 && board.Slots.All(s => !s.daily && s.state == OrderState.Active) && board.DailyDay == 0, "no free slot: three usual orders");
+        Check(RefillDaily(board, Noon, 1, 1) && board.Slots.Count(s => s.daily) == 1, "and a new daily one today");
+        var data = new SaveData { beavers = new List<Beaver>() };
+        board.WriteTo(data);
+        Check(SaveCodec.TryParse(SaveCodec.ToJson(data), out SaveData again, out _) && again.version == 12 && again.orders.Count == 3 && again.daily == null, "written with three");
+        Check(OrderBoard.FromData(new SaveData { version = 12, orders = a.orders.Concat(a.orders).ToList() }, 3).Slots.Count == 3, "never more than three");
+    }
+
+    // The red number against what the window shows with an enabled "Deliver" button.
+    static void Badge()
+    {
+        AnimalOrderRules rules = B.GetOrderRules();
+        var random = new Random(5);
+        var seen = new HashSet<int>();
+        for (int i = 0; i < 3000; i++)
+        {
+            int level = 1 + random.Next(12), bridge = random.Next(4);
+            var board = OrderBoard.FromSave((IList<OrderSlot>)null, 3);
+            board.RefillAnimals((long)Noon, rules, level, bridge, t => B.StorageCapacity(t, level), random);
+            if (random.Next(2) == 0) RefillDaily(board, Noon, level, bridge, i);
+            for (int k = 0; k < 3; k++)
+                if (random.Next(4) == 0) board.TrySkip(k, (long)Noon, rules.Cooldown(level), out _);
+            var w = Store(level);
+            for (int r = 0; r < ResourceWallet.TypeCount; r++)
+            {
+                var type = (ResourceType)r;
+                int how = random.Next(4);
+                w.Set(type, how == 0 ? 0 : how == 1 ? random.Next(200) : how == 2 ? B.StorageCapacity(type, level) : 30);
+            }
+            List<int> shown = board.Shown(bridge);
+            int deliverable = shown.Count(k => board.CanDeliver(k, w));
+            int badge = bridge < 1 ? 0 : board.ReadyCount(w);
+            Check(badge == deliverable, "badge " + badge + " window " + deliverable);
+            Check(board.Slots.Count == 3 && (bridge >= 1 ? shown.Count == 3 : shown.Count == 0), "always three");
+            seen.Add(badge);
+        }
+        Check(new[] { 0, 1, 2, 3 }.All(seen.Contains), "states with 0 to 3 ready: " + string.Join(",", seen));
+    }
+
+    static void Window()
+    {
+        Check(B.orderSlots == 3, "three slots");
+        float w = OrderLayout.CardWidth(3);
+        Check(w == 352 && OrderLayout.CardX(1, 3) == 0 && OrderLayout.CardX(0, 3) == -OrderLayout.CardX(2, 3)
+              && OrderLayout.CardX(2, 3) - OrderLayout.CardX(1, 3) - w == OrderLayout.CardGap, "equal gaps");
+        Check(OrderLayout.CardX(2, 3) + w / 2 <= OrderLayout.PanelWidth / 2 - AdLayout.WindowFrame, "cards inside the window");
+        Check(OrderLayout.WaitTop <= AdLayout.CardHeight / 2 && OrderLayout.WaitTop - OrderLayout.WaitHeight >= AdLayout.CardButtonY + AdLayout.CardButtonHeight / 2,
+              "the waiting line stays above the ad button");
+        // two lines of the longest waiting text fit at the normal size
+        Check(AdLayout.Lines(Texts.Get("orders.wait", TimeFormatter.Format(14399)), w - 70, 36) == 2
+              && 2 * WorldLabel.Line * 36 <= OrderLayout.WaitHeight, "wraps into a second line");
+
+        // on the screens, with the safe area of a phone with a notch, with and without the dev panel
+        foreach (var screen in new[] { (w: 1920, h: 1080, side: 0, bottom: 0), (w: 2688, h: 1242, side: 132, bottom: 63), (w: 1280, h: 720, side: 0, bottom: 0), (w: 2048, h: 1536, side: 0, bottom: 40) })
+            foreach (float taken in new[] { 0f, 320f })
+            {
+                float unit = Readability.UiScale(screen.w, screen.h), right = screen.w * 0.5f / unit;
+                var safe = new ScreenBox((screen.side - screen.w * 0.5f) / unit, (screen.bottom - screen.h * 0.5f) / unit,
+                                         (screen.w - 2 * screen.side) / unit, (screen.h - screen.bottom) / unit);
+                ScreenBox p = OrderLayout.Place(safe, right, taken, out float scale);
+                Check(p.Inside(safe) && p.XMax <= right - taken + 0.01f && scale > 0.75f && scale <= 1f, "on " + screen.w + " taken " + taken + ": " + p.X + " " + p.Width + " " + scale);
+                if (taken == 0f && screen.side == 0 && scale == 1f) Check(Math.Abs(p.X + p.Width / 2) < 0.01f, "in the middle");
+            }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        Check(DevFold.IsOpen(0) && DevFold.Taken(0) == 320, "dev panel open at first");
+        Check(DevFold.Toggle(0) == 1 && !DevFold.IsOpen(1) && DevFold.Taken(1) == 0, "folded");
+        Check(DevFold.Toggle(1) == 0, "and open again");
+#endif
+        Check(OrderLayout.RightTaken == 0, "nothing taken without the dev panel");
+    }
+
+    static void AdNotes()
+    {
+        Check(RewardedAds.NoteKey(true, true) == null && RewardedAds.NoteKey(false, true) == null, "an ad: no note");
+        Check(Texts.Get(RewardedAds.NoteKey(false, false)) == "No ad available. Check your internet connection.", "offline");
+        Check(Texts.Get(RewardedAds.NoteKey(true, false)) == "No ad available right now. Try again later.", "no ad");
+    }
+
+    // For the report: a usual and a daily order at some player levels.
     static void Table()
     {
         AnimalOrderRules rules = B.GetOrderRules();
-        foreach (int level in new[] { 1, 3, 5, 10 })
+        foreach (int level in new[] { 1, 3, 6, 12 })
         {
             double limit = B.StorageCapacity(ResourceType.Wood, level);
-            double amount = rules.Amount(rules.Payments[0], level, limit);
+            double amount = rules.Amount(rules.Payments[0], level, limit), daily = rules.DailyWood(level, limit);
             Console.WriteLine("TABLE level " + level + " cooldown " + rules.Cooldown(level) + " wood " + amount
-                              + " acorns " + rules.Reward(ResourceType.Wood, amount, ResourceType.Acorns, limit)
-                              + " apples " + rules.Reward(ResourceType.Wood, amount, ResourceType.Apples, limit) + " xp " + rules.Xp(level));
+                              + " acorns " + rules.Reward(ResourceType.Wood, amount, ResourceType.Acorns, limit) + " xp " + rules.Xp(level)
+                              + " | daily wood " + daily + " nuts " + rules.DailyReward(daily, 2, ResourceType.Nuts, limit)
+                              + " apples " + rules.DailyReward(daily, 2, ResourceType.Apples, limit)
+                              + " | three " + rules.DailyReward(daily, 3, ResourceType.Acorns, limit) + "/" + rules.DailyReward(daily, 3, ResourceType.Nuts, limit) + "/" + rules.DailyReward(daily, 3, ResourceType.Apples, limit)
+                              + " xp " + rules.DailyXp(level));
         }
+    }
+
+    static void AdButtons()
+    {
+        var green = RewardedAds.Button(true, true, true);
+        Check(green.Enabled && green.NoteKey == null, "an ad: green, no text");
+        var offline = RewardedAds.Button(true, false, false);
+        Check(!offline.Enabled && offline.NoteKey == "ad.offline", "no internet: gray with the reason at once");
+        var none = RewardedAds.Button(true, true, false);
+        Check(!none.Enabled && none.NoteKey == "ad.later", "no ad: gray with the other reason");
+        foreach (bool online in new[] { true, false })
+            foreach (bool available in new[] { true, false })
+            {
+                var used = RewardedAds.Button(false, online, available);
+                Check(!used.Enabled && used.NoteKey == null, "nothing to speed up: gray, no text");
+            }
+        RewardedAds.NetworkUp = () => false;
+        Check(!RewardedAds.Online && RewardedAds.Button(true).NoteKey == "ad.offline", "a lost network shows at once");
+        RewardedAds.NetworkUp = null;
+        Check(RewardedAds.Online && RewardedAds.Button(true).NoteKey == "ad.later", "network back");
+
+        // The text stays in the frame on every screen, never under the smallest text of the game.
+        int min = Readability.MinCanvasSize(22f);
+        string[] notes = { Texts.Get("ad.offline"), Texts.Get("ad.later") };
+        foreach (var screen in new[] { (w: 1920, h: 1080), (w: 2688, h: 1242), (w: 1280, h: 720) })
+        {
+            float scale = Readability.UiScale(screen.w, screen.h);
+            foreach (string note in notes)
+            {
+                foreach (float card in new[] { OrderLayout.CardWidth(3) })
+                {
+                    ScreenBox box = AdLayout.CardNote(card), inner = AdLayout.CardInner(card);
+                    int size = AdLayout.FitSize(note, box, AdLayout.CardNoteSize, min);
+                    Check(size >= min && AdLayout.Lines(note, box.Width, size) * WorldLabel.Line * size * scale <= box.Height * scale,
+                          "card " + card + " on " + screen.w + ": size " + size);
+                    Check(box.Inside(inner) && box.YMax <= AdLayout.CardButtonY - AdLayout.CardButtonHeight * 0.5f, "under the button, in the card");
+                }
+                int window = AdLayout.FitSize(note, AdLayout.WindowNote, AdLayout.WindowNoteSize, min);
+                Check(window >= min, "window on " + screen.w + ": size " + window);
+            }
+            // The order panel and the window fit on the screen.
+            Check(OrderLayout.PanelWidth * scale <= screen.w + 0.5f && AdLayout.WindowHeight * scale <= screen.h, "panel on screen " + screen.w);
+        }
+        Check(AdLayout.WindowNote.Inside(AdLayout.WindowInner) && AdLayout.WindowNote.YMax <= AdLayout.WindowButtonY - AdLayout.WindowButtonHeight * 0.5f, "under the button, in the window");
+        Check(AdLayout.FitSize(notes[0], new ScreenBox(0, 0, 100, 20), 24, min) == 0, "too small a box is noticed");
+        Check(AdLayout.Lines("internet", 40, 18) == 0 && AdLayout.Lines("aa bb", 100, 10) == 1 && AdLayout.Lines("aa bb", 20, 10) == 2, "wrapping");
+    }
+
+    static void Repeats(string asset)
+    {
+        AnimalOrderRules rules = B.GetOrderRules();
+        Check(rules.RepeatWeight == 0.25 && File.ReadAllText(asset).Contains("  orderRepeatWeight: 0.25"), "the weight");
+        var random = new Random(11);
+        var same = new Dictionary<int, int>();
+        foreach (int bridge in new[] { 1, 3 })
+        {
+            int alike = 0, mice = 0;
+            for (int i = 0; i < 10000; i++)
+            {
+                var board = OrderBoard.FromSave((IList<OrderSlot>)null, 3);
+                board.RefillAnimals(0, rules, 5, bridge, t => 500, random);
+                if (board.Slots.Select(s => s.animal).Distinct().Count() == 1) alike++;
+                mice += board.Slots.Count(s => s.animal == "mouse");
+            }
+            same[bridge] = alike;
+            Check(Math.Abs(mice / 30000.0 - (bridge == 1 ? 0.5 : 1.0 / 3)) < 0.02, "no kind is favoured");
+            Console.WriteLine("REPEAT bridge " + bridge + " three alike " + alike + " of 10000");
+        }
+        // two kinds: 0.2 * 0.2 = 4 % (25 % without the weight)
+        Check(same[1] > 250 && same[1] < 550, "two kinds: three alike " + same[1]);
+        Check(same[3] < 300, "three kinds: three alike " + same[3]);
+
+        var alone = B.GetOrderRules();
+        alone.Species = new List<OrderSpecies> { new OrderSpecies("mouse", 1, ResourceType.Acorns) };
+        alone.RepeatWeight = 0;
+        var mouse = OrderBoard.FromSave((IList<OrderSlot>)null, 3);
+        mouse.RefillAnimals(0, alone, 1, 1, t => 200, random);
+        Check(mouse.Slots.All(s => s.animal == "mouse"), "one kind repeats without limit");
+    }
+
+    static void NewDay()
+    {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        var mono = new FakeMonotonic();
+        var clock = new TrustedClock(mono, () => Noon);
+        clock.ApplyServer(Noon);
+        long day = OrderBoard.DayOf(clock.Now());
+        clock.DevNewDay();
+        Check(OrderBoard.DayOf(clock.Now()) == day + 1 && clock.Now() == (day + 1) * Day + 1 && clock.Confirmed, "new day: just after midnight UTC");
+        var board = Full(1, 1);
+        RefillDaily(board, Noon, 1, 1);
+        board.TrySkip(board.Slots.FindIndex(s => s.daily), (long)Noon, 1200, out _);
+        Check(RefillDaily(board, clock.Now(), 1, 1) && DailyOf(board) != null, "a new daily order");
+        clock.DevNewDay();
+        Check(OrderBoard.DayOf(clock.Now()) == day + 2, "again");
+#endif
+    }
+
+    class FakeMonotonic : IMonotonicClock
+    {
+        public double Seconds => 100;
+        public string BootId => "boot";
     }
 }

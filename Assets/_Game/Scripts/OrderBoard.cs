@@ -11,6 +11,23 @@ namespace BeaverTown
     {
         public readonly List<OrderSlot> Slots = new List<OrderSlot>();
 
+        /// <summary>The UTC day (days since 1970) of the last daily order.</summary>
+        public long DailyDay { get; private set; }
+
+        public static long DayOf(double utcSeconds) => (long)Math.Floor(utcSeconds / 86400.0);
+
+        /// <summary>The order of a slot, or null.</summary>
+        public OrderSlot At(int index) => index >= 0 && index < Slots.Count ? Slots[index] : null;
+
+        /// <summary>The orders the window shows: all slots (none before there is a bridge).</summary>
+        public List<int> Shown(int bridgeLevel)
+        {
+            var shown = new List<int>();
+            if (bridgeLevel < 1) return shown;
+            for (int i = 0; i < Slots.Count; i++) shown.Add(i);
+            return shown;
+        }
+
         /// <summary>Builds the board from saved slots. Missing slots are empty (they get an order at once).</summary>
         public static OrderBoard FromSave(IList<OrderSlot> saved, int slotCount)
         {
@@ -23,6 +40,7 @@ namespace BeaverTown
                 {
                     slot.templateId = source.templateId ?? "";
                     slot.animal = source.animal ?? "";
+                    slot.daily = source.daily;
                     slot.boosted = source.boosted;
                     slot.requirements = new List<OrderRequirement>();
                     foreach (OrderRequirement r in source.requirements ?? new List<OrderRequirement>())
@@ -41,34 +59,74 @@ namespace BeaverTown
             return board;
         }
 
-        /// <summary>The first save version with animal orders.</summary>
-        public const int AnimalOrdersVersion = 9;
+        /// <summary>The first save version whose orders are kept.</summary>
+        public const int OrdersVersion = 11;
+        /// <summary>The first save version with the daily order in one of the slots (before: a fourth one).</summary>
+        public const int DailyInSlotVersion = 12;
 
-        /// <summary>The board of a save. Orders from before the animal orders are replaced by new ones at once.</summary>
-        public static OrderBoard FromData(SaveData data, int slotCount) =>
-            FromSave(data != null && data.version >= AnimalOrdersVersion ? data.orders : null, slotCount);
+        /// <summary>The board of a save. Orders of an older version are replaced by new ones at once.</summary>
+        public static OrderBoard FromData(SaveData data, int slotCount)
+        {
+            bool current = data != null && data.version >= OrdersVersion;
+            OrderBoard board = FromSave(current ? data.orders : null, slotCount);
+            if (!current) return board;
+            board.DailyDay = data.dailyDay;
+
+            // An unfinished daily order of the fourth slot moves into a waiting one. Without such a slot a new
+            // daily order is drawn today.
+            OrderSlot old = data.daily;
+            if (data.version < DailyInSlotVersion && old != null && old.state == OrderState.Active && old.requirements.Count > 0)
+            {
+                int free = board.Slots.FindIndex(s => s.state == OrderState.Waiting);
+                if (free < 0) board.DailyDay = 0;
+                else
+                {
+                    OrderSlot moved = FromSave(new[] { old }, 1).Slots[0];
+                    moved.slot = free;
+                    moved.daily = true;
+                    board.Slots[free] = moved;
+                }
+            }
+            return board;
+        }
+
+        /// <summary>Puts the orders into the save.</summary>
+        public void WriteTo(SaveData data)
+        {
+            data.orders = ToSave();
+            data.dailyDay = DailyDay;
+            data.daily = null; // only old saves have it
+        }
+
+        static List<OrderSpecies> Unlocked(AnimalOrderRules rules, int bridgeLevel)
+        {
+            var unlocked = new List<OrderSpecies>();
+            foreach (OrderSpecies s in rules.Species)
+                if (bridgeLevel >= s.bridgeLevel && s.gives.Count > 0) unlocked.Add(s);
+            return unlocked;
+        }
 
         /// <summary>
-        /// Animal orders: slot i belongs to species i, so at most one order of each animal. A slot whose waiting
-        /// is over gets one order (never more, however long the game was closed) if a bridge of the needed level
-        /// stands; an order stays until it is delivered or skipped. Returns true if anything changed.
+        /// Animal orders: a slot whose waiting is over gets one order (never more, however long the game was
+        /// closed) of any animal that a bridge of the needed level lets in (the same animal may be in several
+        /// slots); an order stays until it is delivered or skipped. Returns true if anything changed.
         /// </summary>
         public bool RefillAnimals(long nowUtc, AnimalOrderRules rules, int playerLevel, int bridgeLevel,
                                   Func<ResourceType, double> limit, Random rng)
         {
             bool changed = false;
-            for (int i = 0; i < Slots.Count && i < rules.Species.Count; i++)
+            List<OrderSpecies> unlocked = Unlocked(rules, bridgeLevel);
+            foreach (OrderSlot slot in Slots)
             {
-                OrderSlot slot = Slots[i];
-                OrderSpecies species = rules.Species[i];
-                if (slot.state == OrderState.Active && slot.animal != species.animal)
+                if (slot.state == OrderState.Active && !slot.daily && !Known(rules, slot.animal))
                 {
-                    Empty(slot, 0, 0); // not an order of this animal
+                    Empty(slot, 0, 0); // not an order of an animal
                     changed = true;
                 }
-                if (slot.state != OrderState.Waiting || slot.waitEndUtc > nowUtc || bridgeLevel < species.bridgeLevel) continue;
-                if (rules.Payments.Count == 0 || species.gives.Count == 0) continue;
+                if (slot.state != OrderState.Waiting || slot.waitEndUtc > nowUtc) continue;
+                if (rules.Payments.Count == 0 || unlocked.Count == 0) continue;
 
+                OrderSpecies species = Draw(slot, unlocked, rules.RepeatWeight, rng);
                 OrderPayment payment = rules.Payments[rng.Next(rules.Payments.Count)];
                 ResourceType get = species.gives[rng.Next(species.gives.Count)];
                 double amount = rules.Amount(payment, playerLevel, limit(payment.resource));
@@ -84,6 +142,86 @@ namespace BeaverTown
                 changed = true;
             }
             return changed;
+        }
+
+        // An animal that asks in another slot already is less likely (with one kind only it does not matter).
+        OrderSpecies Draw(OrderSlot forSlot, List<OrderSpecies> unlocked, double repeatWeight, Random rng)
+        {
+            var weights = new double[unlocked.Count];
+            double total = 0.0;
+            for (int i = 0; i < unlocked.Count; i++)
+            {
+                weights[i] = 1.0;
+                foreach (OrderSlot other in Slots)
+                    if (other != forSlot && other.state == OrderState.Active && ("+" + other.animal + "+").Contains("+" + unlocked[i].animal + "+"))
+                        weights[i] = Math.Max(0.0, repeatWeight);
+                total += weights[i];
+            }
+            if (total <= 0.0) return unlocked[rng.Next(unlocked.Count)];
+            double pick = rng.NextDouble() * total;
+            for (int i = 0; i < unlocked.Count; i++)
+            {
+                pick -= weights[i];
+                if (pick < 0.0) return unlocked[i];
+            }
+            return unlocked[unlocked.Count - 1];
+        }
+
+        static bool Known(AnimalOrderRules rules, string animal)
+        {
+            foreach (OrderSpecies s in rules.Species)
+                if (s.animal == animal) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// Once per UTC day, as soon as two kinds of animals can come: one slot gets an order of two or more of
+        /// them together. An unfinished one of an earlier day is replaced; else a waiting slot is taken, else
+        /// any of the orders. After it is delivered or skipped the slot is a usual one again. True = changed.
+        /// </summary>
+        public bool RefillDaily(double nowUtc, AnimalOrderRules rules, int playerLevel, int bridgeLevel,
+                                Func<ResourceType, double> limit, Random rng)
+        {
+            long day = DayOf(nowUtc);
+            List<OrderSpecies> pool = Unlocked(rules, bridgeLevel);
+            if (day <= DailyDay || pool.Count < 2) return false;
+            double wood = rules.DailyWood(playerLevel, limit(ResourceType.Wood));
+            if (wood < 1.0) return false;
+
+            // Which animals come: two or more, kept in the order of the list.
+            int count = 2 + rng.Next(pool.Count - 1);
+            while (pool.Count > count) pool.RemoveAt(rng.Next(pool.Count));
+
+            var order = new OrderSlot { daily = true, state = OrderState.Active, xpReward = rules.DailyXp(playerLevel) };
+            order.requirements.Add(new OrderRequirement { resource = ResourceType.Wood, amount = wood });
+            var names = new List<string>();
+            foreach (OrderSpecies species in pool)
+            {
+                ResourceType get = species.gives[rng.Next(species.gives.Count)];
+                double reward = rules.DailyReward(wood, pool.Count, get, limit(get));
+                if (reward < 1.0) return false;
+                names.Add(species.animal);
+                order.rewards.Add(new OrderRequirement { resource = get, amount = reward });
+            }
+            order.animal = string.Join("+", names.ToArray());
+            int place = DailyPlace(rng);
+            if (place < 0) return false;
+            order.slot = place;
+            Slots[place] = order;
+            DailyDay = day;
+            return true;
+        }
+
+        int DailyPlace(Random rng)
+        {
+            int old = Slots.FindIndex(s => s.daily);
+            if (old >= 0) return old;
+            // Of the waiting slots the one that would wait longest.
+            int waiting = -1;
+            for (int i = 0; i < Slots.Count; i++)
+                if (Slots[i].state == OrderState.Waiting && (waiting < 0 || Slots[i].waitEndUtc > Slots[waiting].waitEndUtc)) waiting = i;
+            if (waiting >= 0) return waiting;
+            return Slots.Count > 0 ? rng.Next(Slots.Count) : -1;
         }
 
         /// <summary>An ad: the remaining waiting is multiplied by factor (0..1), once per waiting.</summary>
@@ -108,6 +246,7 @@ namespace BeaverTown
             slot.state = OrderState.Waiting;
             slot.templateId = "";
             slot.animal = "";
+            slot.daily = false;
             slot.boosted = false;
             slot.requirements = new List<OrderRequirement>();
             slot.xpReward = 0.0;
@@ -192,11 +331,11 @@ namespace BeaverTown
         /// <summary>The resources of the reward fit after the cost is taken (xp has no limit).</summary>
         public bool RewardFits(int index, ResourceWallet wallet)
         {
-            if (index < 0 || index >= Slots.Count) return false;
+            if (At(index) == null) return false;
             var cost = new double[ResourceWallet.TypeCount];
             var reward = new double[ResourceWallet.TypeCount];
-            foreach (OrderRequirement r in Slots[index].requirements) cost[(int)r.resource] += r.amount;
-            foreach (OrderRequirement r in Slots[index].rewards) reward[(int)r.resource] += r.amount;
+            foreach (OrderRequirement r in At(index).requirements) cost[(int)r.resource] += r.amount;
+            foreach (OrderRequirement r in At(index).rewards) reward[(int)r.resource] += r.amount;
             for (int i = 0; i < reward.Length; i++)
             {
                 var type = (ResourceType)i;
@@ -207,9 +346,8 @@ namespace BeaverTown
 
         public bool HasEnough(int index, ResourceWallet wallet)
         {
-            if (index < 0 || index >= Slots.Count) return false;
-            OrderSlot slot = Slots[index];
-            if (slot.state != OrderState.Active || slot.requirements.Count == 0) return false;
+            OrderSlot slot = At(index);
+            if (slot == null || slot.state != OrderState.Active || slot.requirements.Count == 0) return false;
 
             // The same resource may be listed twice: add up what is needed.
             var needed = new double[ResourceWallet.TypeCount];
@@ -241,8 +379,8 @@ namespace BeaverTown
         {
             xpReward = 0.0;
             error = null;
-            if (index < 0 || index >= Slots.Count) { error = "no such order"; return false; }
-            OrderSlot slot = Slots[index];
+            OrderSlot slot = At(index);
+            if (slot == null) { error = "no such order"; return false; }
             if (slot.state != OrderState.Active) { error = "there is no order in this slot"; return false; }
             if (!HasEnough(index, wallet)) { error = "not enough resources"; return false; }
             if (!RewardFits(index, wallet)) { error = "storage full"; return false; }
@@ -259,11 +397,12 @@ namespace BeaverTown
         public bool TrySkip(int index, long nowUtc, double cooldownSeconds, out string error)
         {
             error = null;
-            if (index < 0 || index >= Slots.Count) { error = "no such order"; return false; }
-            if (Slots[index].state != OrderState.Active) { error = "there is no order in this slot"; return false; }
+            OrderSlot slot = At(index);
+            if (slot == null) { error = "no such order"; return false; }
+            if (slot.state != OrderState.Active) { error = "there is no order in this slot"; return false; }
 
             long wait = (long)Math.Ceiling(Math.Max(0.0, cooldownSeconds));
-            Empty(Slots[index], nowUtc + wait, wait);
+            Empty(slot, nowUtc + wait, wait);
             return true;
         }
 

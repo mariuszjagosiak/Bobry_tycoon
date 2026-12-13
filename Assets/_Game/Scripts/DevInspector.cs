@@ -32,7 +32,7 @@ namespace BeaverTown
 
         DevCapture capture;
         GameObject panel;
-        TMP_Text counter;
+        TMP_Text counter, offlineLabel, noInternetLabel, noAdLabel;
         float nextSlow;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -51,10 +51,10 @@ namespace BeaverTown
         void BuildPanel()
         {
             UiKit.EnsureEventSystem();
-            Transform canvas = UiKit.MakeCanvas("DevCanvas", transform, 1200);
+            Transform canvas = UiKit.MakeCanvas("DevCanvas", transform, 3100);
             panel = canvas.gameObject;
             var right = new Vector2(1f, 0.5f);
-            RectTransform back = UiKit.MakeImage("DevPanel", canvas, new Color(0f, 0f, 0f, 0.55f), new Vector2(300f, 462f), right, new Vector2(-10f, 0f), true);
+            RectTransform back = UiKit.MakeImage("DevPanel", canvas, new Color(0f, 0f, 0f, 0.55f), new Vector2(300f, 782f), right, new Vector2(-10f, 0f), true);
             var top = new Vector2(0.5f, 1f);
             Add(back, "Record (F9)", -8f, () => capture.Record(false));
             Add(back, "Zoom record (F10)", -72f, () => capture.Record(true));
@@ -62,7 +62,30 @@ namespace BeaverTown
             Add(back, "+500 each resource", -200f, GiveResources);
             Add(back, "+300 XP", -264f, GiveXp);
             Add(back, "+1 hour", -328f, () => GameClock.Clock.DevShift(3600.0));
-            counter = UiKit.MakeText("Violations", back, "", 22, Color.white, new Vector2(290f, 60f), top, new Vector2(0f, -396f), TextAnchor.MiddleCenter);
+            counter = UiKit.MakeText("Violations", back, "", 22, Color.white, new Vector2(290f, 60f), top, new Vector2(0f, -716f), TextAnchor.MiddleCenter);
+            Add(back, "Open save folder", -392f, OpenSaveFolder);
+            offlineLabel = Add(back, "", -456f, () => Toggle(TimeSync.AllowOfflineKey));
+            noInternetLabel = Add(back, "", -520f, () => Toggle(TimeSync.NoInternetKey));
+            Add(back, "New day (dev)", -584f, () => GameClock.Clock.DevNewDay());
+            noAdLabel = Add(back, "", -648f, () => Toggle(FakeRewardedAds.SimulateNoAdKey));
+            ShowToggles();
+
+            // The small button in the corner folds the whole panel away.
+            var corner = new Vector2(1f, 1f);
+            Button fold = UiKit.MakeButton("DevButton", canvas, "Dev", ButtonSkin.Brown, new Vector2(90f, 56f), corner, new Vector2(-10f, -10f), 24, out _);
+            fold.onClick.AddListener(() =>
+            {
+                PlayerPrefs.SetInt(DevFold.Key, DevFold.Toggle(PlayerPrefs.GetInt(DevFold.Key, 0)));
+                Fold(back.gameObject);
+            });
+            Fold(back.gameObject);
+        }
+
+        static void Fold(GameObject back)
+        {
+            int stored = PlayerPrefs.GetInt(DevFold.Key, 0);
+            back.SetActive(DevFold.IsOpen(stored));
+            OrderLayout.RightTaken = DevFold.Taken(stored);
         }
 
         static void GiveResources()
@@ -81,11 +104,39 @@ namespace BeaverTown
             if (progress != null && progress.HasBoard) progress.AddXpDebug(300.0);
         }
 
-        static void Add(Transform back, string label, float y, UnityEngine.Events.UnityAction action)
+        void Toggle(string key)
+        {
+            PlayerPrefs.SetInt(key, PlayerPrefs.GetInt(key, 0) == 1 ? 0 : 1);
+            ConnectionGate gate = Connection.Gate;
+            if (gate != null)
+            {
+                gate.AllowOffline = PlayerPrefs.GetInt(TimeSync.AllowOfflineKey, 0) == 1;
+                gate.SimulateNoInternet = PlayerPrefs.GetInt(TimeSync.NoInternetKey, 0) == 1;
+                var sync = FindAnyObjectByType<TimeSync>();
+                if (sync != null) sync.AskNow(); // the change shows at once
+            }
+            ShowToggles();
+        }
+
+        void ShowToggles()
+        {
+            noAdLabel.text = "Simulate no ad (dev): " + (PlayerPrefs.GetInt(FakeRewardedAds.SimulateNoAdKey, 0) == 1 ? "ON" : "OFF");
+            offlineLabel.text = "Allow offline (dev): " + (PlayerPrefs.GetInt(TimeSync.AllowOfflineKey, 0) == 1 ? "ON" : "OFF");
+            noInternetLabel.text = "Simulate no internet (dev): " + (PlayerPrefs.GetInt(TimeSync.NoInternetKey, 0) == 1 ? "ON" : "OFF");
+        }
+
+        static void OpenSaveFolder()
+        {
+            Directory.CreateDirectory(Application.persistentDataPath);
+            Application.OpenURL(new Uri(Application.persistentDataPath).AbsoluteUri);
+        }
+
+        static TMP_Text Add(Transform back, string label, float y, UnityEngine.Events.UnityAction action)
         {
             var top = new Vector2(0.5f, 1f);
-            Button button = UiKit.MakeButton(label, back, label, ButtonSkin.Brown, new Vector2(284f, 58f), top, new Vector2(0f, y), 24, out _);
+            Button button = UiKit.MakeButton(label, back, label, ButtonSkin.Brown, new Vector2(284f, 58f), top, new Vector2(0f, y), 24, out TMP_Text text);
             button.onClick.AddListener(action);
+            return text;
         }
 
         static void OpenFolder()

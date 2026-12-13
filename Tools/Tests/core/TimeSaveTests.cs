@@ -289,7 +289,7 @@ static class TimeSaveTests
         dir = Folder(root, "c");
         main = Path.Combine(dir, SaveFile.FileName);
         SaveFile.Write(dir, Data(1)); SaveFile.Write(dir, Data(2));
-        string newer = File.ReadAllText(main).Replace("\"version\": 10", "\"version\": 11");
+        string newer = File.ReadAllText(main).Replace("\"version\": 12", "\"version\": 13");
         File.WriteAllText(main, newer);
         Check(SaveFile.ReadState(dir, null).Status == SaveStatus.Newer && SaveFile.Read(dir, null) == null, "newer: no older backup instead");
         bool refused = false;

@@ -38,6 +38,8 @@ namespace BeaverTown
         public string templateId = "";
         /// <summary>The animal that asks (empty for an order from before the animal orders).</summary>
         public string animal = "";
+        /// <summary>The order in this slot is the daily one of several animals (joined with "+").</summary>
+        public bool daily;
         /// <summary>The waiting was already shortened with an ad.</summary>
         public bool boosted;
         public List<OrderRequirement> requirements = new List<OrderRequirement>();
@@ -84,7 +86,11 @@ namespace BeaverTown
         public IList<OrderPayment> Payments = DefaultPayments();
         public MarketRates Rates = new MarketRates();
         public double RewardFactor = 0.85, AmountPerLevel = 0.08, XpBase = 10, XpPerLevel = 0.05;
-        public double CooldownSeconds = 240, CooldownPerLevel = 20, CooldownMax = 900;
+        public double CooldownSeconds = 1200, CooldownPerLevel = 1200, CooldownMax = 14400;
+        /// <summary>The daily order of two or more animals: wood at level 1, and its xp as a multiple of a usual order.</summary>
+        public double DailyAmount = 120, DailyXpFactor = 3;
+        /// <summary>How likely an animal that already asks in another slot is, against 1 for the others.</summary>
+        public double RepeatWeight = 0.25;
 
         public static List<OrderSpecies> DefaultSpecies() => new List<OrderSpecies>
         {
@@ -113,6 +119,19 @@ namespace BeaverTown
             if (value <= 0.0 || Rates.Value(give) <= 0.0) return 0.0;
             return AtMost(Math.Max(1.0, Math.Floor(RewardFactor * amount * Rates.Value(give) / value + 1e-9)), limit);
         }
+
+        /// <summary>The wood of the daily order, never more than the store holds.</summary>
+        public double DailyWood(int level, double limit) => AtMost(Rounded(Grown(DailyAmount, AmountPerLevel, level)), limit);
+
+        /// <summary>One of the rewards of the daily order: RewardFactor of the value of the wood, shared equally between the animals.</summary>
+        public double DailyReward(double wood, int animals, ResourceType get, double limit)
+        {
+            double value = Rates.Value(get);
+            if (value <= 0.0 || animals < 1) return 0.0;
+            return AtMost(Math.Max(1.0, Math.Floor(RewardFactor * wood * Rates.Value(ResourceType.Wood) / animals / value + 1e-9)), limit);
+        }
+
+        public double DailyXp(int level) => DailyXpFactor * Xp(level);
 
         public double Xp(int level) => Rounded(Grown(XpBase, XpPerLevel, level));
 

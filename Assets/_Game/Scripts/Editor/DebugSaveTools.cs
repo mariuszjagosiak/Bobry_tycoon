@@ -139,6 +139,8 @@ namespace BeaverTown.EditorTools
             ChangeSave("removed the orders (new ones are drawn at the start)", data =>
             {
                 data.orders = new List<OrderSlot>();
+                data.daily = null;
+                data.dailyDay = 0;
                 return null;
             });
         }
@@ -154,6 +156,11 @@ namespace BeaverTown.EditorTools
                 {
                     if (slot.state != OrderState.Waiting) continue;
                     slot.waitEndUtc = now - 10;
+                    changed++;
+                }
+                if (data.dailyDay > 0 && !data.orders.Exists(o => o.daily))
+                {
+                    data.dailyDay = 0; // a new daily order, too
                     changed++;
                 }
                 return changed == 0 ? "no slot is waiting for a new order" : null;

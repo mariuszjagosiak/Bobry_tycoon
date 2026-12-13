@@ -7,9 +7,9 @@ namespace BeaverTown
     [Serializable]
     public class SaveData
     {
-        public const int CurrentVersion = 10;
+        public const int CurrentVersion = 12;
 
-        /// <summary>The version that was read from the file (1 = old save without beavers and trips, 2 = without acorns, nuts and the dam, 3 = without builders, 4 = without xp and orders, 5 = without apples, mushrooms, carrots and the Log Dam, 6 = with two different dams, 7 = without building tasks, 8 = with orders that are not from animals, 9 = without the game clock and the check sum).</summary>
+        /// <summary>The version that was read from the file (1 = old save without beavers and trips, 2 = without acorns, nuts and the dam, 3 = without builders, 4 = without xp and orders, 5 = without apples, mushrooms, carrots and the Log Dam, 6 = with two different dams, 7 = without building tasks, 8 = with orders that are not from animals, 9 = without the game clock and the check sum, 10 = with one order slot for each animal and no daily order, 11 = with the daily order in a fourth slot).</summary>
         public int version = CurrentVersion;
         /// <summary>Amount of wood.</summary>
         public double wood;
@@ -24,6 +24,9 @@ namespace BeaverTown
         public double xp;
         /// <summary>The order board (version 5). Empty = new orders are drawn at the start.</summary>
         public List<OrderSlot> orders = new List<OrderSlot>();
+        /// <summary>Only read from version 11 (the fourth slot); and the UTC day of the last daily order.</summary>
+        public OrderSlot daily;
+        public long dailyDay;
         /// <summary>Apples, mushrooms, carrots (version 6).</summary>
         public double apples;
         public double mushrooms;
