@@ -234,6 +234,66 @@ namespace BeaverTown
             }
         }
 
+        static Sprite sliderTrack, sliderFill, glow;
+
+        /// <summary>A brown pill in the frame of the buttons (dark outline, golden ring), 36 units high.</summary>
+        public static Sprite SliderTrack => sliderTrack != null ? sliderTrack : sliderTrack = Pill(72, (depth, up) =>
+            depth < 6f ? Rgb(SliderLook.Outline)
+            : depth < 14f ? Rgb(SliderLook.Ring)
+            : depth < 16f ? Rgb(SliderLook.RingEdge)
+            : Rgb(SliderLook.Track));
+
+        /// <summary>A pill with the green of the Trade button (light on top), 20 units high.</summary>
+        public static Sprite SliderFill => sliderFill != null ? sliderFill : sliderFill = Pill(40, (depth, up) =>
+            up > 0.6f ? Color.Lerp(Rgb(SliderLook.FillMiddle), Rgb(SliderLook.FillTop), (up - 0.6f) / 0.4f)
+            : Color.Lerp(Rgb(SliderLook.FillBottom), Rgb(SliderLook.FillMiddle), up / 0.6f));
+
+        /// <summary>A round soft light (white, fading to the edge).</summary>
+        public static Sprite Glow
+        {
+            get
+            {
+                if (glow != null) return glow;
+                const int size = 64;
+                var texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+                for (int y = 0; y < size; y++)
+                {
+                    for (int x = 0; x < size; x++)
+                    {
+                        float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(size, size) * 0.5f) / (size * 0.5f);
+                        float a = Mathf.Clamp01(1f - d);
+                        texture.SetPixel(x, y, new Color(1f, 1f, 1f, a * a * (3f - 2f * a)));
+                    }
+                }
+                texture.Apply();
+                return glow = Sprite.Create(texture, new Rect(0, 0, size, size), Middle, size);
+            }
+        }
+
+        static Color Rgb(float[] c) => new Color(c[0], c[1], c[2], 1f);
+
+        // A sliced pill, size x size picture pixels (shown at half: 2 picture pixels are 1 unit).
+        // paint: depth from the edge in picture pixels, up = 0 at the bottom .. 1 at the top.
+        static Sprite Pill(int size, System.Func<float, float, Color> paint)
+        {
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            float radius = size * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float depth = radius - Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(radius, radius));
+                    Color color = paint(Mathf.Max(0f, depth), (y + 0.5f) / size);
+                    color.a = Mathf.Clamp01(depth);
+                    texture.SetPixel(x, y, color);
+                }
+            }
+            texture.Apply();
+            float border = radius - 1f;
+            return Sprite.Create(texture, new Rect(0, 0, size, size), Middle, 100f, 0, SpriteMeshType.FullRect,
+                                 new Vector4(border, border, border, border));
+        }
+
         /// <summary>Puts a picture on an Image. border = how wide the sliced edge is shown (0 = not sliced).</summary>
         public static void Dress(Image image, Sprite sprite, float border = 0f)
         {

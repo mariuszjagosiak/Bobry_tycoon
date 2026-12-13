@@ -62,6 +62,12 @@ namespace BeaverTown
             Changed?.Invoke(type, sum);
         }
 
+        /// <summary>Adds the amount to every resource there is (debug tools).</summary>
+        public void AddToAll(double amount)
+        {
+            for (int i = 0; i < TypeCount; i++) Add((ResourceType)i, amount);
+        }
+
         public bool CanAfford(ResourceType type, double amount)
         {
             return !double.IsNaN(amount) && amount >= 0.0 && amounts[(int)type] >= amount;

@@ -111,7 +111,7 @@ namespace BeaverTown
             BuildGrid(back, PanelSide, getCells, false);
 
             minusButton = UiKit.MakeButton("MinusButton", back, "-", ButtonSkin.Blue, new Vector2(72f, 68f), center, new Vector2(-515f, -226f), 48, out _);
-            slider = BuildSlider(back, new Vector2(-370f, -226f), new Vector2(180f, 30f));
+            slider = BuildSlider(back, new Vector2(-370f, -226f), new Vector2(180f, 36f));
             plusButton = UiKit.MakeButton("PlusButton", back, "+", ButtonSkin.Blue, new Vector2(72f, 68f), center, new Vector2(-225f, -226f), 48, out _);
             maxButton = UiKit.MakeButton("MaxButton", back, Texts.Get("market.max"), ButtonSkin.Blue, new Vector2(120f, 68f), center, new Vector2(-115f, -226f), 34, out _);
             minusButton.onClick.AddListener(() => SetTimes(times - 1));
@@ -161,47 +161,48 @@ namespace BeaverTown
         static Slider BuildSlider(Transform parent, Vector2 position, Vector2 size)
         {
             var center = new Vector2(0.5f, 0.5f);
-            // A light rim around a dark brown track.
-            UiKit.MakeImage("TimesSliderRim", parent, Solid(SliderLook.TrackRim), size + new Vector2(8f, 8f), center, position, false);
-            RectTransform root = UiKit.MakeImage("TimesSlider", parent, Solid(SliderLook.Track), size, center, position, true);
+            // A brown track in the frame of the buttons, the green of the Trade button in it.
+            RectTransform root = UiKit.MakeImage("TimesSlider", parent, Color.white, size, center, position, true);
+            UiSkin.Dress(root.GetComponent<Image>(), UiSkin.SliderTrack, 17.5f);
             RectTransform fillArea = UiKit.MakeImage("FillArea", root, Color.clear, Vector2.zero, center, Vector2.zero, false);
             UiKit.Stretch(fillArea);
-            RectTransform fill = UiKit.MakeImage("Fill", fillArea, Solid(SliderLook.Fill), Vector2.zero, center, Vector2.zero, false);
+            fillArea.offsetMin = new Vector2(8f, 8f);
+            fillArea.offsetMax = new Vector2(-8f, -8f);
+            RectTransform fill = UiKit.MakeImage("Fill", fillArea, Color.white, Vector2.zero, center, Vector2.zero, false);
             UiKit.Stretch(fill);
+            UiSkin.Dress(fill.GetComponent<Image>(), UiSkin.SliderFill, 9.5f);
             RectTransform handleArea = UiKit.MakeImage("HandleArea", root, Color.clear, Vector2.zero, center, Vector2.zero, false);
             UiKit.Stretch(handleArea);
-            handleArea.offsetMin = new Vector2(22f, 0f);
-            handleArea.offsetMax = new Vector2(-22f, 0f);
-            // The handle: a shadow, a dark rim and the light middle (gray while there is nothing to choose).
+            handleArea.offsetMin = new Vector2(24f, 0f);
+            handleArea.offsetMax = new Vector2(-24f, 0f);
+            // The handle: a small green button with a soft shadow and a light middle; gray while there is nothing to choose.
             RectTransform handle = UiKit.MakeImage("Handle", handleArea, Color.clear, Vector2.zero, center, Vector2.zero, true);
             UiKit.Stretch(handle);
-            handle.sizeDelta = new Vector2(54f, 24f); // 54 x 54 on the 30 high track
-            Disc("Shadow", handle, new Color(0f, 0f, 0f, 0.35f), 56f, new Vector2(2f, -6f));
-            Disc("Rim", handle, Solid(SliderLook.HandleRim), 54f, Vector2.zero);
-            Image middle = Disc("Middle", handle, Color.white, 40f, Vector2.zero);
+            handle.sizeDelta = new Vector2(56f, 56f - size.y);
+            Image shadow = Part("Shadow", handle, new Vector2(56f, 56f), new Vector2(2f, -5f));
+            UiSkin.Dress(shadow, UiSkin.Button(ButtonSkin.Green), 26f);
+            shadow.color = new Color(0f, 0f, 0f, 0.3f);
+            Image face = Part("Face", handle, new Vector2(56f, 56f), Vector2.zero);
+            UiSkin.Dress(face, UiSkin.Button(ButtonSkin.Green), 26f);
+            Image light = Part("Light", handle, new Vector2(34f, 34f), new Vector2(0f, 2f));
+            light.sprite = UiSkin.Glow;
+            light.color = new Color(1f, 1f, 1f, 0.6f);
 
             var result = root.gameObject.AddComponent<Slider>();
             result.fillRect = fill;
             result.handleRect = handle;
-            result.targetGraphic = middle;
-            ColorBlock colors = result.colors;
-            colors.normalColor = colors.highlightedColor = colors.selectedColor = Solid(SliderLook.Handle);
-            colors.pressedColor = Solid(SliderLook.Fill);
-            colors.disabledColor = Solid(SliderLook.HandleOff);
-            result.colors = colors;
+            result.targetGraphic = face;
+            result.transition = Selectable.Transition.SpriteSwap;
+            result.spriteState = new SpriteState { disabledSprite = UiSkin.Button(ButtonSkin.Gray) };
             result.minValue = 0f;
             result.maxValue = 1f;
             return result;
         }
 
-        static Color Solid(float[] rgb) => new Color(rgb[0], rgb[1], rgb[2], 1f);
-
-        static Image Disc(string name, Transform parent, Color color, float size, Vector2 offset)
+        static Image Part(string name, Transform parent, Vector2 size, Vector2 offset)
         {
             var center = new Vector2(0.5f, 0.5f);
-            Image image = UiKit.MakeImage(name, parent, color, new Vector2(size, size), center, offset, false).GetComponent<Image>();
-            image.sprite = UiSkin.Circle;
-            return image;
+            return UiKit.MakeImage(name, parent, Color.white, size, center, offset, false).GetComponent<Image>();
         }
 
         // A child of the panel's dark background, drawn last: it covers the whole screen and catches all clicks.

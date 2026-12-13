@@ -54,12 +54,30 @@ namespace BeaverTown
             Transform canvas = UiKit.MakeCanvas("DevCanvas", transform, 1200);
             panel = canvas.gameObject;
             var right = new Vector2(1f, 0.5f);
-            RectTransform back = UiKit.MakeImage("DevPanel", canvas, new Color(0f, 0f, 0f, 0.55f), new Vector2(300f, 270f), right, new Vector2(-10f, 0f), true);
+            RectTransform back = UiKit.MakeImage("DevPanel", canvas, new Color(0f, 0f, 0f, 0.55f), new Vector2(300f, 398f), right, new Vector2(-10f, 0f), true);
             var top = new Vector2(0.5f, 1f);
             Add(back, "Record (F9)", -8f, () => capture.Record(false));
             Add(back, "Zoom record (F10)", -72f, () => capture.Record(true));
             Add(back, "Open captures folder", -136f, OpenFolder);
-            counter = UiKit.MakeText("Violations", back, "", 22, Color.white, new Vector2(290f, 60f), top, new Vector2(0f, -204f), TextAnchor.MiddleCenter);
+            Add(back, "+500 each resource", -200f, GiveResources);
+            Add(back, "+300 XP", -264f, GiveXp);
+            counter = UiKit.MakeText("Violations", back, "", 22, Color.white, new Vector2(290f, 60f), top, new Vector2(0f, -332f), TextAnchor.MiddleCenter);
+        }
+
+        static void GiveResources()
+        {
+            var wallet = FindAnyObjectByType<WoodWallet>();
+            if (wallet == null) return;
+            wallet.Store.AddToAll(500.0);
+            var save = FindAnyObjectByType<SaveSystem>();
+            if (save != null) save.SaveNow();
+        }
+
+        // The normal path: levels by the xp table, the level up message, saving.
+        static void GiveXp()
+        {
+            var progress = FindAnyObjectByType<ProgressManager>();
+            if (progress != null && progress.HasBoard) progress.AddXpDebug(300.0);
         }
 
         static void Add(Transform back, string label, float y, UnityEngine.Events.UnityAction action)

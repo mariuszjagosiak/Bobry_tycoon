@@ -166,13 +166,24 @@ static class Tests
         float light = Readability.Contrast(1f, 0.94f, 0.76f, 0.971f, 0.688f, 0.263f);
         Check(dark > 7 && light < 2, "dark letters on the wood " + dark + " / " + light);
 
-        // Slider: track, handle and its rim against the parchment.
-        Check(SliderLook.Contrast(SliderLook.Track, SliderLook.Paper) >= 3, "track on paper " + SliderLook.Contrast(SliderLook.Track, SliderLook.Paper));
-        Check(SliderLook.Contrast(SliderLook.HandleRim, SliderLook.Paper) >= 3, "handle rim on paper");
-        Check(SliderLook.Contrast(SliderLook.HandleOff, SliderLook.Paper) >= 3, "inactive handle on paper " + SliderLook.Contrast(SliderLook.HandleOff, SliderLook.Paper));
-        Check(SliderLook.Contrast(SliderLook.Handle, SliderLook.Track) >= 3 && SliderLook.Contrast(SliderLook.HandleRim, SliderLook.Handle) >= 3, "active handle stands out");
-        Check(SliderLook.Contrast(SliderLook.Fill, SliderLook.Track) >= 3, "fill on the track " + SliderLook.Contrast(SliderLook.Fill, SliderLook.Track));
-        Console.WriteLine("contrast track/paper " + SliderLook.Contrast(SliderLook.Track, SliderLook.Paper) + ", off handle/paper " + SliderLook.Contrast(SliderLook.HandleOff, SliderLook.Paper));
+        // Slider against the parchment: the dark outline of the buttons is around the track; the green fill and the
+        // golden ring of the track show on its brown.
+        float[] paper = SliderLook.Paper;
+        Check(SliderLook.Contrast(SliderLook.Outline, paper) >= 3, "outline on paper " + SliderLook.Contrast(SliderLook.Outline, paper));
+        Check(SliderLook.Contrast(SliderLook.Track, paper) >= 3, "track on paper " + SliderLook.Contrast(SliderLook.Track, paper));
+        foreach (float[] green in new[] { SliderLook.FillTop, SliderLook.FillMiddle, SliderLook.FillBottom })
+            Check(SliderLook.Contrast(green, SliderLook.Track) >= 3, "fill on the track " + SliderLook.Contrast(green, SliderLook.Track));
+        Check(SliderLook.Contrast(SliderLook.Ring, SliderLook.Track) >= 3, "ring on the track " + SliderLook.Contrast(SliderLook.Ring, SliderLook.Track));
+        Check(SliderLook.Contrast(SliderLook.Outline, SliderLook.Ring) >= 3, "outline and ring");
+
+        // Debug: the same amount of every resource, also of one added later (the tests have an extra one).
+        var wallet = new ResourceWallet();
+        wallet.Add(ResourceType.Wood, 7);
+        wallet.AddToAll(500);
+        bool given = true;
+        foreach (ResourceType type in Enum.GetValues(typeof(ResourceType)))
+            given &= wallet.Get(type) == (type == ResourceType.Wood ? 507 : 500);
+        Check(given, "+500 of every resource");
 
         // a) animal on a bridge x -2..2, deck at y 1, river -1.5..1.5
         Func<float, float, bool, string> animal = (x, y, picture) => DevChecks.AnimalFeet(x, y, -2f, 2f, 1f, picture, -1.5f, 1.5f, 0.06f);

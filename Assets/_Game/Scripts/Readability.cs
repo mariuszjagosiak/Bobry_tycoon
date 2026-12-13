@@ -60,11 +60,14 @@ namespace BeaverTown
         /// <summary>The parchment of the market window under the slider.</summary>
         public static readonly float[] Paper = { 0.996f, 0.878f, 0.682f };
         public static readonly float[] Track = { 0.353f, 0.227f, 0.118f };      // #5A3A1E
-        public static readonly float[] TrackRim = { 1f, 0.97f, 0.88f };
-        public static readonly float[] Fill = { 0.40f, 0.76f, 0.02f };           // the green of the xp bar
-        public static readonly float[] Handle = { 0.80f, 1f, 0.55f };
-        public static readonly float[] HandleOff = { 0.43f, 0.41f, 0.39f };
-        public static readonly float[] HandleRim = { 0.20f, 0.11f, 0.04f };
+        // The frame of the buttons (sampled from ui_buttons).
+        public static readonly float[] Outline = { 0.251f, 0.075f, 0f };          // #401300
+        public static readonly float[] Ring = { 0.988f, 0.682f, 0.192f };         // #FCAE31
+        public static readonly float[] RingEdge = { 0.647f, 0.243f, 0f };         // #A53E00
+        // The green of the Trade button, from top to bottom.
+        public static readonly float[] FillTop = { 0.792f, 0.949f, 0.145f };      // #CAF225
+        public static readonly float[] FillMiddle = { 0.557f, 0.761f, 0.016f };   // #8EC204
+        public static readonly float[] FillBottom = { 0.404f, 0.631f, 0.012f };   // #67A103
 
         public static float Contrast(float[] a, float[] b) => Readability.Contrast(a[0], a[1], a[2], b[0], b[1], b[2]);
     }
