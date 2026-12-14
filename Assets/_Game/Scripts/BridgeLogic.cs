@@ -6,6 +6,7 @@ namespace BeaverTown
 {
     public enum BridgePhase { NotBuilt = 0, Building = 1, Built = 2 }
 
+    // Tolls are switched off (GameBalance tollEnabled = false); this handling stays in the code.
     /// <summary>One thing an animal pays when it crosses a bridge.</summary>
     public struct TollPart
     {

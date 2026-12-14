@@ -327,7 +327,7 @@ namespace BeaverTown
             for (int i = 0; i < card.frames.Count; i++)
             {
                 Sprite picture = i >= animals.Length || SmoothWorld.Instance == null ? null
-                    : TollAnimals.Standing(AnimalMath.KindFor(animals[i]), SmoothWorld.Instance.Config.animals);
+                    : BridgeAnimals.Standing(AnimalMath.KindFor(animals[i]), SmoothWorld.Instance.Config.animals);
                 card.frames[i].SetActive(picture != null);
                 if (picture == null) continue;
                 var rect = (RectTransform)card.frames[i].transform;

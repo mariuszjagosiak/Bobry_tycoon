@@ -282,7 +282,7 @@ namespace BeaverTown
         {
             houseSpot = HouseSpot();
             HousePosition = MapPoint(houseSpot);
-            TreeChopper tree = FindAnyObjectByType<TreeChopper>();
+            ForestTapArea tree = FindAnyObjectByType<ForestTapArea>();
             if (tree == null) return;
             PlantForest();
             Vector3 to = MapPoint(WorkTree >= 0 ? new Vector2(Forest[WorkTree].X, Forest[WorkTree].Row)

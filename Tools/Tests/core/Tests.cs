@@ -566,61 +566,35 @@ static class Tests
         return dir;
     }
 
-    // Reads the order templates of GameBalance.asset (the ones the game really uses).
-    static List<OrderTemplate> AssetTemplates(string asset)
-    {
-        string text = File.ReadAllText(asset).Replace("\r\n", "\n");
-        string block = text.Substring(text.IndexOf("  orderTemplates:\n"));
-        block = block.Substring(0, block.IndexOf("  taskSlotUnlockLevels:"));
-        var list = new List<OrderTemplate>();
-        foreach (string part in block.Split(new[] { "  - id: " }, StringSplitOptions.None).Skip(1))
-        {
-            var t = new OrderTemplate { id = part.Substring(0, part.IndexOf('\n')) };
-            foreach (Match m in Regex.Matches(part, @"- resource: (\d+)\n\s+amount: (\d+)"))
-                t.requirements.Add(new OrderRequirement { resource = (ResourceType)int.Parse(m.Groups[1].Value), amount = int.Parse(m.Groups[2].Value) });
-            t.xpReward = int.Parse(Regex.Match(part, @"xpReward: (\d+)").Groups[1].Value);
-            t.minLevel = int.Parse(Regex.Match(part, @"minLevel: (\d+)").Groups[1].Value);
-            t.requiresDam = part.Contains("requiresDam: 1");
-            t.requiresLogDam = part.Contains("requiresLogDam: 1");
-            list.Add(t);
-        }
-        return list;
-    }
-
-    static string Text(OrderTemplate t)
-    {
-        return t.id + " " + t.xpReward + " " + t.minLevel + " " + t.requiresDam + " " + t.requiresLogDam + " " + string.Join(",", t.requirements.Select(r => r.resource + ":" + r.amount));
-    }
-
+    // The orders of the running game (of the animals).
     static void Orders(string asset)
     {
-        var templates = AssetTemplates(asset);
-        Check(templates.Select(Text).SequenceEqual(OrderDefaults.Templates().Select(Text)), "asset templates = built-in");
-        string[] fresh = { "apples_10", "mushrooms_10", "carrots_10", "apples_5_carrots_5", "wood_150" };
-
-        Func<int, bool, HashSet<string>> drawn = (level, logBuilt) =>
+        Check(!Regex.IsMatch(File.ReadAllText(asset), @"(?m)^  (orderTemplates|orderRefillSeconds|orderSkipCooldownSeconds|marketOffers|chopDurationSeconds|woodPerChop|tapReductionSeconds|offlineCapHours|offlineEfficiency):"), "asset without the removed fields");
+        AnimalOrderRules rules = B.GetOrderRules();
+        Func<int, HashSet<string>> drawn = bridge =>
         {
             var seen = new HashSet<string>();
             var rng = new Random(1);
             for (int i = 0; i < 400; i++)
             {
-                var board = OrderBoard.FromSave(null, 3);
-                board.Refill(0, templates, new OrderContext { Level = level, DamBuilt = true, LogDamBuilt = logBuilt }, rng, 30);
-                foreach (var slot in board.Slots) seen.Add(slot.templateId);
+                var board = OrderBoard.FromSave((IList<OrderSlot>)null, 3);
+                board.RefillAnimals(0, rules, 3, bridge, t => 500, rng);
+                foreach (var slot in board.Slots) if (slot.state == OrderState.Active) seen.Add(slot.animal);
             }
             return seen;
         };
-        Check(!drawn(2, true).Overlaps(fresh), "level 2: none of the new");
-        Check(drawn(3, false).Intersect(fresh).SequenceEqual(new[] { "wood_150" }), "level 3 without log dam: only wood_150");
-        Check(fresh.All(drawn(3, true).Contains), "level 3 with log dam: all");
+        Check(drawn(0).Count == 0, "no bridge: no orders");
+        Check(drawn(2).SetEquals(new[] { "mouse", "squirrel" }), "bridge level 2: no hedgehog yet");
+        Check(drawn(3).SetEquals(new[] { "mouse", "squirrel", "hedgehog" }), "bridge level 3: all animals");
 
-        var one = OrderBoard.FromSave(new List<OrderSlot> { new OrderSlot { templateId = "apples_5_carrots_5", state = OrderState.Active, xpReward = 60,
-            requirements = templates.Find(t => t.id == "apples_5_carrots_5").requirements } }, 1);
+        var asked = new List<OrderRequirement> { new OrderRequirement { resource = ResourceType.Apples, amount = 5 }, new OrderRequirement { resource = ResourceType.Carrots, amount = 5 } };
+        var one = OrderBoard.FromSave(new List<OrderSlot> { new OrderSlot { animal = "hedgehog", state = OrderState.Active, xpReward = 60, requirements = asked } }, 1);
         var w = new ResourceWallet();
         w.Set(ResourceType.Apples, 5); w.Set(ResourceType.Carrots, 4);
         Check(!one.TryDeliver(0, w, 0, 30, out _, out _) && w.Get(ResourceType.Apples) == 5, "not enough carrots");
         w.Set(ResourceType.Carrots, 5);
         Check(one.TryDeliver(0, w, 0, 30, out double xp, out _) && xp == 60 && w.Get(ResourceType.Apples) == 0 && w.Get(ResourceType.Carrots) == 0, "deliver");
+        Check(one.Slots[0].state == OrderState.Waiting && one.Slots[0].waitEndUtc == 30, "the slot waits after it");
     }
 
     static void Market(string asset)

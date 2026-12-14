@@ -110,6 +110,7 @@ namespace BeaverTown
         [Tooltip("Build power of a basic beaver. Better beavers can have more later.")]
         [Min(0f)] public double basicBeaverBuildPower = 1.0;
 
+        // Tolls are switched off (orders of the animals replaced them). The handling stays in the code.
         [Tooltip("Off: the animals only walk over the bridges, nothing is paid (not for the time away either).")]
         public bool tollEnabled;
 
@@ -135,15 +136,6 @@ namespace BeaverTown
         [Header("Orders")]
         [Tooltip("The order slots; each draws one of the animals that can come.")]
         [Min(1)] public int orderSlots = 3;
-
-        [Tooltip("NOT USED any more (the animal orders use orderCooldownBaseSeconds).")]
-        [Min(0f)] public float orderRefillSeconds = 30f;
-
-        [Tooltip("NOT USED any more (the animal orders use orderCooldownBaseSeconds).")]
-        [Min(0f)] public float orderSkipCooldownSeconds = 300f;
-
-        [Tooltip("NOT USED any more: the old orders without animals.")]
-        public List<OrderTemplate> orderTemplates = new List<OrderTemplate>();
 
         [Tooltip("The animals that place orders: from which bridge level on, and which resource they give.")]
         public List<OrderSpecies> orderSpecies = AnimalOrderRules.DefaultSpecies();
@@ -187,13 +179,7 @@ namespace BeaverTown
         /// <summary>The xp table (the built-in one if the list is empty).</summary>
         public IList<double> GetXpThresholds()
         {
-            return xpThresholds != null && xpThresholds.Count > 0 ? xpThresholds : (IList<double>)OrderDefaults.Thresholds();
-        }
-
-        /// <summary>The order templates (the built-in ones if the list is empty).</summary>
-        public IList<OrderTemplate> GetOrderTemplates()
-        {
-            return orderTemplates != null && orderTemplates.Count > 0 ? orderTemplates : OrderDefaults.Templates();
+            return xpThresholds != null && xpThresholds.Count > 0 ? xpThresholds : (IList<double>)XpLogic.DefaultThresholds();
         }
 
         [Header("Task slots and beaver limits")]
@@ -207,9 +193,6 @@ namespace BeaverTown
         [Min(0.1f)] public float buildPowerExponent = 0.5f;
 
         [Header("Riverside Market")]
-        [Tooltip("NOT USED any more: the old table of offers. The market works with the values below.")]
-        public List<MarketOffer> marketOffers = new List<MarketOffer>();
-
         [Tooltip("The value of one piece of each resource: for one X the player gets value(X) / value(Y) * (1 - fee) of Y. A new resource needs one entry with one number; without it, it cannot be traded.")]
         public List<ResourceTradeValue> tradeValues = MarketRates.DefaultValues();
 
@@ -226,23 +209,5 @@ namespace BeaverTown
 
         [Tooltip("How many full rocks per second.")]
         public float swaysPerSecond = 2f;
-
-        // ---- NOT USED ANY MORE (the old continuous chopping and offline progress). ----
-        // The fields stay here so the GameBalance.asset file stays valid. Nothing reads them.
-        [Header("NOT USED any more (old chopping, kept so the asset stays valid)")]
-        [Tooltip("NOT USED. Old: seconds of one chop.")]
-        [Min(0.1f)] public float chopDurationSeconds = 3f;
-
-        [Tooltip("NOT USED. Old: wood of one chop.")]
-        public double woodPerChop = 1;
-
-        [Tooltip("NOT USED. Old: seconds a tap took off the chop.")]
-        [Min(0f)] public float tapReductionSeconds = 0.5f;
-
-        [Tooltip("NOT USED. Old: the most hours of offline wood.")]
-        [Min(0f)] public float offlineCapHours = 8f;
-
-        [Tooltip("NOT USED. Old: offline speed (1 = full).")]
-        [Min(0f)] public float offlineEfficiency = 1f;
     }
 }

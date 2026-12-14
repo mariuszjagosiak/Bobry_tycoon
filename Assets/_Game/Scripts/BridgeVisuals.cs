@@ -41,7 +41,7 @@ namespace BeaverTown
         NavMap nav;
         NavObstacle signPost; // only while the sign is there
         bool signShown = true;
-        TollAnimals animals; // an object of its own: on land the animals are sorted by their own feet
+        BridgeAnimals animals; // an object of its own: on land the animals are sorted by their own feet
         int shownLevel = -1;
 
         // The builder beaver at the bridge (the same picture as the beaver at the tree).
@@ -111,7 +111,7 @@ namespace BeaverTown
             var animalsObject = new GameObject("Animals" + (bridge.Index + 1));
             animalsObject.transform.SetParent(world, false);
             animalsObject.transform.position = root.position;
-            animals = animalsObject.AddComponent<TollAnimals>();
+            animals = animalsObject.AddComponent<BridgeAnimals>();
             animals.Init(art, bridge, spot, height);
             bridge.DeckAnimals = animals.OnDeck;
             bridge.DeckMustClear += animals.ClearDeck;

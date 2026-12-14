@@ -50,16 +50,16 @@ namespace BeaverTown
 
             // Tree = the forest tap area, with the list of trips above its crown.
             Transform tree = BuildTree(world, treeSprite, out Renderer[] treeParts, out Vector2 crownTop);
-            var chopper = tree.gameObject.AddComponent<TreeChopper>();
-            chopper.Init(balance, wallet, beaver, treeParts);
+            var forestArea = tree.gameObject.AddComponent<ForestTapArea>();
+            forestArea.Init(balance, wallet, beaver, treeParts);
 
-            var tapInput = tree.gameObject.AddComponent<TreeTapInput>();
-            tapInput.Init(gameCamera, chopper);
+            var tapInput = tree.gameObject.AddComponent<WorldTapInput>();
+            tapInput.Init(gameCamera, forestArea);
 
             // Trip list: the first line sits just above the highest point of the crown (more lines go below it). You can move it in the Scene view.
-            Text timerText = WorldText.CreateLegacy(tree, "ChopTimerText", crownTop + new Vector2(0f, 0.06f),
+            Text timerText = WorldText.CreateLegacy(tree, "TripListText", crownTop + new Vector2(0f, 0.06f),
                 new Vector2(64f, 14f), new Vector2(0.5f, 0f), TextAnchor.LowerCenter, 12, "3 beavers 4:12");
-            timerText.gameObject.AddComponent<ChopTimerText>().Init(chopper, timerText);
+            timerText.gameObject.AddComponent<TripListText>().Init(forestArea, timerText);
 
             // Wood counter: top center of the view, same font, outline and color as the trip list.
             Text woodText = WorldText.CreateLegacy(world, "WoodText", WoodTextPosition,

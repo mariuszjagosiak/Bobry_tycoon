@@ -56,7 +56,7 @@ namespace BeaverTown
             SpriteRenderer beaverRenderer = beaver != null ? beaver.GetComponentInChildren<SpriteRenderer>() : null;
             beaverSprite = beaverRenderer != null ? beaverRenderer.sprite : null;
 
-            TreeChopper tree = FindAnyObjectByType<TreeChopper>();
+            ForestTapArea tree = FindAnyObjectByType<ForestTapArea>();
             Vector3 treeFeet = tree != null ? tree.transform.position : new Vector3(-0.8f, -1.0f, 0f);
             treePosition = new Vector3(treeFeet.x + 0.3f, treeFeet.y - 0.05f, 0f);
 

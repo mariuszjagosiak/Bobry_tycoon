@@ -41,7 +41,7 @@ namespace BeaverTown
             BeaverSpriteAnimator smooth = BeaverSpriteAnimator.Attach(beaver.GetComponentInChildren<SpriteRenderer>(true));
             if (smooth == null) return;
 
-            TreeChopper tree = FindAnyObjectByType<TreeChopper>();
+            ForestTapArea tree = FindAnyObjectByType<ForestTapArea>();
             Vector2 toTree = tree != null ? (Vector2)(tree.transform.position - beaver.transform.position) : Vector2.left;
             beaver.UseSmooth(smooth, toTree);
         }

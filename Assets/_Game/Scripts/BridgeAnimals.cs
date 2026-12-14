@@ -10,7 +10,7 @@ namespace BeaverTown
     /// down to the left and goes on along the left bank to the edge of the world. At full speed at most three for one
     /// bridge and as many on the whole map as WorldConfig says (more when they walk slower, AnimalMath.Places).
     /// </summary>
-    public class TollAnimals : MonoBehaviour
+    public class BridgeAnimals : MonoBehaviour
     {
         const int AnimalOrder = 4; // over the bridge (3), under the dust (6)
         const int IconOrder = DepthOrder.Floating;
@@ -41,7 +41,7 @@ namespace BeaverTown
         static readonly Sprite[][] sheets = new Sprite[4][];
         static readonly string[] Files = { "animal_mouse", "animal_squirrel", "animal_hedgehog", "animal_hare" }; // order of AnimalKind
 
-        static readonly List<TollAnimals> everywhere = new List<TollAnimals>();
+        static readonly List<BridgeAnimals> everywhere = new List<BridgeAnimals>();
         readonly List<Walker> walkers = new List<Walker>();
         readonly List<Popup> popups = new List<Popup>();
         AnimalSettings settings;
@@ -94,7 +94,7 @@ namespace BeaverTown
         {
             if (!bridge.IsUsable) return;
             int onMap = 0;
-            foreach (TollAnimals other in everywhere) onMap += other.Active();
+            foreach (BridgeAnimals other in everywhere) onMap += other.Active();
             if (!AnimalMath.MayAppear(Active(), onMap, settings.maxOnMap, SpeedFactor)) return; // the toll is counted anyway
 
             AnimalKind kind = AnimalMath.KindFor(guest);

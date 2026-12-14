@@ -4,10 +4,9 @@ namespace BeaverTown
 {
     /// <summary>
     /// The forest tap area (the tree). It does not chop any more: a tap on it opens the window for
-    /// sending beavers. The class name and the fields stay as they are, so the baked Main scene still
-    /// works (the scene file must not be edited by hand).
+    /// sending beavers. The fields stay as they are, so the baked Main scene still works.
     /// </summary>
-    public class TreeChopper : MonoBehaviour
+    public class ForestTapArea : MonoBehaviour
     {
         // Kept so the baked scene keeps its references. Not used by the trip system.
         [SerializeField] GameBalanceData balance;

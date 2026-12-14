@@ -283,43 +283,43 @@ static class StorageTests
     }
 
     // 2d
+    static OrderBoard AnimalBoard(ResourceType given, ResourceWallet w)
+    {
+        AnimalOrderRules rules = B.GetOrderRules();
+        rules.Species = new List<OrderSpecies> { new OrderSpecies("mouse", 1, given) };
+        var board = OrderBoard.FromSave((IList<OrderSlot>)null, 1);
+        board.RefillAnimals(0, rules, 1, 1, w.Capacity, new Random(1));
+        return board;
+    }
+
     static void Orders()
     {
-        var template = new OrderTemplate { id = "swap", xpReward = 7 };
-        template.requirements.Add(new OrderRequirement { resource = ResourceType.Wood, amount = 30 });
-        template.rewards.Add(new OrderRequirement { resource = ResourceType.Acorns, amount = 10 });
-        var board = OrderBoard.FromSave(null, 1);
-        board.Refill(0, new[] { template }, new OrderContext { Level = 1 }, new Random(1), 30);
-
         ResourceWallet w = Store(1);
+        OrderBoard board = AnimalBoard(ResourceType.Acorns, w);
+        double back = board.Slots[0].rewards[0].amount;
         w.Set(ResourceType.Wood, 100);
-        w.Set(ResourceType.Acorns, 195);
+        w.Set(ResourceType.Acorns, 200 - back + 1);
         Check(board.HasEnough(0, w) && !board.RewardFits(0, w) && !board.CanDeliver(0, w), "reward does not fit");
         Check(!board.TryDeliver(0, w, 0, 30, out double xp, out string error) && error == "storage full" && xp == 0
-              && w.Get(ResourceType.Wood) == 100 && w.Get(ResourceType.Acorns) == 195, "nothing taken");
+              && w.Get(ResourceType.Wood) == 100 && w.Get(ResourceType.Acorns) == 200 - back + 1, "nothing taken");
 
         SaveData data = TripLogic.CreateNew(1, 10).ToSave(100, 0);
         data.orders = board.ToSave();
         Check(SaveCodec.TryParse(SaveCodec.ToJson(data), out SaveData read, out error), "save with a reward " + error);
-        Check(read.orders[0].rewards.Count == 1 && read.orders[0].rewards[0].amount == 10, "reward saved");
+        Check(read.orders[0].rewards.Count == 1 && read.orders[0].rewards[0].amount == back, "reward saved");
 
-        w.Set(ResourceType.Acorns, 190);
-        Check(board.TryDeliver(0, w, 0, 30, out xp, out _) && xp == 7 && w.Get(ResourceType.Acorns) == 200 && w.Get(ResourceType.Wood) == 70, "delivered when it fits");
+        w.Set(ResourceType.Acorns, 200 - back);
+        Check(board.TryDeliver(0, w, 0, 30, out xp, out _) && xp == 10 && w.Get(ResourceType.Acorns) == 200 && w.Get(ResourceType.Wood) == 80, "delivered when it fits");
 
         // the cost frees the room the reward needs
-        var same = new OrderTemplate { id = "same", xpReward = 1 };
-        same.requirements.Add(new OrderRequirement { resource = ResourceType.Wood, amount = 20 });
-        same.rewards.Add(new OrderRequirement { resource = ResourceType.Wood, amount = 5 });
-        var other = OrderBoard.FromSave(null, 1);
-        other.Refill(0, new[] { same }, new OrderContext { Level = 1 }, new Random(1), 30);
         w.Set(ResourceType.Wood, 200);
+        OrderBoard other = AnimalBoard(ResourceType.Wood, w);
         Check(other.CanDeliver(0, w), "cost counts first");
 
-        // xp has no limit: a full store does not stop an order without resources back
+        // in a full store an order that gives another resource waits
         w.AddToAll(1000);
-        var xpOnly = OrderBoard.FromSave(null, 1);
-        xpOnly.Refill(0, B.GetOrderTemplates(), new OrderContext { Level = 1 }, new Random(2), 30);
-        Check(xpOnly.CanDeliver(0, w), "xp order in a full store");
+        OrderBoard full = AnimalBoard(ResourceType.Acorns, w);
+        Check(full.HasEnough(0, w) && !full.CanDeliver(0, w), "full store");
     }
 
     static void Saves()

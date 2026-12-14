@@ -196,8 +196,8 @@ namespace BeaverTown
 
         readonly List<SpriteRenderer> fading = new List<SpriteRenderer>();
 
-        void OnEnable() => TollAnimals.DevEdge += OnAnimalEdge;
-        void OnDisable() => TollAnimals.DevEdge -= OnAnimalEdge;
+        void OnEnable() => BridgeAnimals.DevEdge += OnAnimalEdge;
+        void OnDisable() => BridgeAnimals.DevEdge -= OnAnimalEdge;
 
         void OnAnimalEdge(SpriteRenderer animal, string what) => CheckUnseen(Camera.main, animal, what);
 
@@ -212,7 +212,7 @@ namespace BeaverTown
         void CheckAnimals(SmoothWorld world, Camera cam, VisualCheckSettings settings)
         {
             fading.Clear();
-            foreach (TollAnimals walkers in FindObjectsByType<TollAnimals>()) walkers.DevFading(fading);
+            foreach (BridgeAnimals walkers in FindObjectsByType<BridgeAnimals>()) walkers.DevFading(fading);
             foreach (SpriteRenderer animal in fading) CheckUnseen(cam, animal, "fades");
 
             WorldConfig config = world.Config;
@@ -391,7 +391,7 @@ namespace BeaverTown
         {
             float margin = world.Config.treeWaterMargin / world.Config.mapPixelsPerUnit;
             ScreenBox house = BeaverHouse.Instance != null ? Around(BeaverHouse.Instance.gameObject) : new ScreenBox();
-            TreeChopper work = FindAnyObjectByType<TreeChopper>();
+            ForestTapArea work = FindAnyObjectByType<ForestTapArea>();
             var trees = new List<GameObject>();
             if (work != null) trees.Add(work.gameObject);
             for (int i = 0; i < world.Forest.Count; i++)

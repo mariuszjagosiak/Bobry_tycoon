@@ -1,25 +1,25 @@
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.Serialization;
 using UnityEngine.UI;
 
 namespace BeaverTown
 {
     /// <summary>
     /// The list of running trips above the tree: up to 3 lines like "3 beavers 4:12".
-    /// (The class keeps its old name, because the baked Main scene uses it. The old chop countdown is gone.)
     /// The first line is the text that is already in the scene, so you can still move it in the Scene view.
     /// </summary>
-    public class ChopTimerText : MonoBehaviour
+    public class TripListText : MonoBehaviour
     {
         const int MaxLines = 3;
         // Distance between the lines in world units (14 art pixels at 48 pixels per unit).
         public const float LineSpacing = 14f / 48f;
 
-        [SerializeField] TreeChopper chopper; // kept so the baked scene keeps its reference
+        [SerializeField, FormerlySerializedAs("chopper")] ForestTapArea forestArea; // kept so the baked scene keeps its reference
         [SerializeField] Text label;
 
-        public static ChopTimerText Instance { get; private set; }
+        public static TripListText Instance { get; private set; }
 
         readonly List<TMP_Text> lines = new List<TMP_Text>();
         readonly Trip[] shown = new Trip[MaxLines];
@@ -33,9 +33,9 @@ namespace BeaverTown
         SpriteRenderer background;
         SpriteRenderer treePicture;
 
-        public void Init(TreeChopper treeChopper, Text text)
+        public void Init(ForestTapArea tapArea, Text text)
         {
-            chopper = treeChopper;
+            forestArea = tapArea;
             label = text;
         }
 
@@ -133,7 +133,7 @@ namespace BeaverTown
             Vector3 anchor = label.transform.position;
             var above = Box(view, new Vector2(anchor.x - width * 0.5f, anchor.y - 2f * LineSpacing - Padding * unit), width, height, pixels);
 
-            if (treePicture == null && chopper != null) treePicture = chopper.GetComponentInChildren<SpriteRenderer>();
+            if (treePicture == null && forestArea != null) treePicture = forestArea.GetComponentInChildren<SpriteRenderer>();
             Bounds tree = treePicture != null ? treePicture.bounds : new Bounds(anchor + new Vector3(0f, -1.3f, 0f), new Vector3(2.6f, 2.6f, 0f));
             var side = Box(view, new Vector2(tree.max.x + TreeSpace, tree.center.y - height * 0.5f), width, height, pixels);
 

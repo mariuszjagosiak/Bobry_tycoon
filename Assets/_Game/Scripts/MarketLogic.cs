@@ -3,16 +3,6 @@ using System.Collections.Generic;
 
 namespace BeaverTown
 {
-    /// <summary>One offer of the old market table. Not used any more; the data is still in GameBalance.</summary>
-    [Serializable]
-    public class MarketOffer
-    {
-        public ResourceType give;
-        public double giveAmount;
-        public ResourceType receive;
-        public double receiveAmount;
-    }
-
     /// <summary>What one piece of a resource is worth at the market.</summary>
     [Serializable]
     public class ResourceTradeValue

@@ -17,6 +17,7 @@ namespace BeaverTown
         ProgressManager progress;
         ResourceSources sources;
         ReturnBanner banner;
+        // Tolls are switched off (GameBalance tollEnabled = false); this handling stays in the code.
         readonly double[] pendingToll = new double[ResourceWallet.TypeCount];
         bool tollPending;
         bool ready;

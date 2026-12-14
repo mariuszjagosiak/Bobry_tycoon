@@ -37,6 +37,8 @@ namespace BeaverTown
         public event Action BuildStarted;
         /// <summary>A construction is finished. live = false when it ended while the game was closed.</summary>
         public event Action<bool> Built;
+        // Tolls are switched off (GameBalance tollEnabled = false); this handling stays in the code.
+        // TollPaid is also raised without tolls: it makes an animal walk for each crossing.
         /// <summary>One animal paid the toll right now (in the running game): the animal and the amounts by ResourceType.</summary>
         public event Action<string, double[]> TollPaid;
         /// <summary>Several tolls at once (after the game was closed or paused): the amounts by ResourceType.</summary>

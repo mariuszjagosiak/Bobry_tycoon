@@ -12,9 +12,12 @@ namespace BeaverTown
     {
         const double DefaultGrowth = 1.8;
 
+        /// <summary>The built-in xp table (used when GameBalance has none).</summary>
+        public static double[] DefaultThresholds() => new double[] { 100, 300, 700, 1400 };
+
         static IList<double> Table(IList<double> thresholds)
         {
-            return thresholds != null && thresholds.Count > 0 ? thresholds : OrderDefaults.Thresholds();
+            return thresholds != null && thresholds.Count > 0 ? thresholds : DefaultThresholds();
         }
 
         static double Growth(double growth)

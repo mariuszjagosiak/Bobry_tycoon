@@ -23,7 +23,7 @@ namespace BeaverTown
         // The new picture of the working tree, and the other trees of the forest around it.
         void SwapTree(WorldConfig config)
         {
-            TreeChopper tree = FindAnyObjectByType<TreeChopper>();
+            ForestTapArea tree = FindAnyObjectByType<ForestTapArea>();
             SpriteRenderer picture = tree != null ? tree.GetComponentInChildren<SpriteRenderer>() : null;
             Texture2D texture = SmoothSprites.Load("tree");
             byte[] alpha = SmoothSprites.Alpha(texture);
@@ -41,10 +41,10 @@ namespace BeaverTown
             picture.transform.localPosition = Vector3.zero;
 
             // The trip list goes above the new crown, all its lines over the leaves' highest point.
-            ChopTimerText lines = tree.GetComponentInChildren<ChopTimerText>(true);
+            TripListText lines = tree.GetComponentInChildren<TripListText>(true);
             if (lines != null)
             {
-                lines.transform.localPosition = new Vector3(0f, height + 0.06f + 2f * ChopTimerText.LineSpacing, 0f);
+                lines.transform.localPosition = new Vector3(0f, height + 0.06f + 2f * TripListText.LineSpacing, 0f);
             }
 
             // The trip list is a text: it must not be hidden behind nearer objects.
