@@ -131,6 +131,7 @@ namespace BeaverTown
                     List<ScenarioStep> steps;
                     try { steps = ScenarioParser.Parse(File.ReadAllText(Path.Combine(Folder, name + ".txt"))); }
                     catch (Exception e) { steps = ScenarioParser.Parse("expect \"cannot read the file\" == \"" + e.Message.Replace('"', '\'') + "\""); }
+                    ScenarioParser.MarkUnknownQuestions(steps);
                     var runner = new ScenarioRunner(host);
                     for (int i = 0; i < steps.Count; i++)
                     {

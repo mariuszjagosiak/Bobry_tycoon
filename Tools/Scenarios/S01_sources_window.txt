@@ -7,6 +7,7 @@ expect window title contains "forest"
 expect window icon == Wood
 expect not window body contains "Fetch"
 remember forest_load = window load
+expect window buttons inside frame == yes
 screenshot forest_window
 close window
 expect not window open
@@ -18,6 +19,7 @@ expect not sign gray foresters_lodge
 tap claypit
 expect window open
 expect source panel contains "bridge"
+expect window buttons inside frame == yes
 screenshot clay_pit_locked
 close window
 
@@ -34,6 +36,7 @@ expect window title contains "clay pit"
 expect window icon == Clay
 expect window load < $forest_load
 remember clay_load = window load
+expect window buttons inside frame == yes
 screenshot clay_window
 close window
 tap flintfield

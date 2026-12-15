@@ -21,6 +21,7 @@ namespace BeaverTown
             public SpriteRenderer board;
             public TMP_Text label;
             public SpriteRenderer building;
+            public TMP_Text buildingName; // over the house, as the name of the Great Lodge
             public GameObject builder;
             public NavObstacle post;
         }
@@ -32,6 +33,7 @@ namespace BeaverTown
         }
 
         static LodgeSpot lodge;
+        static VillageVisuals instance;
 
         /// <summary>What a tap on the sign of a source gives (TapCandidate.Target).</summary>
         public class SourceSpot
@@ -49,7 +51,7 @@ namespace BeaverTown
         public static bool Fetches(SourceDef def) => trips != null && trips.CanFetch(def.goods);
 
         const float BasicSignHeight = 1.3f;
-        const float FieldWidth = 0.85f * 1220f / 1230f, FieldHeight = 0.70f * 475f / 1100f, FieldMiddle = 0.651f;
+        const float FieldWidth = Readability.SignFieldWidth * 1220f / 1230f, FieldHeight = Readability.SignFieldHeight * 475f / 1100f, FieldMiddle = 0.651f;
         const int FogOrder = 28500;
         const float FogSoft = 1.2f;   // the soft left edge of the fog, world units
         const float FogSeconds = 1.5f;
@@ -77,6 +79,7 @@ namespace BeaverTown
 
         public void Init(VillageManager manager, Transform world)
         {
+            instance = this;
             village = manager;
             art = SmoothWorld.Instance;
             spots.Clear();
@@ -98,6 +101,7 @@ namespace BeaverTown
             spots.Clear();
             sources.Clear();
             lodge = null;
+            if (instance == this) instance = null;
         }
 
         // A building of its own, not a plot: for now the picture of the house, bigger, with its name.
@@ -199,7 +203,7 @@ namespace BeaverTown
             {
                 string key = "source." + spot.def.id;
                 spot.label.text = Texts.Get(key) + "\n" + Texts.Get(key + ".about");
-                if (spot.board != null) spot.board.color = Fetches(spot.def) ? Color.white : new Color(0.65f, 0.65f, 0.65f, 0.8f);
+                if (spot.board != null) spot.board.color = Fetches(spot.def) ? Color.white : new Color(Readability.SignLockedTint, Readability.SignLockedTint, Readability.SignLockedTint, 1f);
                 Fit(spot.label);
             }
         }
@@ -240,7 +244,22 @@ namespace BeaverTown
             fogLabel = WorldText.Create(fog, "FogLabel", Vector2.zero, new Vector2(400f, 80f),
                 new Vector2(0.5f, 0.5f), TextAnchor.MiddleCenter, 16, Texts.Get("village.fog"), false);
             fogLabel.transform.position = new Vector3(left + FogSoft + 4f, art.WorldPoint(0f, 520f).y, 0f);
+            fogLabel.canvas.sortingOrder = DepthOrder.Texts + 5; // over the labels of the dev grid too
         }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        /// <summary>Development only: where the text over the far bank stands (null while the fog is gone).</summary>
+        public static Rect? FogTextArea
+        {
+            get
+            {
+                if (instance == null || instance.fogLabel == null || !instance.fogLabel.gameObject.activeInHierarchy || instance.fogAlpha < 0.05f) return null;
+                Vector2 size = instance.fogLabel.GetPreferredValues(instance.fogLabel.text) / 48f + new Vector2(0.4f, 0.4f);
+                Vector3 at = instance.fogLabel.transform.position;
+                return new Rect(at.x - size.x * 0.5f, at.y - size.y * 0.5f, size.x, size.y);
+            }
+        }
+#endif
 
         void UpdateFog()
         {
@@ -286,7 +305,7 @@ namespace BeaverTown
                 if (built && spot.building == null) ShowBuilding(spot);
                 if (spot.sign.gameObject.activeSelf == built) spot.sign.gameObject.SetActive(!built);
                 spot.label.enabled = !built;
-                if (spot.board != null) spot.board.color = plot.unlocked ? Color.white : new Color(0.65f, 0.65f, 0.65f, 0.8f);
+                if (spot.board != null) spot.board.color = plot.unlocked ? Color.white : new Color(Readability.SignLockedTint, Readability.SignLockedTint, Readability.SignLockedTint, 1f);
 
                 string name = Texts.Get("building." + def.id);
                 if (plot.Building) spot.label.text = name + "\n" + TimeFormatter.Format(village.Remaining(plot));
@@ -306,7 +325,7 @@ namespace BeaverTown
             Vector2 box = label.rectTransform.sizeDelta;
             float perSize = label.GetPreferredValues(label.text).x / Mathf.Max(0.01f, label.fontSize);
             float min = Readability.MinWorldSize(UiSkin.MinTextPixels, Readability.SignTextZoom);
-            float size = Readability.SignFontSize(box.x, box.y, perSize, min);
+            float size = Readability.SignFontSize(box.x, box.y, perSize, min, label.text.Split('\n').Length);
             if (Mathf.Abs(label.fontSize - size) > 0.01f) label.fontSize = size;
         }
 
@@ -319,6 +338,9 @@ namespace BeaverTown
             if (sprite == null) return;
             Color tint = burrow ? new Color(0.72f, 0.62f, 0.5f, 1f) : Color.white;
             spot.building = ShapeFactory.Create("Building", spot.root, sprite, tint, Vector2.zero, Vector2.one, 4);
+            // The name stands over the house in the style of the Great Lodge (the same call), so the house stays seen.
+            spot.buildingName = WorldText.Create(spot.root, "BuildingName_" + spot.def.id, new Vector2(0f, sprite.bounds.size.y + 0.05f), new Vector2(300f, 40f),
+                new Vector2(0.5f, 0f), TextAnchor.LowerCenter, 16, Texts.Get("building." + spot.def.id), false);
         }
 
         // One beaver walks from the house (over the bridge to the far bank) and works beside the sign.

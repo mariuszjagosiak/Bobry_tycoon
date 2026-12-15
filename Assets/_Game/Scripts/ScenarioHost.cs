@@ -83,6 +83,9 @@ namespace BeaverTown
                     marked = new double[ResourceWallet.TypeCount];
                     for (int i = 0; i < marked.Length; i++) marked[i] = Need<WoodWallet>().Store.Get((ResourceType)i);
                     return null;
+                case "camera to": return CameraTo(a[0]);
+                case "camera at": Need<CameraPanner>().DevMoveTo(new Vector2((float)Number(a[0]), (float)Number(a[1]))); return null;
+                case "camera back": Need<CameraPanner>().DevMoveBack(); return null;
                 case "toggle grid": Need<DevGrid>().Toggle(); return null;
                 case "zoom out": Need<CameraPanner>().DevZoom(0f); return null;
                 case "zoom in": Need<CameraPanner>().DevZoom(1.5f); return null;
@@ -173,6 +176,33 @@ namespace BeaverTown
             }
         }
 
+        // The middle of the view to a sign: "plot:NAME" or "source:NAME" (development only, "camera back" returns).
+        static string CameraTo(string target)
+        {
+            int colon = target.IndexOf(':');
+            string kind = colon > 0 ? target.Substring(0, colon) : target, name = colon > 0 ? target.Substring(colon + 1) : "";
+            Transform at;
+            switch (Norm(kind))
+            {
+                case "plot":
+                    {
+                        VillageVisuals.PlotSpot spot = VillageVisuals.FindPlot(Plot(name).id);
+                        at = spot == null ? null : spot.root;
+                        break;
+                    }
+                case "source":
+                    {
+                        VillageVisuals.SourceSpot spot = VillageVisuals.FindSource(Source(name).id);
+                        at = spot == null ? null : spot.root;
+                        break;
+                    }
+                default: return "cannot move the view to '" + target + "'";
+            }
+            if (at == null) return "there is no sign of " + target;
+            Need<CameraPanner>().DevMoveTo(new Vector2(at.position.x, at.position.y));
+            return null;
+        }
+
         static string TapSource(string id)
         {
             VillageVisuals.SourceSpot spot = VillageVisuals.FindSource(id);
@@ -231,10 +261,11 @@ namespace BeaverTown
 
         public string Ask(string[] q)
         {
-            string key = string.Join(" ", q.Take(2)).ToLowerInvariant();
-            string one = q[0].ToLowerInvariant();
+            // The same matching as the tests use: the longest known question, whatever the number of words.
+            string key = ScenarioParser.Question(q, out _);
+            if (key == null) throw new ScenarioError("unknown question: " + string.Join(" ", q));
             string rest(int n) => string.Join(" ", q.Skip(n));
-            switch (one)
+            switch (key)
             {
                 case "level": return Need<ProgressManager>().Level.ToString(CultureInfo.InvariantCulture);
                 case "xp": return Number(Need<ProgressManager>().Xp);
@@ -252,6 +283,7 @@ namespace BeaverTown
                 case "window title": return Need<TripWindows>().DevTitle;
                 case "window body": return Need<TripWindows>().DevBody;
                 case "window icon": return Need<TripWindows>().DevIcon;
+                case "window buttons inside frame": return ButtonsInside();
                 case "window load": return Number(Need<TripWindows>().DevLoad);
                 case "source panel": return Need<VillageUI>().DevSourcePanel;
                 case "lodge screen": return Bool(Need<VillageUI>().DevLodgeOpen);
@@ -277,10 +309,11 @@ namespace BeaverTown
                 case "market fee": return Number(Need<MarketUI>().DevFee);
                 case "trade preview": return Number(Need<MarketUI>().DevPreview(Resource(q[2]), Resource(q[3]), Number(q[4])));
                 case "ui hidden": return Bool(DevView.UiHidden);
+                case "grid fog overlaps": return Need<DevGrid>().DevFogOverlaps.ToString(CultureInfo.InvariantCulture);
                 case "grid shown": return Bool(Need<DevGrid>().Shown);
                 case "whole map": return Bool(Need<CameraPanner>().DevWholeWorldVisible);
             }
-            if (one == "bridge" && q.Length >= 3)
+            if (key == "bridge" && q.Length >= 3)
             {
                 BridgeManager bridge = Bridge(q[1]);
                 switch (q[2].ToLowerInvariant())
@@ -295,6 +328,41 @@ namespace BeaverTown
 
         static string Number(double value) => value.ToString("0.###", CultureInfo.InvariantCulture);
         static string Bool(bool value) => value ? "true" : "false";
+
+        // Every button of the open window stands wholly inside the frame, at least 3 percent of the height of the window over
+        // the bottom bar (the rule of WindowGaps). The frame is the picture named as the windows name it.
+        static string ButtonsInside()
+        {
+            int windows = 0;
+            foreach (Image frame in Object.FindObjectsByType<Image>())
+            {
+                if (!frame.gameObject.activeInHierarchy) continue;
+                RectTransform panel = frame.rectTransform;
+                WindowSpec spec = WindowGaps.Find(frame.name, panel.rect.height);
+                if (spec == null) continue;
+                windows++;
+                float bar = spec.BottomInset + WindowGaps.Share * spec.Height, side = spec.SideInset;
+                foreach (Button button in panel.GetComponentsInChildren<Button>(false))
+                {
+                    var corners = new Vector3[4];
+                    ((RectTransform)button.transform).GetWorldCorners(corners);
+                    float low = float.MaxValue, left = float.MaxValue, right = float.MinValue;
+                    foreach (Vector3 c in corners)
+                    {
+                        Vector3 p = panel.InverseTransformPoint(c);
+                        low = Mathf.Min(low, p.y);
+                        left = Mathf.Min(left, p.x);
+                        right = Mathf.Max(right, p.x);
+                    }
+                    float fromBottom = low - panel.rect.yMin;
+                    if (fromBottom < bar - 0.5f)
+                        return "no: " + spec.Name + " " + button.name + " is " + (fromBottom / spec.Height * 100f).ToString("0.0", CultureInfo.InvariantCulture) + "% from the bottom edge, needs " + (bar / spec.Height * 100f).ToString("0.0", CultureInfo.InvariantCulture) + "%";
+                    if (left < panel.rect.xMin + side - 0.5f || right > panel.rect.xMax - side + 0.5f)
+                        return "no: " + spec.Name + " " + button.name + " leaves the frame at the side";
+                }
+            }
+            return windows == 0 ? "no: no window with a frame is open" : "yes";
+        }
 
         static bool AnyWindow() => TripWindows.IsOpen || ProgressUI.IsOpen || MarketUI.IsOpen || StorageUI.IsOpen || VillageUI.IsOpen;
 

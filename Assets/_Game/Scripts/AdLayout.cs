@@ -79,27 +79,112 @@ namespace BeaverTown
     }
 
     /// <summary>The size of the order window and where it stands, beside the panel of the development tools.</summary>
+    /// <summary>One window (units of the 1920x1080 canvas, measured from the middle of the window, y grows upwards).</summary>
+    public class WindowSpec
+    {
+        public string Name;               // the name of the picture of the frame
+        public float Width, Height;
+        /// <summary>How far the paper begins from the bottom edge of the window, and from the side edges (the wooden bars).</summary>
+        public float BottomInset, SideInset;
+        public float ButtonHeight, ButtonY;
+        /// <summary>The buttons at the bottom: middle x and width.</summary>
+        public float[][] Buttons;
+        /// <summary>The lowest thing above the buttons (text, row, card).</summary>
+        public float ContentBottom;
+
+        public float ButtonBottom => ButtonY - ButtonHeight * 0.5f;
+        public float ButtonTop => ButtonY + ButtonHeight * 0.5f;
+        /// <summary>The paper ends here: under it is the bottom bar of the frame.</summary>
+        public float PaperBottom => -Height * 0.5f + BottomInset;
+        /// <summary>Distance, as a part of the height of the window, from the buttons to the bottom bar.</summary>
+        public float GapToBar => (ButtonBottom - PaperBottom) / Height;
+        /// <summary>Distance, as a part of the height of the window, from the content above to the buttons.</summary>
+        public float GapToContent => (ContentBottom - ButtonTop) / Height;
+    }
+
     /// <summary>
-    /// The place of the Close button of the windows (units of the 1920x1080 canvas, from the middle of the window) and the
-    /// lowest thing above it. The gap between them is at least 3 percent of the height of the window (tested).
+    /// The one rule of the windows: the buttons at the bottom stand wholly inside the frame, at least 3 percent of the height
+    /// of the window above the bottom bar and the same distance under the content above them. The layouts use a little more
+    /// (3.5 percent). The bars were measured on the pictures: the paper of the plain window begins 0.711 of the shown border
+    /// from the edge (128 of 180 picture pixels), the paper of the market window 13.28 percent of its height from the bottom.
     /// </summary>
     public static class WindowGaps
     {
-        public const float CardY = -20f, CardHeight = 560f;
-        public const float OrdersHeight = 920f, OrdersCloseY = -368f, OrdersCloseHeight = 80f;
-        public const float MarketHeight = 940f, MarketPreviewBottom = -270f, MarketButtonsY = -345f, MarketButtonsHeight = 84f;
-        public const float StorageHeight = 940f, StorageHintBottom = -227f, StorageCloseY = -309f, StorageCloseHeight = 84f;
-        public const float PlotHeight = 880f, PlotStatusBottom = -290f, PlotButtonsY = -365f, PlotButtonsHeight = 90f;
-        public const float QuestHeight = 1000f, QuestListBottom = -350f, QuestCloseY = -430f, QuestCloseHeight = 80f;
-        public const float LodgeHeight = 940f, LodgeListBottom = -233f, LodgeCloseY = -375f, LodgeCloseHeight = 84f;
+        public const float Share = 0.03f, Comfort = 0.035f;
+        public const float PlainInsetOfBorder = 0.711f, ArtBottomShare = 0.1328f, ArtSideShare = 0.088f;
 
         public static float Gap(float windowHeight, float contentBottom, float buttonY, float buttonHeight) =>
             (contentBottom - (buttonY + buttonHeight * 0.5f)) / windowHeight;
+
+        static float ButtonY(float height, float inset, float buttonHeight, float comfort = Comfort) => -height * 0.5f + inset + comfort * height + buttonHeight * 0.5f;
+
+        static WindowSpec Plain(string name, float width, float height, float border, float buttonHeight, float contentBottom, params float[][] buttons)
+        {
+            float inset = PlainInsetOfBorder * border;
+            return new WindowSpec { Name = name, Width = width, Height = height, BottomInset = inset, SideInset = inset, ButtonHeight = buttonHeight,
+                                    ButtonY = ButtonY(height, inset, buttonHeight), ContentBottom = contentBottom, Buttons = buttons };
+        }
+
+        // Orders: the cards end 3.5 percent over the Close button.
+        public const float CardY = -6f, CardHeight = 560f;
+        public static readonly WindowSpec Orders = Plain("OrdersPanel", 1240f, 1000f, 90f, 80f, CardY - CardHeight * 0.5f, new[] { 0f, 300f });
+
+        // Market and Storage use the picture of the market window (the bar is 13.28 percent of the height).
+        // The market window is tight: its buttons keep 3.1 percent (the rule is 3). The slider row is 64 high (the finger).
+        public const float MarketRowY = -224f, MarketRowHeight = 64f, StorageHintY = -221f, StorageHintHeight = 44f, ArtComfort = 0.031f;
+        static WindowSpec Art(string name, float contentBottom, params float[][] buttons)
+        {
+            const float height = 1000f, width = 1410f, buttonHeight = 48f;
+            float inset = ArtBottomShare * height;
+            return new WindowSpec { Name = name, Width = width, Height = height, BottomInset = inset, SideInset = ArtSideShare * width, ButtonHeight = buttonHeight,
+                                    ButtonY = ButtonY(height, inset, buttonHeight, ArtComfort), ContentBottom = contentBottom, Buttons = buttons };
+        }
+        public static readonly WindowSpec Market = Art("MarketPanel", MarketRowY - MarketRowHeight * 0.5f, new[] { -170f, 300f }, new[] { 170f, 300f });
+        public static readonly WindowSpec Storage = Art("StoragePanel", StorageHintY - StorageHintHeight * 0.5f, new[] { 0f, 300f });
+
+        // The window of a plot: the status line is the lowest content.
+        public const float PlotStatusY = -214f, PlotStatusHeight = 50f;
+        // Up to seven lines (the bridge, the costs, the requirements with their links), one every 54; the last ends over the status.
+        public const float PlotRowFirst = 170f, PlotRowPitch = 54f, PlotRowHeight = 50f, PlotRows = 7f;
+        public static readonly WindowSpec Plot = Plain("PlotPanel", 1100f, 880f, 80f, 80f, PlotStatusY - PlotStatusHeight * 0.5f, new[] { -190f, 340f }, new[] { 190f, 340f });
+
+        // Quests: eight rows, one every 76 units (the title 30 high over the text 46 high); the last text ends at 318 - 7 * 76 - 46.
+        // The window leaves room for the Level panel (to x = 336 and y = 170) and for the Dev buttons (down to y = 66).
+        public const float QuestFirstRow = 318f, QuestRowPitch = 76f, QuestRows = 8f;
+        public static readonly WindowSpec Quests = Plain("QuestPanel", 1200f, 920f, 80f, 70f, QuestFirstRow - (QuestRows - 1f) * QuestRowPitch - 46f, new[] { 0f, 300f });
+        /// <summary>The colours of a quest that is not open yet: dark letters on a light ground (red, green, blue).</summary>
+        public static readonly float[] QuestLockedInk = { 0.20f, 0.10f, 0.03f }, QuestLockedBack = { 1f, 0.94f, 0.80f };
+
+        // The Great Lodge: four chambers, the last "about" line ends at 265 - 3 * 150 - 25 - 23.
+        public static readonly WindowSpec Lodge = Plain("LodgePanel", 1300f, 940f, 80f, 84f, 265f - 3f * 150f - 25f - 23f, new[] { 0f, 300f });
+
+        // The small window of a source that is not open yet: the text ends at 50 - 90.
+        public static readonly WindowSpec Source = Plain("SourcePanel", 760f, 440f, 80f, 70f, -40f, new[] { 0f, 300f });
+
+        // The window of a trip: the row with "-", the number and "+" is the lowest content; the buttons are 100 high.
+        public static readonly WindowSpec Trip = Plain("Panel", 1180f, 720f, 85f, 100f, -85f - 55f, new[] { -225f, 420f }, new[] { 225f, 420f });
+
+        // The window of a problem with the save: the text ends at 80 - 130; the buttons are 110 high at -150 (as before).
+        public static readonly WindowSpec SaveProblem = new WindowSpec
+        {
+            Name = "Panel", Width = 1180f, Height = 620f, BottomInset = PlainInsetOfBorder * 85f, SideInset = PlainInsetOfBorder * 85f,
+            ButtonHeight = 110f, ButtonY = -150f, ContentBottom = 80f - 130f, Buttons = new[] { new[] { -235f, 440f }, new[] { 235f, 440f } }
+        };
+
+        public static readonly WindowSpec[] All = { Orders, Market, Storage, Plot, Quests, Lodge, Source, Trip, SaveProblem };
+
+        /// <summary>The window of this picture (windows with the name "Panel" differ in height).</summary>
+        public static WindowSpec Find(string name, float height)
+        {
+            foreach (WindowSpec w in All)
+                if (w.Name == name && Math.Abs(w.Height - height) < 1f) return w;
+            return null;
+        }
     }
 
     public static class OrderLayout
     {
-        public const float PanelWidth = 1240f, PanelHeight = 920f, CardGap = 20f, MaxCardWidth = 352f, CardsWidth = 1096f;
+        public const float PanelWidth = 1240f, PanelHeight = 1000f, CardGap = 20f, MaxCardWidth = 352f, CardsWidth = 1096f;
         /// <summary>The line "New order in" starts at this height on every card.</summary>
         public const float WaitTop = 70f, WaitHeight = 110f;
 

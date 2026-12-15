@@ -25,7 +25,7 @@ namespace BeaverTown
         float shownScale;
 
         // A label of the grid. Far out the letters of the squares grow, and the coordinates stay only at the edge of the world.
-        class GridLabel { public RectTransform rect; public bool coordinate, edge; }
+        class GridLabel { public RectTransform rect; public bool coordinate, edge; public float cellWidth, cellHeight; public int chars; }
         Sprite dash;
 
         public bool Shown => root != null && root.activeSelf;
@@ -37,7 +37,22 @@ namespace BeaverTown
             Scale();
         }
 
-        void Track(RectTransform rect, bool coordinate, bool edge) => labels.Add(new GridLabel { rect = rect, coordinate = coordinate, edge = edge });
+        void Track(RectTransform rect, bool coordinate, bool edge, float cellWidth = 0f, float cellHeight = 0f, int chars = 0) =>
+            labels.Add(new GridLabel { rect = rect, coordinate = coordinate, edge = edge, cellWidth = cellWidth, cellHeight = cellHeight, chars = chars });
+
+        // The size of a label in the world, from its corner (the pivot): where the text of the game must stay free.
+        Rect Bounds(GridLabel label, float scale)
+        {
+            int chars = label.chars;
+            if (chars == 0)
+            {
+                TMP_Text words = label.rect.GetComponentInChildren<TMP_Text>();
+                chars = words == null ? 4 : words.text.Length;
+            }
+            float width = DevGridMath.LabelWidth(chars, scale), height = DevGridMath.LabelHeight(scale);
+            Vector3 at = label.rect.position;
+            return new Rect(at.x, label.rect.pivot.y > 0.5f ? at.y - height : at.y, width, height);
+        }
 
         void Scale()
         {
@@ -45,14 +60,34 @@ namespace BeaverTown
             if (panner == null) panner = FindAnyObjectByType<CameraPanner>();
             if (panner == null) return;
             float scale = DevGridMath.LabelScale(panner.Zoom);
-            if (Mathf.Approximately(scale, shownScale)) return;
+            bool changed = !Mathf.Approximately(scale, shownScale);
             shownScale = scale;
+            Rect? avoid = VillageVisuals.FogTextArea; // the text over the far bank is never covered by a label
             foreach (GridLabel label in labels)
             {
                 if (label.rect == null) continue;
-                label.rect.localScale = new Vector3(scale, scale, 1f);
+                if (changed) label.rect.localScale = new Vector3(scale, scale, 1f);
                 bool show = !label.coordinate || label.edge || scale <= 1.01f;
+                // A square cut by the border of the world may be too narrow for its letter: then the letter is left out (no "A1B1").
+                if (!label.coordinate && label.chars > 0)
+                    show = label.cellWidth >= DevGridMath.LabelWidth(label.chars, scale) && label.cellHeight >= DevGridMath.LabelHeight(scale) + Pad;
+                if (show && avoid.HasValue && avoid.Value.Overlaps(Bounds(label, scale))) show = false;
                 if (label.rect.gameObject.activeSelf != show) label.rect.gameObject.SetActive(show);
+            }
+        }
+
+        /// <summary>Scenarios: how many labels that are shown lie over the text of the fog (it must be 0).</summary>
+        public int DevFogOverlaps
+        {
+            get
+            {
+                Scale();
+                Rect? avoid = VillageVisuals.FogTextArea;
+                if (!avoid.HasValue) return 0;
+                int count = 0;
+                foreach (GridLabel label in labels)
+                    if (label.rect != null && label.rect.gameObject.activeSelf && avoid.Value.Overlaps(Bounds(label, shownScale))) count++;
+                return count;
             }
         }
 
@@ -99,7 +134,7 @@ namespace BeaverTown
             var canvas = holder.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.WorldSpace;
             canvas.overrideSorting = true;
-            canvas.sortingOrder = Order + 1; // no raycaster: taps go through
+            canvas.sortingOrder = DepthOrder.Texts - 1; // under the texts of the game (they stay readable), over the pictures; no raycaster
             WorldText.Sharpen(canvas);
 
             // The squares at the edge may be cut by the border of the world.
@@ -109,7 +144,9 @@ namespace BeaverTown
                 {
                     float x = Mathf.Max(column * cell, area.xMin), y = Mathf.Min(row * cell, area.yMax);
                     float under = Mathf.Max((row - 1) * cell, area.yMin);
-                    Track(Text(holder.transform, DevGridMath.Cell(column - left, top - row), new Vector2(x + Pad, y - Pad), new Vector2(0f, 1f), Color.white), false, false);
+                    string name = DevGridMath.Cell(column - left, top - row);
+                    Track(Text(holder.transform, name, new Vector2(x + Pad, y - Pad), new Vector2(0f, 1f), Color.white), false, false,
+                          (column + 1) * cell - x, y - under, name.Length);
                     // The world coordinates beside the main lines of this square.
                     if (DevGridMath.Major(column, every) && column * cell >= area.xMin)
                         Track(Backed(holder.transform, "x " + Number(column * cell), new Vector2(column * cell + Pad, under + 0.5f), new Vector2(0f, 0f), Color.yellow), true, row == bottom + 1);

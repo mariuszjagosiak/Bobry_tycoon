@@ -32,6 +32,7 @@ expect not signs right contains "Brickworks"
 tap lodge
 expect lodge screen
 expect lodge chambers == 4
+expect window buttons inside frame == yes
 screenshot lodge_screen
 close window
 expect not window open
@@ -39,6 +40,7 @@ expect not window open
 # The links of a plot lead to the same screen.
 tap plot:mouse_house
 expect window open
+expect window buttons inside frame == yes
 screenshot mouse_house_panel
 tap button:Workshop
 expect lodge screen

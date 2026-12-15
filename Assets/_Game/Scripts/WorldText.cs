@@ -51,6 +51,21 @@ namespace BeaverTown
             return text;
         }
 
+        static readonly System.Collections.Generic.List<Canvas> All = new System.Collections.Generic.List<Canvas>();
+        static bool hidden;
+
+        /// <summary>
+        /// The texts of the map are hidden while a window is open: the window pictures have see-through edges, and a text of the
+        /// map must not show through them.
+        /// </summary>
+        public static void HideAll(bool hide)
+        {
+            if (hide == hidden) return;
+            hidden = hide;
+            All.RemoveAll(c => c == null);
+            foreach (Canvas c in All) c.enabled = !hide;
+        }
+
         /// <summary>screenSize: the text keeps its size on the screen when the camera zooms.</summary>
         public static TMP_Text Create(Transform parent, string name, Vector2 localPosition, Vector2 sizeInPixels,
                                       Vector2 pivot, TextAnchor alignment, int fontSize, string startText, bool screenSize = true)
@@ -81,6 +96,7 @@ namespace BeaverTown
             text.text = startText;
 
             Sharpen(canvas);
+            All.Add(canvas);
             if (screenSize) go.AddComponent<KeepScreenSize>();
             return text;
         }

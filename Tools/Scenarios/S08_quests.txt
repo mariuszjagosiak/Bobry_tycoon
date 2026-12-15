@@ -1,0 +1,24 @@
+# The Quests window: the list of quests, its picture, and it closes.
+reset save
+expect quest active == first_crossing
+tap button:Quests
+expect window open
+expect window buttons inside frame == yes
+screenshot quests_window
+close window
+expect not window open
+
+# After the first bridge quest 1 is done and quest 2 is the active one.
+add resource wood 100
+build bridge 1 2
+advance time 1h
+wait 2
+expect bridge 1 level >= 1
+expect quest done first_crossing
+expect quest active == new_shore
+tap button:Quests
+expect window open
+expect window buttons inside frame == yes
+screenshot quests_after_bridge
+close window
+expect not window open

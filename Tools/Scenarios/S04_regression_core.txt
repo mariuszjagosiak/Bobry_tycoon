@@ -35,7 +35,12 @@ advance time 10m
 wait 1
 expect plot built burrow
 expect quest done new_shore
+# The new houses stand on the right bank: the view goes there for the picture and comes back.
+camera to plot:squirrel_house
+wait 1
 screenshot village_built
+camera back
+wait 1
 
 remember wood1 = resource wood
 restart session

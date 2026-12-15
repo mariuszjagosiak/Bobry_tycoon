@@ -55,6 +55,27 @@ namespace BeaverTown
             Resize();
         }
 
+        Vector2? devHome;
+
+        /// <summary>Scenarios: the middle of the view to this point of the world (the first move remembers where it was).</summary>
+        public void DevMoveTo(Vector2 point)
+        {
+            if (view == null) return;
+            if (devHome == null) devHome = new Vector2(pan.X, pan.Y);
+            pan.Stop();
+            pan.X = point.x;
+            pan.Y = point.y;
+            Apply();
+        }
+
+        /// <summary>Scenarios: back to where the view was before the first move.</summary>
+        public void DevMoveBack()
+        {
+            if (devHome == null) return;
+            DevMoveTo(devHome.Value);
+            devHome = null;
+        }
+
         public bool DevWholeWorldVisible => view != null && 2f * view.orthographicSize * view.aspect >= world.width - 0.01f
                                                           && 2f * view.orthographicSize >= world.height - 0.01f;
 #endif

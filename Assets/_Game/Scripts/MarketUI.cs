@@ -28,7 +28,7 @@ namespace BeaverTown
         const int Columns = 4; // seven resources: four over three
         const float CellWidth = 132f;
         const float CellStep = 190f;
-        const float FirstRow = 108f;
+        const float FirstRow = 128f;
         const float PanelSide = 292f; // the middle of the two inner panels of the window picture
         const float MessageSeconds = 3f;
         const float TapMessageSeconds = 2f;
@@ -105,28 +105,28 @@ namespace BeaverTown
             panel = dim.gameObject;
 
             // The window picture (3 : 2). Fits 1920x1080 and 2688x1242 (there the canvas is about 979 units high).
-            Transform back = UiKit.MakePicture("MarketPanel", dim, UiSkin.MarketWindow, new Vector2(1410f, 940f), Vector2.zero, 0f, true).transform;
+            Transform back = UiKit.MakePicture("MarketPanel", dim, UiSkin.MarketWindow, new Vector2(WindowGaps.Market.Width, WindowGaps.Market.Height), Vector2.zero, 0f, true).transform;
             panelGroup = back.gameObject.AddComponent<CanvasGroup>(); // switched off while the confirmation is open
-            UiKit.MakeText("MarketTitle", back, Texts.Get("market.title"), 46, Color.white, new Vector2(500f, 80f), center, new Vector2(0f, 383f), TextAnchor.MiddleCenter, true);
-            UiKit.MakeText("GiveHeader", back, Texts.Get("market.give"), 38, UiKit.Ink, new Vector2(500f, 44f), center, new Vector2(-PanelSide, 226f), TextAnchor.MiddleCenter, true);
-            UiKit.MakeText("GetHeader", back, Texts.Get("market.get"), 38, UiKit.Ink, new Vector2(500f, 44f), center, new Vector2(PanelSide, 226f), TextAnchor.MiddleCenter, true);
+            UiKit.MakeText("MarketTitle", back, Texts.Get("market.title"), 46, Color.white, new Vector2(500f, 80f), center, new Vector2(0f, 407f), TextAnchor.MiddleCenter, true);
+            UiKit.MakeText("GiveHeader", back, Texts.Get("market.give"), 38, UiKit.Ink, new Vector2(500f, 44f), center, new Vector2(-PanelSide, 244f), TextAnchor.MiddleCenter, true);
+            UiKit.MakeText("GetHeader", back, Texts.Get("market.get"), 38, UiKit.Ink, new Vector2(500f, 44f), center, new Vector2(PanelSide, 244f), TextAnchor.MiddleCenter, true);
             BuildGrid(back, -PanelSide, giveCells, true);
             BuildGrid(back, PanelSide, getCells, false);
 
-            minusButton = UiKit.MakeButton("MinusButton", back, "-", ButtonSkin.Blue, new Vector2(72f, 68f), center, new Vector2(-515f, -226f), 48, out _);
-            slider = BuildSlider(back, new Vector2(-370f, -226f), new Vector2(180f, 36f));
-            plusButton = UiKit.MakeButton("PlusButton", back, "+", ButtonSkin.Blue, new Vector2(72f, 68f), center, new Vector2(-225f, -226f), 48, out _);
-            maxButton = UiKit.MakeButton("MaxButton", back, Texts.Get("market.max"), ButtonSkin.Blue, new Vector2(120f, 68f), center, new Vector2(-115f, -226f), 34, out _);
+            minusButton = UiKit.MakeButton("MinusButton", back, "-", ButtonSkin.Blue, new Vector2(WindowGaps.MarketRowHeight, WindowGaps.MarketRowHeight), center, new Vector2(-520f, WindowGaps.MarketRowY), 40, out _);
+            slider = BuildSlider(back, new Vector2(-368f, WindowGaps.MarketRowY), new Vector2(210f, WindowGaps.MarketRowHeight));
+            plusButton = UiKit.MakeButton("PlusButton", back, "+", ButtonSkin.Blue, new Vector2(WindowGaps.MarketRowHeight, WindowGaps.MarketRowHeight), center, new Vector2(-216f, WindowGaps.MarketRowY), 40, out _);
+            maxButton = UiKit.MakeButton("MaxButton", back, Texts.Get("market.max"), ButtonSkin.Blue, new Vector2(110f, WindowGaps.MarketRowHeight), center, new Vector2(-110f, WindowGaps.MarketRowY), 30, out _);
             minusButton.onClick.AddListener(() => SetTimes(times - 1));
             plusButton.onClick.AddListener(() => SetTimes(times + 1));
             maxButton.onClick.AddListener(() => SetTimes(double.MaxValue));
             slider.onValueChanged.AddListener(v => SetTimes(MarketLogic.TimesFromSlider(v, Max())));
-            previewText = UiKit.MakeText("Preview", back, "", 30, UiKit.Ink, new Vector2(540f, 96f), center, new Vector2(PanelSide, -222f), TextAnchor.MiddleCenter);
+            previewText = UiKit.MakeText("Preview", back, "", 30, UiKit.Ink, new Vector2(540f, WindowGaps.MarketRowHeight), center, new Vector2(PanelSide, WindowGaps.MarketRowY), TextAnchor.MiddleCenter);
             UiKit.Shrink(previewText, 20f);
 
-            tradeButton = UiKit.MakeButton("TradeButton", back, Texts.Get("market.trade"), ButtonSkin.Green, new Vector2(300f, WindowGaps.MarketButtonsHeight), center, new Vector2(-170f, WindowGaps.MarketButtonsY), 42, out _);
+            tradeButton = UiKit.MakeButton("TradeButton", back, Texts.Get("market.trade"), ButtonSkin.Green, new Vector2(300f, WindowGaps.Market.ButtonHeight), center, new Vector2(-170f, WindowGaps.Market.ButtonY), 36, out _);
             tradeButton.onClick.AddListener(Ask);
-            Button close = UiKit.MakeButton("CloseButton", back, Texts.Get("common.close"), ButtonSkin.Brown, new Vector2(300f, WindowGaps.MarketButtonsHeight), center, new Vector2(170f, WindowGaps.MarketButtonsY), 42, out _);
+            Button close = UiKit.MakeButton("CloseButton", back, Texts.Get("common.close"), ButtonSkin.Brown, new Vector2(300f, WindowGaps.Market.ButtonHeight), center, new Vector2(170f, WindowGaps.Market.ButtonY), 36, out _);
             close.onClick.AddListener(Close);
             BuildConfirm(dim);
             panel.SetActive(false);
@@ -185,13 +185,15 @@ namespace BeaverTown
             // The handle: a small green button with a soft shadow and a light middle; gray while there is nothing to choose.
             RectTransform handle = UiKit.MakeImage("Handle", handleArea, Color.clear, Vector2.zero, center, Vector2.zero, true);
             UiKit.Stretch(handle);
-            handle.sizeDelta = new Vector2(56f, 56f - size.y);
-            Image shadow = Part("Shadow", handle, new Vector2(56f, 56f), new Vector2(2f, -5f));
+            // The handle is as high as the track, 64 at least (a finger), so it is easy to hit.
+            float grip = Mathf.Max(64f, size.y);
+            handle.sizeDelta = new Vector2(grip, grip - size.y);
+            Image shadow = Part("Shadow", handle, new Vector2(grip, grip), new Vector2(2f, -5f));
             UiSkin.Dress(shadow, UiSkin.Button(ButtonSkin.Green), 26f);
             shadow.color = new Color(0f, 0f, 0f, 0.3f);
-            Image face = Part("Face", handle, new Vector2(56f, 56f), Vector2.zero);
+            Image face = Part("Face", handle, new Vector2(grip, grip), Vector2.zero);
             UiSkin.Dress(face, UiSkin.Button(ButtonSkin.Green), 26f);
-            Image light = Part("Light", handle, new Vector2(34f, 34f), new Vector2(0f, 2f));
+            Image light = Part("Light", handle, new Vector2(grip * 0.6f, grip * 0.6f), new Vector2(0f, 2f));
             light.sprite = UiSkin.Glow;
             light.color = new Color(1f, 1f, 1f, 0.6f);
 

@@ -16,7 +16,7 @@ namespace BeaverTown
         const float BuilderWalkSeconds = 1.5f;
         const float BasicSignHeight = 1.3f; // the whole sign picture with its post, before signScale
         // The text field, as parts of the picture: 85% of the board's width, 70% of its height, its middle height.
-        const float FieldWidth = 0.85f * 1220f / 1230f, FieldHeight = 0.70f * 475f / 1100f, FieldMiddle = 0.651f;
+        const float FieldWidth = Readability.SignFieldWidth * 1220f / 1230f, FieldHeight = Readability.SignFieldHeight * 475f / 1100f, FieldMiddle = 0.651f;
 
         float signHeight, signWidth;
         Transform sign; // on the left bank, sorted by the foot of its own post
@@ -361,7 +361,7 @@ namespace BeaverTown
             Vector2 box = signLabel.rectTransform.sizeDelta;
             float perSize = signLabel.GetPreferredValues(text).x / Mathf.Max(0.01f, signLabel.fontSize);
             float min = Readability.MinWorldSize(UiSkin.MinTextPixels, Readability.SignTextZoom);
-            signLabel.fontSize = Readability.SignFontSize(box.x, box.y, perSize, min);
+            signLabel.fontSize = Readability.SignFontSize(box.x, box.y, perSize, min, text.Split('\n').Length);
         }
 
         // Every frame: the values of the level may be tuned in the Inspector while the game runs.

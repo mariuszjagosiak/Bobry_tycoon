@@ -27,6 +27,8 @@ grid on
 zoom out
 wait 1
 expect grid shown
+# The text of the fog over the far bank is not covered by a label of the grid.
+expect grid fog overlaps == 0
 expect whole map
 screenshot whole_map_with_grid
 

@@ -48,18 +48,53 @@ namespace BeaverTown
             { "tap", 1 }, { "send beavers", 1 }, { "close window", 0 }, { "advance time", 1 },
             { "hide ui", 0 }, { "show ui", 0 }, { "toggle grid", 0 }, { "zoom out", 0 }, { "zoom in", 0 },
             { "screenshot", 1 }, { "build bridge", 2 }, { "build plot", 1 }, { "deliver order", 1 },
-            { "trade", 3 }, { "clear banners", 0 }, { "wait", 1 }, { "grid on", 0 }, { "grid off", 0 }, { "show scenarios", 0 }, { "hide scenarios", 0 }, { "mark resources", 0 }
+            { "trade", 3 }, { "clear banners", 0 }, { "wait", 1 }, { "grid on", 0 }, { "grid off", 0 }, { "show scenarios", 0 }, { "hide scenarios", 0 }, { "mark resources", 0 }, { "camera to", 1 }, { "camera at", 2 }, { "camera back", 0 }
         };
 
         /// <summary>What a scenario may ask: the beginning of every question the game answers.</summary>
         public static readonly string[] Questions =
         {
             "level", "xp", "resource", "capacity", "traded", "banners", "window open", "window title", "window body", "window icon",
-            "window load", "lodge screen", "lodge chambers", "source panel", "gained", "plot built", "plots built", "plot building", "quest active", "quest done", "sign visible",
+            "window load", "window buttons inside frame", "lodge screen", "lodge chambers", "source panel", "gained", "plot built", "plots built", "plot building", "quest active", "quest done", "sign visible",
             "sign gray", "signs left", "signs right", "button visible", "trips running", "trips duplicates", "trips resource",
             "trips remaining", "beavers free", "beavers walking", "orders count", "orders ready", "market fee", "trade preview",
-            "ui hidden", "grid shown", "whole map", "bridge"
+            "ui hidden", "grid shown", "grid fog overlaps", "whole map", "bridge"
         };
+
+        /// <summary>
+        /// The question of these words: the longest known question that begins them (word by word), or null. The game and the
+        /// tests use this one code, so a question that is not known here is known nowhere.
+        /// </summary>
+        public static string Question(string[] words, out int used)
+        {
+            string found = null;
+            used = 0;
+            if (words == null) return null;
+            foreach (string q in Questions)
+            {
+                string[] parts = q.Split(' ');
+                if (parts.Length > words.Length || parts.Length <= used) continue;
+                bool same = true;
+                for (int i = 0; i < parts.Length && same; i++) same = string.Equals(parts[i], words[i], StringComparison.OrdinalIgnoreCase);
+                if (!same) continue;
+                found = q;
+                used = parts.Length;
+            }
+            return found;
+        }
+
+        /// <summary>Marks the steps that ask what nobody answers (the game runs them as failures at once).</summary>
+        public static int MarkUnknownQuestions(List<ScenarioStep> steps)
+        {
+            int count = 0;
+            foreach (ScenarioStep step in steps)
+            {
+                if ((step.Kind != StepKind.Expect && step.Kind != StepKind.Remember) || Question(step.Query, out _) != null) continue;
+                Fail(step, "unknown question: " + string.Join(" ", step.Query));
+                count++;
+            }
+            return count;
+        }
 
         static readonly string[] Operators = { "==", "!=", "<=", ">=", "<", ">", "contains" };
 

@@ -13,7 +13,7 @@ namespace BeaverTown
     public class TripWindows : MonoBehaviour
     {
         const float ButtonSide = 225f;
-        const float ButtonRow = -205f;
+        static float ButtonRow => WindowGaps.Trip.ButtonY;
 
         enum Mode { None, Send, Message, Boost, BuildBridge, BridgeBoost }
 
@@ -484,9 +484,9 @@ namespace BeaverTown
             plusButton.onClick.AddListener(OnPlus);
 
             primaryButton = UiKit.MakeButton("PrimaryButton", panel, "", ButtonSkin.Green,
-                new Vector2(420f, 110f), center, new Vector2(-ButtonSide, ButtonRow), 40, out primaryLabel);
+                new Vector2(420f, WindowGaps.Trip.ButtonHeight), center, new Vector2(-ButtonSide, ButtonRow), 40, out primaryLabel);
             secondaryButton = UiKit.MakeButton("SecondaryButton", panel, "", ButtonSkin.Brown,
-                new Vector2(420f, 110f), center, new Vector2(ButtonSide, ButtonRow), 40, out secondaryLabel);
+                new Vector2(420f, WindowGaps.Trip.ButtonHeight), center, new Vector2(ButtonSide, ButtonRow), 40, out secondaryLabel);
             primaryRect = (RectTransform)primaryButton.transform;
             secondaryRect = (RectTransform)secondaryButton.transform;
             adNote = UiKit.MakeText("AdNote", panel, "", AdLayout.WindowNoteSize, UiKit.Ink, new Vector2(AdLayout.WindowNote.Width, AdLayout.WindowNote.Height), center,

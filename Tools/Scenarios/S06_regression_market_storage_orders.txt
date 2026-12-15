@@ -7,10 +7,12 @@ wait 2
 expect bridge 1 level >= 1
 tap button:Market
 expect window open
+expect window buttons inside frame == yes
 screenshot market
 close window
 tap button:Storage
 expect window open
+expect window buttons inside frame == yes
 screenshot storage
 close window
 expect not window open
@@ -39,6 +41,7 @@ expect orders ready >= 1
 remember xp0 = xp
 tap button:Orders
 expect window open
+expect window buttons inside frame == yes
 screenshot orders
 close window
 deliver order any

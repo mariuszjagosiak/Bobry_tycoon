@@ -125,9 +125,16 @@ namespace BeaverTown
                                            new Vector2(-266f, -10f), 22, out TMP_Text openLabel);
             openLabel.textWrappingMode = TextWrappingModes.NoWrap;
             open.onClick.AddListener(() => scenarioList.SetActive(!scenarioList.activeSelf && !driver.Running));
-            scenarioStatus = UiKit.MakeText("ScenarioStatus", canvas, "", 30, new Color(1f, 0.93f, 0.4f), new Vector2(1000f, 44f), new Vector2(0.5f, 1f),
-                                            new Vector2(0f, -14f), TextAnchor.MiddleCenter, true); // top middle: no button is there, and the banner is off in a run
+            scenarioStatus = UiKit.MakeText("ScenarioStatus", canvas, "", 24, new Color(1f, 0.93f, 0.4f), new Vector2(700f, 34f), new Vector2(0f, 0f),
+                                            new Vector2(10f, 4f), TextAnchor.MiddleLeft, true); // bottom left, under every window and its ribbon
+            scenarioStatus.textWrappingMode = TextWrappingModes.NoWrap;
+            scenarioStatus.overflowMode = TextOverflowModes.Ellipsis;
+            UiKit.Shrink(scenarioStatus, 16f);
         }
+
+        // One line, never wrapped: the long name of the scenario is cut to its short name ("S05 plots").
+        static string ShortStatus(string status) =>
+            System.Text.RegularExpressions.Regex.Replace(status ?? "", "^Scenario: ([^,]+),", m => "Scenario: " + ShortName(m.Groups[1].Value) + ",");
 
         /// <summary>The scenario list opened or folded (by a scenario that shows it).</summary>
         public void ShowScenarioList(bool open)
@@ -245,7 +252,7 @@ namespace BeaverTown
         {
             if (capture == null || panel == null) return;
             ApplyHideUi();
-            if (scenarioStatus != null) scenarioStatus.text = driver != null ? driver.Status : "";
+            if (scenarioStatus != null) scenarioStatus.text = driver != null ? ShortStatus(driver.Status) : "";
 
             if (hideLabel != null) hideLabel.text = DevView.UiHidden ? "Show UI" : "Hide UI";
             // The pictures show the game as the player sees it.

@@ -73,12 +73,12 @@ namespace BeaverTown
             UiKit.Stretch(dim);
             panel = dim.gameObject;
 
-            Transform back = UiKit.MakePicture("StoragePanel", dim, UiSkin.MarketWindow, new Vector2(1410f, 940f), Vector2.zero, 0f, true).transform;
-            UiKit.MakeText("StorageTitle", back, Texts.Get("storage.title"), 46, Color.white, new Vector2(500f, 80f), center, new Vector2(0f, 383f), TextAnchor.MiddleCenter, true);
+            Transform back = UiKit.MakePicture("StoragePanel", dim, UiSkin.MarketWindow, new Vector2(WindowGaps.Storage.Width, WindowGaps.Storage.Height), Vector2.zero, 0f, true).transform;
+            UiKit.MakeText("StorageTitle", back, Texts.Get("storage.title"), 46, Color.white, new Vector2(500f, 80f), center, new Vector2(0f, 407f), TextAnchor.MiddleCenter, true);
             for (int i = 0; i < ResourceWallet.TypeCount; i++) cells.Add(BuildCell(back, (ResourceType)i, i));
-            hint = UiKit.MakeText("Hint", back, "", 32, FullRed, new Vector2(1000f, 44f), center, new Vector2(0f, -205f), TextAnchor.MiddleCenter, true);
+            hint = UiKit.MakeText("Hint", back, "", 32, FullRed, new Vector2(1000f, WindowGaps.StorageHintHeight), center, new Vector2(0f, WindowGaps.StorageHintY), TextAnchor.MiddleCenter, true);
             UiKit.Shrink(hint, 20f);
-            Button close = UiKit.MakeButton("CloseButton", back, Texts.Get("common.close"), ButtonSkin.Brown, new Vector2(300f, 84f), center, new Vector2(0f, -309f), 42, out _);
+            Button close = UiKit.MakeButton("CloseButton", back, Texts.Get("common.close"), ButtonSkin.Brown, new Vector2(300f, WindowGaps.Storage.ButtonHeight), center, new Vector2(0f, WindowGaps.Storage.ButtonY), 38, out _);
             close.onClick.AddListener(Close);
             panel.SetActive(false);
         }
@@ -90,7 +90,7 @@ namespace BeaverTown
             float middle = i < Columns ? -PanelSide : PanelSide;
             int inRow = i < Columns ? Columns : ResourceWallet.TypeCount - Columns;
             float x = middle + (i % Columns - (inRow - 1) * 0.5f) * CellWidth;
-            RectTransform root = UiKit.MakeImage(type.ToString(), parent, Color.clear, new Vector2(CellWidth, 250f), center, new Vector2(x, 0f), false);
+            RectTransform root = UiKit.MakeImage(type.ToString(), parent, Color.clear, new Vector2(CellWidth, 250f), center, new Vector2(x, 30f), false);
 
             var cell = new Cell { type = type };
             cell.name = UiKit.MakeText("Name", root, type.ToString(), 28, UiKit.Ink, new Vector2(CellWidth - 4f, 34f), center, new Vector2(0f, 96f), TextAnchor.MiddleCenter, true);
@@ -98,9 +98,10 @@ namespace BeaverTown
             cell.frame = UiKit.MakePicture("Slot", root, UiSkin.Slot(SlotSkin.Normal), new Vector2(126f, 126f), new Vector2(0f, 3f), 36f);
             cell.icon = UiKit.MakePicture("Icon", cell.frame.transform, ResourceIcons.Get(type), new Vector2(86f, 86f), Vector2.zero);
             cell.icon.preserveAspect = true;
-            cell.amount = UiKit.MakeText("Amount", root, "", 36, UiKit.Ink, new Vector2(CellWidth - 4f, 40f), center, new Vector2(0f, -98f), TextAnchor.MiddleCenter, true);
+            cell.amount = UiKit.MakeText("Amount", root, "", 34, UiKit.Ink, new Vector2(CellWidth - 8f, 68f), center, new Vector2(0f, -112f), TextAnchor.MiddleCenter, true);
+            cell.amount.textWrappingMode = TextWrappingModes.Normal; // the value over the limit: two lines, so that neighbours never touch
             UiKit.Shrink(cell.amount, 18f);
-            RectTransform bar = UiKit.MakeImage("Bar", root, BarBack, new Vector2(BarWidth, BarHeight), center, new Vector2(0f, -132f), false);
+            RectTransform bar = UiKit.MakeImage("Bar", root, BarBack, new Vector2(BarWidth, BarHeight), center, new Vector2(0f, -164f), false);
             cell.bar = bar.GetComponent<Image>();
             cell.bar.sprite = UiSkin.Rounded;
             // From the left end of the bar.
@@ -167,7 +168,7 @@ namespace BeaverTown
                 double limit = wallet.Store.Capacity(cell.type);
                 bool full = known && have >= limit - 1e-6;
                 anyFull |= full;
-                cell.amount.text = known ? CostText.Amount(have, double.IsInfinity(limit) ? 0.0 : limit) : "";
+                cell.amount.text = !known ? "" : double.IsInfinity(limit) ? NumberFormatter.Format(have) : NumberFormatter.Format(have) + "\n<size=70%>/ " + NumberFormatter.Format(limit) + "</size>";
                 cell.amount.color = full ? FullRed : ink;
                 cell.bar.gameObject.SetActive(known);
                 if (known) PaintBar(cell, limit > 0.0 ? Mathf.Clamp01((float)(have / limit)) : 1f, full);

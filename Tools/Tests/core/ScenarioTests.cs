@@ -49,6 +49,8 @@ static class ScenarioTests
         Files(root);
         Rules(root);
         Fixes(root);
+        QuestionMatching(root);
+        Fourth(root);
     }
 
     static void Parser()
@@ -158,18 +160,46 @@ static class ScenarioTests
         Check(!boot.Contains("persistentDataPath") && boot.Contains("SaveSystem.Folder") && save.Contains("directory = Folder;"),
               "the clock, the save and the start read the same folder (the one of a scenario run)");
 
-        // The gap between the content and the Close button: at least 3 percent of the window.
-        Func<float, float, float, float, float> gap = WindowGaps.Gap;
-        Check(gap(WindowGaps.OrdersHeight, WindowGaps.CardY - WindowGaps.CardHeight * 0.5f, WindowGaps.OrdersCloseY, WindowGaps.OrdersCloseHeight) >= 0.03f, "Orders: gap under the cards");
-        Check(gap(WindowGaps.MarketHeight, WindowGaps.MarketPreviewBottom, WindowGaps.MarketButtonsY, WindowGaps.MarketButtonsHeight) >= 0.03f, "Market: gap");
-        Check(gap(WindowGaps.StorageHeight, WindowGaps.StorageHintBottom, WindowGaps.StorageCloseY, WindowGaps.StorageCloseHeight) >= 0.03f, "Storage: gap");
-        Check(gap(WindowGaps.PlotHeight, WindowGaps.PlotStatusBottom, WindowGaps.PlotButtonsY, WindowGaps.PlotButtonsHeight) >= 0.03f, "Plot window: gap");
-        Check(gap(WindowGaps.QuestHeight, WindowGaps.QuestListBottom, WindowGaps.QuestCloseY, WindowGaps.QuestCloseHeight) >= 0.03f, "Quests: gap");
-        Check(gap(WindowGaps.LodgeHeight, WindowGaps.LodgeListBottom, WindowGaps.LodgeCloseY, WindowGaps.LodgeCloseHeight) >= 0.03f, "Great Lodge: gap");
-        Check(WindowGaps.OrdersCloseY - WindowGaps.OrdersCloseHeight * 0.5f > -WindowGaps.OrdersHeight * 0.5f + 20f
-              && WindowGaps.QuestCloseY - WindowGaps.QuestCloseHeight * 0.5f > -WindowGaps.QuestHeight * 0.5f + 20f, "the button stays inside the window");
-        Check(read2("ProgressUI").Contains("WindowGaps.OrdersCloseY") && read2("MarketUI").Contains("WindowGaps.MarketButtonsY") && read2("VillageUI").Contains("WindowGaps.PlotButtonsY")
-              && read2("VillageUI").Contains("WindowGaps.QuestCloseY"), "the windows use the places that are tested");
+        // The one rule of the windows: the buttons stand wholly inside the frame, 3 percent of the height of the window over the
+        // bottom bar and under the content above them.
+        foreach (WindowSpec w in WindowGaps.All)
+        {
+            string who = w.Name + " (" + w.Height + ")";
+            Check(w.GapToBar >= WindowGaps.Share, who + ": gap to the bottom bar " + w.GapToBar);
+            Check(w.GapToContent >= WindowGaps.Share, who + ": gap to the content above " + w.GapToContent);
+            Check(w.ButtonBottom > w.PaperBottom && w.ButtonTop < w.Height * 0.5f - w.BottomInset, who + ": the buttons are inside the frame");
+            foreach (float[] button in w.Buttons)
+                Check(Math.Abs(button[0]) + button[1] * 0.5f <= w.Width * 0.5f - w.SideInset, who + ": a button is inside at the sides");
+            Check(WindowGaps.Find(w.Name, w.Height) == w, who + ": found by name and height");
+        }
+        Check(WindowGaps.All.Length == 9, "every window has its place");
+        string orders = read2("ProgressUI"), market = read2("MarketUI"), storage = read2("StorageUI"), village = read2("VillageUI"), trips = read2("TripWindows");
+        Check(orders.Contains("WindowGaps.Orders.ButtonY") && market.Contains("WindowGaps.Market.ButtonY") && storage.Contains("WindowGaps.Storage.ButtonY")
+              && village.Contains("WindowGaps.Plot.ButtonY") && village.Contains("WindowGaps.Quests.ButtonY") && village.Contains("WindowGaps.Lodge.ButtonY")
+              && village.Contains("WindowGaps.Source.ButtonY") && trips.Contains("WindowGaps.Trip.ButtonY"), "the windows use the places that are tested");
+        Check(market.Contains("WindowGaps.Market.Height") && storage.Contains("WindowGaps.Storage.Height") && orders.Contains("OrderLayout.PanelHeight") && OrderLayout.PanelHeight == WindowGaps.Orders.Height,
+              "the windows have the size that is tested");
+        Check(village.Contains("WindowGaps.QuestRowPitch") && village.Contains("WindowGaps.PlotStatusY") && storage.Contains("WindowGaps.StorageHintY") && market.Contains("WindowGaps.MarketRowY"),
+              "the lowest content has the tested place");
+
+        // The writing on the signs: big against the board, and readable also on the grey board.
+        float[] ink = { 0.27f, 0.13f, 0.03f };
+        float[] board = Readability.SignBoard;
+        float tint = Readability.SignLockedTint;
+        float normal = Readability.Contrast(ink[0], ink[1], ink[2], board[0], board[1], board[2]);
+        float locked = Readability.Contrast(ink[0], ink[1], ink[2], board[0] * tint, board[1] * tint, board[2] * tint);
+        Check(normal >= Readability.SignContrast, "the writing on the sign: contrast " + normal);
+        Check(locked >= Readability.SignContrast, "the writing on the grey sign: contrast " + locked);
+        double lightNormal = Readability.Luminance(board[0], board[1], board[2]), lightLocked = Readability.Luminance(board[0] * tint, board[1] * tint, board[2] * tint);
+        Check((lightNormal + 0.05) / (lightLocked + 0.05) >= 1.25, "the grey sign still looks different from the open one");
+        float fieldHigh = Readability.SignFieldHeight * 475f / 1100f, fieldWide = Readability.SignFieldWidth * 1220f / 1230f;
+        float letters = Readability.SignFontSize(fieldWide, fieldHigh, 0.05f, 0f); // a sign of height 1: its text size, three lines, short words
+        Check(letters >= 0.15f, "the letters are at least 15 percent of the height of the sign: " + letters);
+        Check(letters * 3f * Readability.SignLine <= fieldHigh, "three lines fit in the writing field");
+        Check(Readability.SignFieldWidth <= 0.85f, "the nails at the sides stay free");
+        string bridgeVisuals = read2("BridgeVisuals"), villageVisuals = read2("VillageVisuals");
+        Check(bridgeVisuals.Contains("Readability.SignFieldHeight") && villageVisuals.Contains("Readability.SignFieldHeight") && villageVisuals.Contains("Readability.SignLockedTint")
+              && !villageVisuals.Contains("0.65f, 0.65f"), "the signs use the tested numbers");
 
         // The labels of the grid far out: grow, but a letter of a square and a coordinate fit in the square, and the coordinates do not touch.
         float cell = 2f;
@@ -187,7 +217,7 @@ static class ScenarioTests
 
         // The Violations counter: the checks of the player's view are off in the whole-map view of the dev tools.
         Check(panel.Contains("wideView") && panel.Contains("if (!wideView) CheckTexts") && panel.Contains("if (wideView ||"), "the checks of the player's view are off in the whole-map view");
-        Check(panel.Contains("new Vector2(0f, -14f), TextAnchor.MiddleCenter, true); // top middle"), "the line of the scenario is at the top middle");
+        Check(panel.Contains("new Vector2(10f, 4f), TextAnchor.MiddleLeft, true); // bottom left"), "the line of the scenario is at the bottom left, under every window");
         Check(driver.Contains("DevGrid>()?.Set(false)"), "every scenario starts without the grid");
 
         // The scenarios: the grid is on for the pictures of the whole map, the panel is shown once, and the clay is counted from a mark.
@@ -205,10 +235,116 @@ static class ScenarioTests
         }
         string s07 = File.ReadAllText(Path.Combine(Folder(root), "S07_regression_save_migration.txt"));
         Check(!s07.Contains("brickworks\n") && s07.Contains("plots built count == 1"), "S07: no Brickworks, old plots are left out");
+        Func<string, string> scenario = name => File.ReadAllText(Path.Combine(Folder(root), name + ".txt"));
+        Func<string, int> frames = text => (text.Length - text.Replace("expect window buttons inside frame == yes", "").Length) / "expect window buttons inside frame == yes".Length;
+        Check(frames(scenario("S01_sources_window")) >= 3 && frames(scenario("S05_regression_plots_and_lodge")) >= 2 && frames(scenario("S06_regression_market_storage_orders")) >= 3
+              && frames(scenario("S08_quests")) >= 2, "the windows with buttons at the bottom are checked in the scenarios");
+        string s08 = scenario("S08_quests");
+        Check(s08.Contains("tap button:Quests") && s08.Contains("screenshot quests_window") && s08.Contains("expect not window open"), "S08 opens, shows and closes the quests window");
+        string s04b = scenario("S04_regression_core");
+        Check(s04b.IndexOf("camera to plot:", StringComparison.Ordinal) < s04b.IndexOf("screenshot village_built", StringComparison.Ordinal)
+              && s04b.IndexOf("screenshot village_built", StringComparison.Ordinal) < s04b.IndexOf("camera back", StringComparison.Ordinal), "S04: the view goes to the right bank for the picture and comes back");
+        var camera = ScenarioParser.Parse("camera to plot:squirrel_house\ncamera at 10 2\ncamera back\nexpect window buttons inside frame == yes");
+        Check(camera.All(s => s.Kind != StepKind.Unknown), "the camera commands and the frame question are understood");
         string s04 = File.ReadAllText(Path.Combine(Folder(root), "S04_regression_core.txt"));
         Check(s04.Contains("bridge 1 phase == Building") && !s04.Contains("beavers walking"), "S04: the state of the building, not the walking");
         var steps = ScenarioParser.Parse("grid on\ngrid off\nshow scenarios\nhide scenarios\nmark resources\nexpect gained clay == 4");
         Check(steps.All(s => s.Kind != StepKind.Unknown), "the new commands are understood");
+    }
+
+    // The questions: one matching for the game and the tests (the longest known question, any number of words).
+    static void QuestionMatching(string root)
+    {
+        string[][] known =
+        {
+            new[] { "window", "buttons", "inside", "frame" }, new[] { "window", "open" }, new[] { "plots", "built", "count" }, new[] { "plot", "built", "burrow" },
+            new[] { "grid", "fog", "overlaps" }, new[] { "level" }, new[] { "bridge", "1", "phase" }, new[] { "resource", "wood" }
+        };
+        string[] answers = { "window buttons inside frame", "window open", "plots built", "plot built", "grid fog overlaps", "level", "bridge", "resource" };
+        for (int i = 0; i < known.Length; i++)
+        {
+            string q = ScenarioParser.Question(known[i], out int used);
+            Check(q == answers[i] && used == answers[i].Split(' ').Length, "the question '" + string.Join(" ", known[i]) + "' is " + q);
+        }
+        Check(ScenarioParser.Question(new[] { "window", "buttons" }, out _) == null, "half a question is not one");
+        Check(ScenarioParser.Question(new[] { "nonsense", "question" }, out _) == null, "an unknown question is not matched");
+        List<ScenarioStep> bad = ScenarioParser.Parse("expect nonsense question == 1\nremember x = another one\nexpect level == 1");
+        Check(ScenarioParser.MarkUnknownQuestions(bad) == 2 && bad[0].Kind == StepKind.Unknown && bad[2].Kind == StepKind.Expect, "an unknown question is an error, not a pass");
+        // Every question of the table is answered by the host (a case in Ask), so no question is known to the tests only.
+        string host = File.ReadAllText(Path.Combine(root, "Assets", "_Game", "Scripts", "ScenarioHost.cs"));
+        string ask = host.Substring(host.IndexOf("public string Ask(", StringComparison.Ordinal));
+        foreach (string q in ScenarioParser.Questions)
+            Check(ask.Contains("case \"" + q + "\":") || (q == "bridge" && ask.Contains("key == \"bridge\"")), "the game answers the question: " + q);
+        Check(!ask.Contains("q.Take(2)") && ask.Contains("ScenarioParser.Question(q, out _)"), "the host matches questions with the code of the tests");
+    }
+
+    // The fourth run: the quests window, the plot window, the market slider, the storage numbers, the signs, the names of the houses.
+    static void Fourth(string root)
+    {
+        string scripts = Path.Combine(root, "Assets", "_Game", "Scripts");
+        Func<string, string> read = name => File.ReadAllText(Path.Combine(scripts, name + ".cs"));
+        WindowSpec q = WindowGaps.Quests;
+        Check(q.Width <= 1920f - 2f * (336f + 16f), "Quests: room for the Level panel (to x = 336): " + q.Width);
+        Check((1080f - q.Height) * 0.5f >= 76f, "Quests: room for the Dev buttons (down to y = 66): " + q.Height);
+        Check(q.ContentBottom - q.ButtonTop >= WindowGaps.Share * q.Height, "Quests: eight rows over the Close button");
+        float[] ink = WindowGaps.QuestLockedInk, back = WindowGaps.QuestLockedBack, paper = SliderLook.Paper;
+        Check(Readability.Contrast(ink[0], ink[1], ink[2], back[0], back[1], back[2]) >= 7f, "locked quests: dark letters on a light ground, contrast " + Readability.Contrast(ink[0], ink[1], ink[2], back[0], back[1], back[2]));
+        Check(Readability.Luminance(back[0], back[1], back[2]) > Readability.Luminance(paper[0], paper[1], paper[2]), "the locked row is lighter than the paper (it can be told)");
+        Check(WindowGaps.QuestRowPitch >= 76f && WindowGaps.QuestFirstRow + 30f < WindowGaps.Quests.Height * 0.5f - WindowGaps.Quests.BottomInset - 20f, "the rows fit under the title");
+        string village = read("VillageUI");
+        Check(village.Contains("QuestLock") && village.Contains("QuestRowBack") && village.Contains("QuestLockedInk") && !village.Contains("alpha = status == QuestStatus.Locked"), "locked quests: a padlock and a ground, no faded letters");
+
+        // The window of a plot: seven rows end over the status line, the status over the buttons.
+        float lastRow = WindowGaps.PlotRowFirst - (WindowGaps.PlotRows - 1f) * WindowGaps.PlotRowPitch - WindowGaps.PlotRowHeight * 0.5f;
+        Check(lastRow >= WindowGaps.PlotStatusY + WindowGaps.PlotStatusHeight * 0.5f, "the plot window: the last of seven rows ends over the status " + lastRow);
+        Check(WindowGaps.PlotRowHeight <= WindowGaps.PlotRowPitch, "the rows do not overlap");
+        Check(village.Contains("WindowGaps.PlotRowFirst") && village.Contains("(int)WindowGaps.PlotRows"), "the plot window uses the tested rows");
+
+        // The market: the slider and the handle at least 64 high.
+        Check(WindowGaps.MarketRowHeight >= 64f, "the slider row is 64 high at least");
+        string market = read("MarketUI");
+        Check(market.Contains("Mathf.Max(64f, size.y)") && market.Contains("new Vector2(210f, WindowGaps.MarketRowHeight)"), "the slider and the handle are 64 high at least");
+
+        // The storage: the value and the limit on two lines, and they fit the cell also with four digits.
+        string storage = read("StorageUI");
+        Check(storage.Contains("\\n<size=70%>/ "), "the storage shows the value and the limit on two lines");
+        float cellBox = 134f - 8f;
+        foreach (string value in new[] { "9,999", "10,000", "12,500" })
+        {
+            Check(value.Length * WorldLabel.Letter * 34f <= cellBox, "the value fits the cell: " + value);
+            Check(("/ " + value).Length * WorldLabel.Letter * 34f * 0.7f <= cellBox, "the limit fits the cell: / " + value);
+        }
+        Check(storage.Contains("CellWidth - 8f"), "the box of the amount is the width tested");
+
+        // The signs: more letters than before (a quarter), no overlap of the names of the houses.
+        float fieldHigh = Readability.SignFieldHeight * 475f / 1100f, fieldWide = Readability.SignFieldWidth * 1220f / 1230f;
+        float three = Readability.SignFontSize(fieldWide, fieldHigh, 0.05f, 0f);
+        float oldThree = 0.84f * 475f / 1100f * 0.97f / 2.75f; // the letters of the previous step, sign height 1
+        Check(three >= oldThree * 1.2f, "three lines: the letters are bigger by a fifth at least: " + three + " against " + oldThree);
+        float two = Readability.SignFontSize(fieldWide, fieldHigh, 0.05f, 0f, 2), one = Readability.SignFontSize(fieldWide, fieldHigh, 0.05f, 0f, 1);
+        Check(two >= three && two <= three * Readability.SignFewLines + 0.0001f && one >= two - 0.0001f && one <= three * Readability.SignFewLines + 0.0001f, "fewer lines: bigger, up to a quarter more");
+        Check(two * 2f * Readability.SignLine <= fieldHigh && three * 3f * Readability.SignLine <= fieldHigh, "the lines fit the writing field");
+        Check(read("VillageVisuals").Contains("Split('\\n').Length") && read("BridgeVisuals").Contains("Split('\\n').Length"), "the signs count their lines");
+        var plots = VillageDefaults.Plots();
+        float names = 0f;
+        foreach (PlotDef plot in plots)
+        {
+            string name = Texts.Get("building." + plot.id);
+            float width = name.Length * WorldLabel.Letter * 16f / 48f; // font 16, 48 text units to a world unit
+            names = Math.Max(names, width);
+            foreach (PlotDef other in plots)
+                if (other != plot && Math.Abs(other.row - plot.row) < 100f)
+                    Check(Math.Abs(other.x - plot.x) / 100f >= (width + other.id.Length * 0f) + 0.2f || Math.Abs(other.x - plot.x) < 1f, "the names of " + plot.id + " and " + other.id + " do not touch");
+        }
+        Check(names <= 3.7f, "the longest name of a house is narrower than the columns of the plots: " + names);
+        string visuals = read("VillageVisuals");
+        Check(visuals.Contains("\"BuildingName_\"") && visuals.Contains("new Vector2(300f, 40f),\n                new Vector2(0.5f, 0f), TextAnchor.LowerCenter, 16,") && visuals.Contains("sprite.bounds.size.y + 0.05f"),
+              "the name of a house is made as the name of the Great Lodge, over the house");
+        Check(read("WorldText").Contains("HideAll") && read("HudUI").Contains("WorldText.HideAll("), "the texts of the map are hidden under a window");
+        Check(visuals.Contains("FogTextArea") && read("DevGrid").Contains("FogTextArea") && read("DevGrid").Contains("DevFogOverlaps"), "the grid leaves the text of the fog free");
+        Check(read("DevInspector").Contains("ShortStatus") && read("DevInspector").Contains("TextOverflowModes.Ellipsis") && read("DevInspector").Contains("scenarioStatus.textWrappingMode = TextWrappingModes.NoWrap"), "the line of the scenario is one line");
+        string s03 = File.ReadAllText(Path.Combine(Folder(root), "S03_level_and_dev_ui.txt"));
+        Check(s03.IndexOf("expect grid fog overlaps == 0", StringComparison.Ordinal) > 0, "S03 checks that the grid does not cover the fog text");
     }
 
     static string ShortName(string name)
@@ -223,7 +359,7 @@ static class ScenarioTests
     static void Files(string root)
     {
         string[] wanted = { "S00_reset_check", "S01_sources_window", "S02_expedition_and_save", "S03_level_and_dev_ui", "S04_regression_core", "S05_regression_plots_and_lodge",
-                            "S06_regression_market_storage_orders", "S07_regression_save_migration" };
+                            "S06_regression_market_storage_orders", "S07_regression_save_migration", "S08_quests" };
         foreach (string name in wanted)
         {
             string path = Path.Combine(Folder(root), name + ".txt");
@@ -231,12 +367,13 @@ static class ScenarioTests
             if (!File.Exists(path)) continue;
             List<ScenarioStep> steps = ScenarioParser.Parse(File.ReadAllText(path));
             Check(steps.Count >= 8, name + " has steps");
+            Check(ScenarioParser.MarkUnknownQuestions(steps) == 0, name + ": no unknown question");
             Check(steps.All(s => s.Kind != StepKind.Unknown), name + ": every line can be understood " + string.Join("; ", steps.Where(s => s.Kind == StepKind.Unknown).Select(s => s.Line + " " + s.Error)));
             Check(steps.Any(s => s.Key == "screenshot") && steps.Any(s => s.Kind == StepKind.Expect), name + " takes pictures and expects things");
             foreach (ScenarioStep s in steps.Where(s => s.Kind == StepKind.Expect || s.Kind == StepKind.Remember))
             {
                 string query = string.Join(" ", s.Query).ToLowerInvariant();
-                Check(ScenarioParser.Questions.Any(q => query == q || query.StartsWith(q + " ")), name + " line " + s.Line + ": a question the game answers: " + query);
+                Check(ScenarioParser.Question(s.Query, out _) != null, name + " line " + s.Line + ": a question the game answers (the same matching as the game): " + query);
             }
             foreach (ScenarioStep s in steps.Where(s => s.Key == "install save"))
                 Check(File.Exists(Path.Combine(Folder(root), "saves", s.Args[0] + ".json")), name + ": the save exists: " + s.Args[0]);

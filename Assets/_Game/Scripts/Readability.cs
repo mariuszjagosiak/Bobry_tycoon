@@ -139,15 +139,27 @@ namespace BeaverTown
             minPixels * 48f / PixelsPerUnit(ScreenWidth, ScreenHeight, zoom);
 
         /// <summary>The distance of two lines on a sign, and the height of three such lines, in font sizes.</summary>
-        public const float SignLine = 0.9f, SignBlock = 2.75f;
+        public const float SignLine = 0.8f, SignBlock = 2.45f;
+        /// <summary>A sign with fewer lines than three has bigger letters, up to this many times those of three lines.</summary>
+        public const float SignFewLines = 1.25f;
+
+        /// <summary>The writing field of a sign: its share of the height and the width of the board picture (the nails are at the sides).</summary>
+        public const float SignFieldHeight = 0.92f, SignFieldWidth = 0.85f;
+        /// <summary>The board of a sign as it is (wood), and the colour of the board that cannot be used yet (it keeps being a grey wood).</summary>
+        public static readonly float[] SignBoard = { 0.98f, 0.65f, 0.22f };
+        public const float SignLockedTint = 0.85f;
+        /// <summary>The least contrast of the writing on a sign (web rules, normal text).</summary>
+        public const float SignContrast = 4.5f;
 
         /// <summary>
         /// The font size of the three lines of a sign: as high as the field allows, smaller only if a line is too
         /// wide, but never under min. widthPerSize = width of the longest line at font size 1.
         /// </summary>
-        public static float SignFontSize(float fieldWidth, float fieldHeight, float widthPerSize, float min)
+        public static float SignFontSize(float fieldWidth, float fieldHeight, float widthPerSize, float min, int lines = 3)
         {
-            float size = fieldHeight * 0.97f / SignBlock;
+            float basic = fieldHeight * 0.97f / SignBlock;
+            float block = lines >= 3 ? SignBlock : Math.Max(SignLine, SignBlock - (3 - lines) * SignLine);
+            float size = Math.Min(fieldHeight * 0.97f / block, basic * SignFewLines);
             if (widthPerSize > 0f) size = Math.Min(size, fieldWidth / widthPerSize);
             return Math.Max(min, size);
         }

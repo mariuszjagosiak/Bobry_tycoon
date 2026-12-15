@@ -49,3 +49,14 @@ Scenario commands added in the second run: `grid on` / `grid off` (every scenari
 (the list in the Dev panel, S00 takes one picture of it), `mark resources` with the question `gained <resource>` (what came after the mark, so
 rewards of quests are not counted). The dev time shift (`advance time`) is saved in the clock of the save and the run reads its save and clock from
 the folder of the run, so it survives `restart session`. Totals: see the last run of run.ps1 (71464 checks).
+
+Third run: one rule for the windows (`WindowGaps` in AdLayout.cs): the buttons at the bottom stand wholly inside the frame, at least 3 percent
+of the window height over the bottom bar and under the content above (the layouts use 3.5 percent). Every window has a `WindowSpec`; the unit
+tests check all of them, and the question `window buttons inside frame` (answer `yes`) checks the open window in the game. New scenario S08_quests
+(the quests window). New commands: `camera to plot:NAME` / `camera to source:NAME`, `camera at X Y`, `camera back` (the view goes to a sign for
+a picture and returns). The line "Scenario: ..." is at the bottom left. Totals: 71546 checks.
+
+Fourth run: the questions of a scenario are matched by ONE code (`ScenarioParser.Question`: the longest known question, any number of words),
+used by the game (`ScenarioHost.Ask`) and by the tests; a question that is not in the table is an error (`MarkUnknownQuestions`, also when the game
+loads a scenario), and the tests check that every question of the table has a `case` in the host. New question `grid fog overlaps` (S03: the labels of
+the grid do not cover the text over the far bank). Totals: 71654 checks.

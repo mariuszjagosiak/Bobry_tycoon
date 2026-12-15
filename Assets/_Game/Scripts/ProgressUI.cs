@@ -137,7 +137,7 @@ namespace BeaverTown
 
             Transform back = UiKit.MakePicture("OrdersPanel", dim, UiSkin.PlainWindow, new Vector2(OrderLayout.PanelWidth, OrderLayout.PanelHeight), Vector2.zero, 90f, true).transform;
             window = (RectTransform)back;
-            UiKit.MakeText("OrdersTitle", back, Texts.Get("orders.title"), 68, UiKit.Ink, new Vector2(800f, 90f), center, new Vector2(0f, 310f), TextAnchor.MiddleCenter, true);
+            UiKit.MakeText("OrdersTitle", back, Texts.Get("orders.title"), 68, UiKit.Ink, new Vector2(800f, 90f), center, new Vector2(0f, 345f), TextAnchor.MiddleCenter, true);
 
             // The slots side by side.
             int count = progress.SlotCount;
@@ -145,7 +145,7 @@ namespace BeaverTown
                 cards.Add(BuildCard(back, "Card" + (i + 1), i, OrderLayout.CardX(i, count), OrderLayout.CardWidth(count), MaxFaces));
             noBridge = UiKit.MakeText("NoBridge", back, Texts.Get("orders.noBridge"), 52, UiKit.Ink, new Vector2(1000f, 200f), center, Vector2.zero, TextAnchor.MiddleCenter, true);
 
-            Button close = UiKit.MakeButton("CloseButton", back, Texts.Get("common.close"), ButtonSkin.Brown, new Vector2(300f, WindowGaps.OrdersCloseHeight), center, new Vector2(0f, WindowGaps.OrdersCloseY), 42, out _);
+            Button close = UiKit.MakeButton("CloseButton", back, Texts.Get("common.close"), ButtonSkin.Brown, new Vector2(300f, WindowGaps.Orders.ButtonHeight), center, new Vector2(0f, WindowGaps.Orders.ButtonY), 42, out _);
             close.onClick.AddListener(Close);
             panel.SetActive(false);
         }

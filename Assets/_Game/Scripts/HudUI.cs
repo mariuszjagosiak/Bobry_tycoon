@@ -43,6 +43,7 @@ namespace BeaverTown
 
         void Update()
         {
+            WorldText.HideAll(TripWindows.IsOpen || ProgressUI.IsOpen || MarketUI.IsOpen || StorageUI.IsOpen || VillageUI.IsOpen);
             if (message == null) return;
             float alpha = queue.Tick(Time.unscaledDeltaTime);
             message.enabled = alpha > 0f;
