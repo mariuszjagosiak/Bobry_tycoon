@@ -3,6 +3,7 @@ using UnityEngine;
 namespace BeaverTown
 {
     /// <summary>Makes simple placeholder shapes (square, circle) without any image files.</summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public static class ShapeFactory
     {
         static Sprite square;

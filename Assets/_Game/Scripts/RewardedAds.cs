@@ -29,6 +29,7 @@ namespace BeaverTown
         public string NoteKey;
     }
 
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public static class RewardedAds
     {
         static IRewardedAds current = new NoRewardedAds();

@@ -33,6 +33,9 @@ tap lodge
 expect lodge screen
 expect lodge chambers == 4
 expect window buttons inside frame == yes
+expect map texts under window == 0
+expect hud under window == 0
+expect empty signs visible == 0
 screenshot lodge_screen
 close window
 expect not window open
@@ -41,6 +44,9 @@ expect not window open
 tap plot:mouse_house
 expect window open
 expect window buttons inside frame == yes
+expect map texts under window == 0
+expect hud under window == 0
+expect empty signs visible == 0
 screenshot mouse_house_panel
 tap button:Workshop
 expect lodge screen

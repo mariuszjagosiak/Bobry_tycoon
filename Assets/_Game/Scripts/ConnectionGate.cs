@@ -40,7 +40,7 @@ namespace BeaverTown
             startedAt = now;
         }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
         /// <summary>Development tools only: play without a server.</summary>
         public bool AllowOffline;
         /// <summary>Development tools only: every attempt fails.</summary>
@@ -52,7 +52,7 @@ namespace BeaverTown
         {
             get
             {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
                 if (AllowOffline) return false;
 #endif
                 return State != ConnectionState.Playing;
@@ -125,6 +125,7 @@ namespace BeaverTown
     }
 
     /// <summary>The gate of the running game (null in tests of other things: then nothing is stopped).</summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public static class Connection
     {
         public static ConnectionGate Gate;

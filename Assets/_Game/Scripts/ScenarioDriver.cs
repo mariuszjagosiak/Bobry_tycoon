@@ -1,4 +1,4 @@
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -18,6 +18,11 @@ namespace BeaverTown
         /// <summary>The short text of the run: "Scenario: name, step 3/12". Empty when nothing runs.</summary>
         public string Status { get; private set; } = "";
         public bool Running { get; private set; }
+        /// <summary>The plaque after a run: its words, until the person presses OK (null = none).</summary>
+        public string DoneTitle { get; private set; }
+        public string DoneReport { get; private set; }
+        public int DoneFail { get; private set; }
+        public void DismissDone() { DoneTitle = null; DoneReport = null; }
 
         bool restartWanted;
         string pictures;
@@ -68,18 +73,24 @@ namespace BeaverTown
             return null;
         }
 
+        string hiPicture; // the double size picture that waits for the next frame
+
+        void CaptureHi()
+        {
+            Texture2D big = ScreenCapture.CaptureScreenshotAsTexture(2);
+            Directory.CreateDirectory(pictures);
+            File.WriteAllBytes(Path.Combine(pictures, hiPicture), big.EncodeToPNG());
+            Destroy(big);
+            hiPicture = null;
+        }
+
         public string Capture(string name)
         {
             string clean = new string((name ?? "").Select(c => char.IsLetterOrDigit(c) || c == '_' || c == '-' ? c : '_').ToArray());
             string file = (++pictureNumber).ToString("00") + "_" + clean + ".png";
-            bool map = clean.ToLowerInvariant().Contains("map"); // pictures of the whole map also come in double size
-            if (map)
-            {
-                Texture2D big = ScreenCapture.CaptureScreenshotAsTexture(2);
-                Directory.CreateDirectory(pictures);
-                File.WriteAllBytes(Path.Combine(pictures, file.Replace(".png", "_hi.png")), big.EncodeToPNG());
-                Destroy(big);
-            }
+            // The picture of the screen is taken as it is (the interface is seen). A picture of the whole map also comes in double size,
+            // but that one is taken in the next frame with the interface hidden (RunThem), never from the same frame.
+            if (clean.ToLowerInvariant().Contains("map")) hiPicture = file.Replace(".png", "_hi.png");
             Texture2D screen = ScreenCapture.CaptureScreenshotAsTexture();
             int width = Mathf.Min(1280, screen.width), height = Mathf.Max(1, Mathf.RoundToInt(screen.height * (width / (float)screen.width)));
             RenderTexture target = RenderTexture.GetTemporary(width, height, 0);
@@ -103,6 +114,9 @@ namespace BeaverTown
         IEnumerator RunThem(List<string> names)
         {
             Running = true;
+            DismissDone();
+            bool inBackground = Application.runInBackground;
+            Application.runInBackground = true; // the run goes on when the window of Unity loses the focus
             string stamp = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss");
             int offline = PlayerPrefs.GetInt(TimeSync.AllowOfflineKey, 0);
             var reports = new List<ScenarioReport>();
@@ -146,7 +160,21 @@ namespace BeaverTown
                             report.Results.Add(new StepResult { Step = steps[i], Ok = true });
                             continue;
                         }
+                        hiPicture = null;
                         report.Results.Add(runner.Run(steps[i]));
+                        if (hiPicture != null)
+                        {
+                            // The double size picture of the map: the next frame, without the buttons of the dev panel and the interface of the game (as after "hide ui"); both come back after it.
+                            bool uiWas = DevView.UiHidden;
+                            DevView.DevButtonsHidden = true;
+                            DevView.UiHidden = true;
+                            yield return null;
+                            yield return new WaitForEndOfFrame();
+                            CaptureHi();
+                            DevView.DevButtonsHidden = false;
+                            DevView.UiHidden = uiWas;
+                            yield return null;
+                        }
                         if (restartWanted) yield return Restart(false); // a command that wants it has saved already
                         else { yield return null; yield return null; } // the game shows what the step did
                     }
@@ -158,12 +186,21 @@ namespace BeaverTown
                 Status = "Scenario: giving your game back";
             }
 
+            Application.runInBackground = inBackground;
+            DevView.DevButtonsHidden = false;
             SaveSystem.DevDirectory = null;
             DevView.HideBanner = false;
             PlayerPrefs.SetInt(TimeSync.AllowOfflineKey, offline);
             yield return Restart(false);
-            if (reports.Count > 1) Write(Path.Combine(ReportsFolder, stamp + "_ALL"), ScenarioReport.Combine(reports));
-            Status = "Scenario: done, " + reports.Sum(r => r.OkCount) + " OK, " + reports.Sum(r => r.FailCount) + " FAIL. Reports: Tools/ScenarioReports";
+            int okTotal = reports.Sum(r => r.OkCount), failTotal = reports.Sum(r => r.FailCount);
+            string finished = ScenarioFinish.FinishedLine(DateTime.Now);
+            string reportFolder = reports.Count > 1 ? Path.Combine(ReportsFolder, stamp + "_ALL") : pictures;
+            if (reports.Count > 1) Write(reportFolder, ScenarioReport.Combine(reports) + finished + "\n");
+            else if (reports.Count == 1) Write(pictures, reports[0].ToText() + finished + "\n");
+            Status = "Scenario: done, " + okTotal + " OK, " + failTotal + " FAIL. Reports: Tools/ScenarioReports";
+            DoneTitle = ScenarioFinish.Title(okTotal, failTotal);
+            DoneReport = ScenarioFinish.ReportLine(Path.GetFullPath(reportFolder ?? ReportsFolder));
+            DoneFail = failTotal;
             Running = false;
             yield return new WaitForSeconds(8f);
             if (!Running && Status.StartsWith("Scenario: done")) Status = "";

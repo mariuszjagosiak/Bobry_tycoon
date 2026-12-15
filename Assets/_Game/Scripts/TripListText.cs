@@ -10,6 +10,7 @@ namespace BeaverTown
     /// The list of running trips above the tree: up to 3 lines like "3 beavers 4:12".
     /// The first line is the text that is already in the scene, so you can still move it in the Scene view.
     /// </summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public class TripListText : MonoBehaviour
     {
         const int MaxLines = 3;
@@ -31,6 +32,8 @@ namespace BeaverTown
         static readonly Color Paper = new Color(1f, 0.96f, 0.84f, 0.82f);
 
         SpriteRenderer background;
+        readonly List<Bounds> obstacles = new List<Bounds>();
+        readonly List<ScreenBox> avoid = new List<ScreenBox>();
         SpriteRenderer treePicture;
 
         public void Init(ForestTapArea tapArea, Text text)
@@ -78,6 +81,7 @@ namespace BeaverTown
             background.color = Paper;
             background.sortingOrder = DepthOrder.Texts - 1; // over everything in the world, under the letters
             background.enabled = false;
+            WorldText.MarkBubble(background, lines); // the paper and the lines hide together
         }
 
         // After the camera has moved: the list is placed on the screen.
@@ -100,7 +104,7 @@ namespace BeaverTown
             for (int i = 0; i < lines.Count; i++)
             {
                 bool show = i < sorted.Count;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
                 show &= !DevView.UiHidden;
 #endif
                 shown[i] = show ? sorted[i] : null;
@@ -150,7 +154,12 @@ namespace BeaverTown
             var panel = new ScreenBox(0f, view.pixelHeight - ProgressUI.LevelCorner.y * scale,
                                       ProgressUI.LevelCorner.x * scale, ProgressUI.LevelCorner.y * scale);
 
-            ScreenBox box = ListPlacement.Place(above, side, safe, panel);
+            // The doors and the names of the buildings stay free.
+            obstacles.Clear();
+            VillageVisuals.AddObstacles(obstacles);
+            avoid.Clear();
+            foreach (Bounds o in obstacles) avoid.Add(Box(view, new Vector2(o.min.x, o.min.y), o.size.x, o.size.y, pixels));
+            ScreenBox box = ListPlacement.Place(above, side, safe, panel, avoid);
 
             // Back to the world.
             Vector3 corner = view.ScreenToWorldPoint(new Vector3(box.X, box.Y, -view.transform.position.z));
@@ -164,6 +173,24 @@ namespace BeaverTown
             background.transform.localScale = new Vector3(k, k, 1f);
             background.size = new Vector2(width / k, height / k);
         }
+
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
+        /// <summary>Development only: how many doors, names and signs the list of trips covers now (it must be 0).</summary>
+        public int DevOverlaps
+        {
+            get
+            {
+                if (background == null || !background.enabled) return 0;
+                var boxes = new List<Bounds>();
+                VillageVisuals.AddObstacles(boxes);
+                Bounds list = background.bounds;
+                int count = 0;
+                foreach (Bounds o in boxes)
+                    if (list.min.x < o.max.x && o.min.x < list.max.x && list.min.y < o.max.y && o.min.y < list.max.y) count++;
+                return count;
+            }
+        }
+#endif
 
         static ScreenBox Box(Camera view, Vector2 corner, float width, float height, float pixels)
         {

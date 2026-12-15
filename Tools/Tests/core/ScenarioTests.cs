@@ -51,6 +51,10 @@ static class ScenarioTests
         Fixes(root);
         QuestionMatching(root);
         Fourth(root);
+        Seventh(root);
+        Eighth(root);
+        Ninth(root);
+        Tenth(root);
     }
 
     static void Parser()
@@ -172,7 +176,7 @@ static class ScenarioTests
                 Check(Math.Abs(button[0]) + button[1] * 0.5f <= w.Width * 0.5f - w.SideInset, who + ": a button is inside at the sides");
             Check(WindowGaps.Find(w.Name, w.Height) == w, who + ": found by name and height");
         }
-        Check(WindowGaps.All.Length == 9, "every window has its place");
+        Check(WindowGaps.All.Length == 10, "every window has its place");
         string orders = read2("ProgressUI"), market = read2("MarketUI"), storage = read2("StorageUI"), village = read2("VillageUI"), trips = read2("TripWindows");
         Check(orders.Contains("WindowGaps.Orders.ButtonY") && market.Contains("WindowGaps.Market.ButtonY") && storage.Contains("WindowGaps.Storage.ButtonY")
               && village.Contains("WindowGaps.Plot.ButtonY") && village.Contains("WindowGaps.Quests.ButtonY") && village.Contains("WindowGaps.Lodge.ButtonY")
@@ -194,7 +198,7 @@ static class ScenarioTests
         Check((lightNormal + 0.05) / (lightLocked + 0.05) >= 1.25, "the grey sign still looks different from the open one");
         float fieldHigh = Readability.SignFieldHeight * 475f / 1100f, fieldWide = Readability.SignFieldWidth * 1220f / 1230f;
         float letters = Readability.SignFontSize(fieldWide, fieldHigh, 0.05f, 0f); // a sign of height 1: its text size, three lines, short words
-        Check(letters >= 0.15f, "the letters are at least 15 percent of the height of the sign: " + letters);
+        Check(letters >= 0.135f, "three lines: the letters are 13.5 percent of the height of the sign at least: " + letters);
         Check(letters * 3f * Readability.SignLine <= fieldHigh, "three lines fit in the writing field");
         Check(Readability.SignFieldWidth <= 0.85f, "the nails at the sides stay free");
         string bridgeVisuals = read2("BridgeVisuals"), villageVisuals = read2("VillageVisuals");
@@ -241,6 +245,12 @@ static class ScenarioTests
               && frames(scenario("S08_quests")) >= 2, "the windows with buttons at the bottom are checked in the scenarios");
         string s08 = scenario("S08_quests");
         Check(s08.Contains("tap button:Quests") && s08.Contains("screenshot quests_window") && s08.Contains("expect not window open"), "S08 opens, shows and closes the quests window");
+        string s09 = scenario("S09_looks");
+        Check(s09.Contains("expect trips list overlaps == 0") && s09.Contains("expect window title gap == yes") && s09.Contains("sign_willow_dam") && s09.Contains("expect map texts hidden == 0"), "S09 checks the trip list, the titles, the signs and the map texts");
+        Check(scenario("S06_regression_market_storage_orders").Contains("expect market slider == yes") && scenario("S03_level_and_dev_ui").Contains("expect grid fog line overlaps == 0")
+              && scenario("S02_expedition_and_save").Contains("expect trips list overlaps == 0"), "the regression scenarios check the slider, the grid lines and the trip list");
+        var looks = ScenarioParser.Parse("expect market slider == yes\nexpect window title gap == yes\nexpect trips list overlaps == 0\nexpect map texts hidden == 0\nexpect grid fog line overlaps == 0");
+        Check(looks.All(s => s.Kind != StepKind.Unknown), "the new questions are understood");
         string s04b = scenario("S04_regression_core");
         Check(s04b.IndexOf("camera to plot:", StringComparison.Ordinal) < s04b.IndexOf("screenshot village_built", StringComparison.Ordinal)
               && s04b.IndexOf("screenshot village_built", StringComparison.Ordinal) < s04b.IndexOf("camera back", StringComparison.Ordinal), "S04: the view goes to the right bank for the picture and comes back");
@@ -290,7 +300,7 @@ static class ScenarioTests
         float[] ink = WindowGaps.QuestLockedInk, back = WindowGaps.QuestLockedBack, paper = SliderLook.Paper;
         Check(Readability.Contrast(ink[0], ink[1], ink[2], back[0], back[1], back[2]) >= 7f, "locked quests: dark letters on a light ground, contrast " + Readability.Contrast(ink[0], ink[1], ink[2], back[0], back[1], back[2]));
         Check(Readability.Luminance(back[0], back[1], back[2]) > Readability.Luminance(paper[0], paper[1], paper[2]), "the locked row is lighter than the paper (it can be told)");
-        Check(WindowGaps.QuestRowPitch >= 76f && WindowGaps.QuestFirstRow + 30f < WindowGaps.Quests.Height * 0.5f - WindowGaps.Quests.BottomInset - 20f, "the rows fit under the title");
+        Check(WindowGaps.QuestFirstRow + WindowGaps.QuestTitleHeight <= WindowGaps.QuestTitleY - WindowGaps.QuestHeadHeight * 0.5f && WindowGaps.QuestRowPitch >= WindowGaps.QuestTitleHeight + WindowGaps.QuestDetailHeight + 4f, "the rows fit under the title");
         string village = read("VillageUI");
         Check(village.Contains("QuestLock") && village.Contains("QuestRowBack") && village.Contains("QuestLockedInk") && !village.Contains("alpha = status == QuestStatus.Locked"), "locked quests: a padlock and a ground, no faded letters");
 
@@ -301,9 +311,138 @@ static class ScenarioTests
         Check(village.Contains("WindowGaps.PlotRowFirst") && village.Contains("(int)WindowGaps.PlotRows"), "the plot window uses the tested rows");
 
         // The market: the slider and the handle at least 64 high.
-        Check(WindowGaps.MarketRowHeight >= 64f, "the slider row is 64 high at least");
+        Check(WindowGaps.MarketRowHeight >= 72f, "the slider row is 72 high at least");
+        Check(WindowGaps.MarketSliderWidth >= 0.7f * (WindowGaps.Market.Width - 2f * WindowGaps.Market.SideInset), "the track is 70 percent of the paper at least: " + WindowGaps.MarketSliderWidth);
         string market = read("MarketUI");
-        Check(market.Contains("Mathf.Max(64f, size.y)") && market.Contains("new Vector2(210f, WindowGaps.MarketRowHeight)"), "the slider and the handle are 64 high at least");
+        Check(market.Contains("Mathf.Max(WindowGaps.MarketHandle, size.y)") && WindowGaps.MarketHandle >= 72f && market.Contains("Part(\"Face\", handle, new Vector2(grip, grip)") && market.Contains("new Vector2(WindowGaps.MarketSliderWidth, WindowGaps.MarketRowHeight)"), "the slider and the handle are 72 at least");
+        float sliderLeft = WindowGaps.MarketSliderX - WindowGaps.MarketSliderWidth * 0.5f, sliderRight = WindowGaps.MarketSliderX + WindowGaps.MarketSliderWidth * 0.5f;
+        float paperEdge = WindowGaps.Market.Width * 0.5f - WindowGaps.Market.SideInset;
+        Check(WindowGaps.MarketMinusX + WindowGaps.MarketRowHeight * 0.5f <= sliderLeft && sliderRight <= WindowGaps.MarketPlusX - WindowGaps.MarketRowHeight * 0.5f
+              && WindowGaps.MarketPlusX + WindowGaps.MarketRowHeight * 0.5f <= WindowGaps.MarketMaxX - WindowGaps.MarketMaxWidth * 0.5f
+              && WindowGaps.MarketMaxX + WindowGaps.MarketMaxWidth * 0.5f <= paperEdge && WindowGaps.MarketMinusX - WindowGaps.MarketRowHeight * 0.5f >= -paperEdge, "the minus, the slider, the plus and Max stand in one row inside the paper");
+        Check(WindowGaps.MarketPreviewY - WindowGaps.MarketPreviewHeight * 0.5f >= WindowGaps.MarketRowY + WindowGaps.MarketRowHeight * 0.5f, "the preview stands over the slider row");
+
+        // The titles keep 3 percent of the height of the window from the top bar.
+        foreach (WindowSpec w in WindowGaps.All)
+            if (w.TitleHeight > 0f) Check(w.TitleGap >= WindowGaps.Share, w.Name + " (" + w.Height + "): the title is " + w.TitleGap + " from the top bar");
+        Check(WindowGaps.Quests.TitleGap >= WindowGaps.Share && WindowGaps.Lodge.TitleGap >= WindowGaps.Share && WindowGaps.Plot.TitleGap >= WindowGaps.Share && WindowGaps.Orders.TitleGap >= WindowGaps.Share, "quests, lodge, plot and orders: the title is away from the top bar");
+        string village2 = read("VillageUI"), progress = read("ProgressUI");
+        Check(village2.Contains("WindowGaps.QuestTitleY") && village2.Contains("WindowGaps.LodgeTitleY") && village2.Contains("WindowGaps.PlotTitleY") && progress.Contains("new Vector2(0f, 345f)") && WindowGaps.OrdersTitleY == 345f, "the windows use the tested places of the titles");
+
+        // The quests: the requirements stand in one line, apart by commas, 22 points.
+        Check(Texts.Get("quests.separator") == ", " && read("VillageUI").Contains("string.Join(Texts.Get(\"quests.separator\")"), "the requirements are listed with commas");
+        Check(read("VillageUI").Contains("QuestText\" + i, 22,") && read("VillageUI").Contains("detail.enableAutoSizing = false"), "the requirements are 22 points, not shrunk");
+        Check(Texts.Get("building.beaver_home") == "Beaver Home" && read("SmoothVillage").Contains("BeaverHomeName"), "the first house has its name");
+
+        // The signs: a long name takes two lines; the letters are 18 percent of the height of the sign at least (two lines).
+        Check(SignText.Wrap("Forester's Lodge") == "Forester's\nLodge" && SignText.Wrap("Hedgehog House") == "Hedgehog\nHouse" && SignText.Wrap("Clay Pit") == "Clay Pit", "names are split between words");
+        float fieldH = Readability.SignFieldHeight * 475f / 1100f, fieldW = Readability.SignFieldWidth * 1220f / 1100f; // sign height 1
+                var Em = new Dictionary<string, float> { { "Forester's", 4.32f }, { "Lodge", 2.52f }, { "Squirrel's", 4.16f }, { "House", 2.64f }, { "Hedgehog", 4.23f }, { "Willow Dam", 5.14f },
+            { "Beaver", 3.00f }, { "Burrow", 3.19f }, { "Mouse", 2.90f }, { "Hare House", 4.87f }, { "Clay Pit", 3.29f }, { "Flint", 1.94f }, { "Field", 2.07f }, { "Great", 2.39f }, { "Hare", 2.04f } };
+        var signNames = new List<string>();
+        foreach (PlotDef plot in VillageDefaults.Plots()) signNames.Add(Texts.Get("building." + plot.id));
+        foreach (string id in new[] { "foresters_lodge", "clay_pit", "flint_field" }) signNames.Add(Texts.Get("source." + id));
+        foreach (string name in signNames)
+        {
+            string[] lines = SignText.Wrap(name).Split('\n');
+            int longest = 0;
+            float em = 0f; // the widest line, in font sizes (measured in LilitaOne-Regular.ttf)
+            foreach (string line in lines) { longest = Math.Max(longest, line.Length); em = Math.Max(em, Em[line]); }
+            Check(lines.Length <= 2, name + ": at most two lines");
+            float size = Readability.SignFontSize(fieldW, fieldH, em, 0f, lines.Length);
+            Check(size >= (em > 5f ? 0.16f : 0.18f), name + ": the letters are 18 percent of the height of the sign (16 for a line wider than 5 font sizes): " + size);
+            Check(size * lines.Length * Readability.SignLine <= fieldH + 0.0001f, name + ": the lines fit the writing field");
+            Check(em * size <= fieldW + 0.0001f, name + ": the line is not wider than the writing field");
+            Check(em * size <= (1230f - 2f * 125f) / 1100f - 0.04f, name + ": the letters stay between the nails, 0.02 of the height from each");
+        }
+        Check(Readability.SignLine >= 0.9f, "the lines of a sign are 0.9 apart at least");
+        // A place that is not open: the name only (two lines at most), a padlock, grey. No third line of words.
+        string vv = read("VillageVisuals");
+        Check(!vv.Contains("village.lockedSign") && !vv.Contains("common.comingSoon") && vv.Contains("spot.padlock.enabled = !plot.Building && (def.comingSoon || !plot.unlocked)"), "locked signs: a padlock instead of a third line");
+        foreach (PlotDef plot in VillageDefaults.Plots())
+            Check(SignText.Wrap(Texts.Get("building." + plot.id)).Split('\n').Length <= 2, plot.id + ": the locked sign has two lines at most");
+        // The second line of a source sign does not repeat the first.
+        foreach (string id in new[] { "foresters_lodge", "clay_pit", "flint_field" })
+        {
+            string text = SignText.WithAbout(SignText.Wrap(Texts.Get("source." + id)), Texts.Get("source." + id + ".about"));
+            string[] parts = text.Split('\n');
+            if (parts.Length > 1) Check(parts[0].IndexOf(parts[parts.Length - 1], StringComparison.OrdinalIgnoreCase) < 0, id + ": the last line repeats the name: " + text);
+            else Check(true, id + ": the name only");
+        }
+        Check(SignText.WithAbout("Clay Pit", "Clay") == "Clay Pit" && SignText.WithAbout("Forest", "Wood") == "Forest\nWood", "a word of the name is not said again");
+
+        // The grid: a thick line at the very edge of the text is cut as well; the cutting and the counting use one rule.
+        var fogBox = new ScreenBox(10f, 0f, 2f, 4f);
+        foreach (float at in new[] { 9.97f, 10f, 11f, 12f, 12.03f, 13f })
+            foreach (float thick in new[] { 0.03f, 0.08f })
+            {
+                bool touches = DevGridMath.LineBox(at, -5f, 9f, thick, true).Overlaps(fogBox);
+                foreach (float[] piece in DevGridMath.Pieces(at, -5f, 9f, thick, true, fogBox))
+                    Check(!DevGridMath.LineBox(at, piece[0], piece[1], thick, true).Overlaps(fogBox), "a piece of the line " + at + " (" + thick + " thick) crosses the text");
+                Check(touches == (DevGridMath.Pieces(at, -5f, 9f, thick, true, fogBox).Count != 1 || DevGridMath.Pieces(at, -5f, 9f, thick, true, fogBox)[0][1] != 9f || DevGridMath.Pieces(at, -5f, 9f, thick, true, fogBox)[0][0] != -5f), "the line " + at + " is cut when it touches");
+            }
+        Check(DevGridMath.Pieces(12.03f, -5f, 9f, 0.08f, true, fogBox).Count == 2, "a thick line at the edge of the text is cut in two");
+        Check(DevGridMath.Pieces(12.05f, -5f, 9f, 0.08f, true, fogBox).Count == 1, "a line that does not touch stays whole");
+        Check(DevGridMath.Pieces(6f, 0f, 20f, 0.03f, false, fogBox).Count == 1 && DevGridMath.Pieces(4.05f, 0f, 20f, 0.03f, false, fogBox).Count == 1, "horizontal lines beside the text stay");
+        Check(DevGridMath.Pieces(2f, 0f, 20f, 0.03f, false, fogBox).Count == 2 && DevGridMath.Pieces(3.99f, 0f, 20f, 0.08f, false, fogBox).Count == 2, "horizontal lines are cut too");
+        string dg = read("DevGrid");
+        Check(dg.Contains("DevGridMath.Pieces(") && dg.Contains("DevGridMath.LineBox(") && !dg.Contains("side0 - Thin"), "the grid cuts and counts with the same functions");
+
+        // Closing the windows: every kind has a button that the scenario presses.
+        string ok = Texts.Get("common.ok");
+        Check(WindowClose.Pick(new[] { "CloseButton" }, new[] { "Close" }, ok) == 0, "close: a window with Close");
+        Check(WindowClose.Pick(new[] { "PrimaryButton" }, new[] { ok }, ok) == 0, "close: a message (Storage full) with OK");
+        Check(WindowClose.Pick(new[] { "PrimaryButton", "SecondaryButton" }, new[] { "Send", "Cancel" }, ok) == 1, "close: the window of a trip with Cancel");
+        Check(WindowClose.Pick(new[] { "YesButton", "CancelButton" }, new[] { "Yes, trade", "Cancel" }, ok) == 1, "close: a confirmation with Cancel");
+        Check(WindowClose.Pick(new[] { "PrimaryButton" }, new[] { "Send" }, ok) == -1, "close: a Send button is never pressed");
+        Check(WindowClose.Pick(new[] { "PrimaryButton", "CloseButton" }, new[] { ok, "Close" }, ok) == 1, "close: Close first");
+        Check(WindowClose.Pick(new string[0], new string[0], ok) == -1, "close: nothing open");
+        Check(read("ScenarioHost").Contains("WindowClose.Pick("), "the scenario closes windows with the tested rule");
+
+        // The texts of the map near a window: the soft edges and the bar count; a sign is hidden only when most of it is covered.
+        var storageBox = new ScreenBox((1920f - WindowGaps.Storage.Width) * 0.5f, (1080f - WindowGaps.Storage.Height) * 0.5f, WindowGaps.Storage.Width, WindowGaps.Storage.Height);
+        var storageWithEdge = new List<ScreenBox> { TextCover.WithEdge(storageBox, storageBox.Height * WindowGaps.Share) };
+        var lodgeName = new ScreenBox(880f, storageBox.YMax + 10f, 160f, 30f); // the name of the Great Lodge, just over the top bar
+        Check(!TextCover.Hidden(lodgeName, new List<ScreenBox> { storageBox }) && TextCover.Hidden(lodgeName, storageWithEdge), "Storage: a name over the top bar is hidden with the edge, not without it");
+        Check(TextCover.Hidden(new ScreenBox(880f, storageBox.YMax - 10f, 160f, 30f), storageWithEdge), "Storage: a name on the bar is hidden");
+        Check(!TextCover.Hidden(new ScreenBox(20f, 500f, 160f, 30f), storageWithEdge), "Storage: a name far from the window stays");
+        var sign = new ScreenBox(500f, 500f, 100f, 40f);
+        Check(TextCover.Hidden(sign, new List<ScreenBox> { new ScreenBox(400f, 400f, 150f, 300f) }, TextCover.SignShare), "a sign covered by half is hidden: a window never cuts the letters");
+        Check(TextCover.Hidden(sign, new List<ScreenBox> { new ScreenBox(400f, 400f, 170f, 300f) }, TextCover.SignShare), "a sign covered by 70 percent is hidden");
+        Check(!TextCover.Hidden(sign, new List<ScreenBox> { new ScreenBox(601f, 400f, 300f, 300f) }, TextCover.SignShare) && TextCover.Hidden(sign, new List<ScreenBox> { new ScreenBox(560f, 400f, 300f, 300f) }, TextCover.SignShare), "a sign beside the window stays, one that the window touches is hidden");
+        Check(Math.Abs(TextCover.Covered(sign, new ScreenBox(500f, 500f, 50f, 40f)) - 0.5f) < 0.001f && TextCover.Covered(sign, new ScreenBox(0f, 0f, 10f, 10f)) == 0f, "the covered part is measured");
+        Check(read("WorldText").Contains("MarkSign") && read("VillageVisuals").Contains("WorldText.MarkSign(label, sign)") && read("BridgeVisuals").Contains("WorldText.MarkSign(signLabel, sign)"), "the writing of the signs is marked");
+
+        // The market: a hint over the slider, never an empty place; the handle is a picture of 72.
+        Check(MarketLogic.PreviewLine("", false, false) == Texts.Get("market.chooseGive") && MarketLogic.PreviewLine(" ", true, false) == Texts.Get("market.chooseGet")
+              && MarketLogic.PreviewLine("", true, true) == Texts.Get("market.setAmount") && MarketLogic.PreviewLine("5 Wood", true, true) == "5 Wood", "the preview line is never empty");
+
+        // The orders: two lines (the animals, the trade), none of them too long, no lonely word.
+        Check(Texts.Get("orders.line").StartsWith("{0}\n") && read("ProgressUI").Contains("c.body.textWrappingMode = TextWrappingModes.NoWrap"), "an order is two lines, without wrapping");
+        float orderBox = OrderLayout.CardWidth(3) - 70f;
+        foreach (string[] example in new[] { new[] { "Mouse + Squirrel", "120 Wood", "20 Nuts" }, new[] { "Hedgehog + Hare", "100 Clay, 40 Wood", "20 Nuts" }, new[] { "Squirrel + Mouse", "250 Wood", "25 Nuts" } })
+        {
+            string[] lines = string.Format(Texts.Get("orders.line"), example[0], example[1], example[2]).Split('\n');
+            Check(lines.Length == 2, "an order has two lines: " + example[0]);
+            foreach (string line in lines) Check(line.Length * 0.5f * 20f <= orderBox + 0.01f, "the order line fits at 20 points (the smallest): " + line);
+        }
+        Check(read("VillageVisuals").Contains("SignText.Wrap("), "the signs split long names");
+
+        // The map texts under a window are hidden, the others stay.
+        var windowBoxes = new List<ScreenBox> { new ScreenBox(400f, 100f, 1000f, 800f) };
+        Check(TextCover.Hidden(new ScreenBox(500f, 500f, 100f, 40f), windowBoxes), "a text over the window is hidden");
+        Check(TextCover.Hidden(new ScreenBox(1300f, 800f, 200f, 40f), windowBoxes), "a text on the edge of the window is hidden");
+        Check(!TextCover.Hidden(new ScreenBox(100f, 500f, 200f, 40f), windowBoxes), "a text beside the window stays");
+        Check(!TextCover.Hidden(new ScreenBox(500f, 950f, 100f, 40f), windowBoxes), "a text over the top of the window stays");
+        Check(!TextCover.Hidden(new ScreenBox(500f, 500f, 100f, 40f), null) && !TextCover.Hidden(new ScreenBox(500f, 500f, 100f, 40f), new List<ScreenBox>()), "no window: no text is hidden");
+
+        // The list of trips does not cover the doors and the names.
+        var safe = new ScreenBox(0f, 0f, 1920f, 1080f);
+        var door = new ScreenBox(800f, 400f, 300f, 300f);
+        var listAbove = new ScreenBox(850f, 600f, 250f, 80f);
+        ScreenBox placed = ListPlacement.Place(listAbove, new ScreenBox(1300f, 600f, 250f, 80f), safe, new ScreenBox(16f, 910f, 320f, 154f), new List<ScreenBox> { door });
+        Check(!placed.Overlaps(door) && placed.Inside(safe), "the list of trips does not cover a door");
+        Check(ListPlacement.Place(new ScreenBox(100f, 100f, 250f, 80f), new ScreenBox(500f, 100f, 250f, 80f), safe, new ScreenBox(16f, 910f, 320f, 154f), new List<ScreenBox> { door }).X == 100f, "the list stays where it is if it covers nothing");
 
         // The storage: the value and the limit on two lines, and they fit the cell also with four digits.
         string storage = read("StorageUI");
@@ -320,11 +459,11 @@ static class ScenarioTests
         float fieldHigh = Readability.SignFieldHeight * 475f / 1100f, fieldWide = Readability.SignFieldWidth * 1220f / 1230f;
         float three = Readability.SignFontSize(fieldWide, fieldHigh, 0.05f, 0f);
         float oldThree = 0.84f * 475f / 1100f * 0.97f / 2.75f; // the letters of the previous step, sign height 1
-        Check(three >= oldThree * 1.2f, "three lines: the letters are bigger by a fifth at least: " + three + " against " + oldThree);
+        Check(three >= oldThree, "three lines: the letters are not smaller than before (the lines are 0.9 apart now): " + three + " against " + oldThree);
         float two = Readability.SignFontSize(fieldWide, fieldHigh, 0.05f, 0f, 2), one = Readability.SignFontSize(fieldWide, fieldHigh, 0.05f, 0f, 1);
         Check(two >= three && two <= three * Readability.SignFewLines + 0.0001f && one >= two - 0.0001f && one <= three * Readability.SignFewLines + 0.0001f, "fewer lines: bigger, up to a quarter more");
         Check(two * 2f * Readability.SignLine <= fieldHigh && three * 3f * Readability.SignLine <= fieldHigh, "the lines fit the writing field");
-        Check(read("VillageVisuals").Contains("Split('\\n').Length") && read("BridgeVisuals").Contains("Split('\\n').Length"), "the signs count their lines");
+        Check(read("VillageVisuals").Contains("Split('\\n').Length"), "the signs count their lines");
         var plots = VillageDefaults.Plots();
         float names = 0f;
         foreach (PlotDef plot in plots)
@@ -340,11 +479,145 @@ static class ScenarioTests
         string visuals = read("VillageVisuals");
         Check(visuals.Contains("\"BuildingName_\"") && visuals.Contains("new Vector2(300f, 40f),\n                new Vector2(0.5f, 0f), TextAnchor.LowerCenter, 16,") && visuals.Contains("sprite.bounds.size.y + 0.05f"),
               "the name of a house is made as the name of the Great Lodge, over the house");
-        Check(read("WorldText").Contains("HideAll") && read("HudUI").Contains("WorldText.HideAll("), "the texts of the map are hidden under a window");
-        Check(visuals.Contains("FogTextArea") && read("DevGrid").Contains("FogTextArea") && read("DevGrid").Contains("DevFogOverlaps"), "the grid leaves the text of the fog free");
+        Check(read("WorldText").Contains("HideBehind") && read("HudUI").Contains("WorldText.HideBehind(") && !read("HudUI").Contains("HideAll"), "only the texts under a window are hidden");
+        Check(visuals.Contains("FogTextArea") && read("DevGrid").Contains("FogTextArea") && read("DevGrid").Contains("DevFogOverlaps") && read("DevGrid").Contains("DevFogLineOverlaps") && visuals.Contains("FogOutlineWidth"), "the grid leaves the text of the fog free");
         Check(read("DevInspector").Contains("ShortStatus") && read("DevInspector").Contains("TextOverflowModes.Ellipsis") && read("DevInspector").Contains("scenarioStatus.textWrappingMode = TextWrappingModes.NoWrap"), "the line of the scenario is one line");
         string s03 = File.ReadAllText(Path.Combine(Folder(root), "S03_level_and_dev_ui.txt"));
         Check(s03.IndexOf("expect grid fog overlaps == 0", StringComparison.Ordinal) > 0, "S03 checks that the grid does not cover the fog text");
+    }
+
+    // The touches after the seventh run: the end plaque, the line of the grid, the windows, the signs, the sorting.
+    static void Seventh(string root)
+    {
+        string scripts = Path.Combine(root, "Assets", "_Game", "Scripts");
+        Func<string, string> read = name => File.ReadAllText(Path.Combine(scripts, name + ".cs"));
+
+        // The plaque at the end of a run.
+        Check(ScenarioFinish.Title(450, 3) == "Scenarios finished: 450 OK, 3 FAIL" && ScenarioFinish.Title(12, 0) == "Scenarios finished: 12 OK, 0 FAIL", "the plaque says how many are OK and FAIL");
+        float[] green = ScenarioFinish.Color(0), red = ScenarioFinish.Color(1);
+        Check(green[1] > green[0] && green[1] > green[2] && red[0] > red[1] && red[0] > red[2] && ScenarioFinish.Color(5)[0] == red[0], "the plaque is green without a FAIL, red with one");
+        Check(ScenarioFinish.ReportLine("C:/x/_ALL") == "Report: C:/x/_ALL" && ScenarioFinish.FinishedLine(new DateTime(2026, 12, 15, 13, 5, 9)) == "FINISHED at 13:05:09", "the report line and the finish line");
+        Check(!ScenarioFinish.Stalled(10.0, 14.9) && ScenarioFinish.Stalled(10.0, 15.1), "a run that does not move for 5 seconds is a stalled run");
+        string driver = read("ScenarioDriver"), inspector = read("DevInspector");
+        Check(driver.Contains("Application.runInBackground = true") && driver.Contains("Application.runInBackground = inBackground") && driver.Contains("ScenarioFinish.FinishedLine("), "the run goes on in the background, and the finish is written to the report");
+        Check(inspector.Contains("ScenarioFinish.Color(") && inspector.Contains("DoneOk") && inspector.Contains("DismissDone") && !inspector.Contains("Destroy(plaque, "), "the plaque stays until OK is pressed");
+        Check(driver.Contains("DevButtonsHidden = true") && driver.Contains("DevButtonsHidden = false") && inspector.Contains("DevView.DevButtonsHidden"), "the pictures of the whole map have no dev buttons");
+
+        // The grid: a line that only touches the edge of the text does not cross it, one that enters by a pixel does.
+        var text = new ScreenBox(10f, 0f, 2f, 4f);
+        float pixel = 1f / 48f;
+        Check(!DevGridMath.Crosses(DevGridMath.LineBox(12.015f, -5f, 9f, 0.03f, true), text), "a thin line that touches the right edge does not cross");
+        Check(!DevGridMath.Crosses(DevGridMath.LineBox(9.985f, -5f, 9f, 0.03f, true), text), "a thin line that touches the left edge does not cross");
+        Check(DevGridMath.Crosses(DevGridMath.LineBox(12.015f - pixel, -5f, 9f, 0.03f, true), text), "a line that enters by one pixel crosses");
+        Check(DevGridMath.Crosses(DevGridMath.LineBox(9.985f + pixel, -5f, 9f, 0.03f, true), text), "a line that enters by one pixel from the left crosses");
+        Check(!DevGridMath.Crosses(DevGridMath.LineBox(4.04f, 0f, 20f, 0.08f, false), text) && DevGridMath.Crosses(DevGridMath.LineBox(4.04f - pixel, 0f, 20f, 0.08f, false), text), "a horizontal line: touching is not crossing, a pixel is");
+        Check(!DevGridMath.Crosses(DevGridMath.LineBox(11f, -5f, 0f, 0.03f, true), text) && !DevGridMath.Crosses(DevGridMath.LineBox(11f, 4f, 9f, 0.03f, true), text), "a line that ends at the edge does not cross");
+        Check(DevGridMath.Pieces(12.015f, -5f, 9f, 0.03f, true, text).Count == 1 && DevGridMath.Pieces(12.015f - pixel, -5f, 9f, 0.03f, true, text).Count == 2, "a line that touches is not cut, one that enters by a pixel is");
+        foreach (float awkward in new[] { -5.123457f, -4.999999f, -0.3f })
+            foreach (float[] piece in DevGridMath.Pieces(11f, awkward, 9.3f, 0.03f, true, text))
+                Check(!DevGridMath.Crosses(DevGridMath.LineBox(11f, piece[0], piece[1], 0.03f, true), text), "a piece of a cut line does not cross, whatever the rounding: " + awkward);
+        Check(read("DevGrid").Contains("DevGridMath.Crosses(") && read("DevGridMath").Contains("Crosses(LineBox("), "the cutting and the counting use Crosses");
+
+        // The windows hide the texts of the map under their whole outline; the bottom bar is hidden while a window is open.
+        foreach (WindowSpec w in WindowGaps.All)
+        {
+            var frame = new ScreenBox((1920f - w.Width) * 0.5f, (1080f - w.Height) * 0.5f, w.Width, w.Height);
+            var edged = new List<ScreenBox> { TextCover.WithEdge(frame, frame.Height * WindowGaps.Share) };
+            foreach (var at in new[] { new[] { 0.5f, 0.5f }, new[] { 0.5f, 1.01f }, new[] { 0.5f, -0.01f }, new[] { 0f, 0.5f }, new[] { 1f, 0.5f }, new[] { 0.02f, 0.98f } })
+            {
+                var name = new ScreenBox(frame.X + frame.Width * at[0] - 80f, frame.Y + frame.Height * at[1] - 15f, 160f, 30f);
+                if (name.Overlaps(edged[0])) Check(TextCover.Hidden(name, edged), w.Name + ": a name that touches the outline is hidden " + at[0] + "," + at[1]);
+            }
+        }
+        foreach (WindowSpec w in WindowGaps.All) Check(!HudButtons.Visible(true), w.Name + ": no button of the bar while a window is open");
+        Check(HudButtons.Visible(false) && HudButtons.Names.Length == 4, "the bar is seen when nothing is open");
+        foreach (string name in HudButtons.Names)
+            Check(new[] { "ProgressUI", "MarketUI", "StorageUI", "VillageUI" }.Any(f => read(f).Contains("\"" + name + "\"")), "the button exists: " + name);
+        Check(read("HudUI").Contains("HudButtons.Visible(open)") && read("HudUI").Contains("watch.Scan("), "the bar hides, and a new window is scanned at once");
+        // A sign keeps its writing when the frame itself covers less than half of it, even if the edge would cover more.
+        var signText = new ScreenBox(850f, 250f, 45f, 40f);
+        var rawFrame = new ScreenBox(420f, 180f, 448f, 240f);
+        var edgeFrame = TextCover.WithEdge(rawFrame, rawFrame.Height * WindowGaps.Share);
+        Check(TextCover.Covered(signText, rawFrame) < 0.5f && TextCover.Covered(signText, edgeFrame) > 0.5f, "(test set-up) the edge would cover more of the sign");
+        Check(TextCover.Hidden(signText, new List<ScreenBox> { rawFrame }, TextCover.SignShare) && TextCover.Hidden(signText, new List<ScreenBox> { edgeFrame }), "a sign that the frame touches is hidden whole, not cut");
+        Check(!TextCover.Hidden(new ScreenBox(rawFrame.XMax + 1f, 250f, 45f, 40f), new List<ScreenBox> { rawFrame }, TextCover.SignShare) && TextCover.Hidden(new ScreenBox(rawFrame.XMax + 1f, 250f, 45f, 40f), new List<ScreenBox> { edgeFrame }), "a sign beside the frame stays (the soft edge is only for the names)");
+        Check(read("WorldText").Contains("e.share > 0f ? frames : windows") && read("HudUI").Contains("frameBoxes.Add(box)"), "the signs are measured against the frames");
+
+        // The market: the preview stands in the panels, left and right of the wooden bar, over nothing.
+        float half = WindowGaps.MarketPreviewWidth * 0.5f;
+        float leftEnd = -WindowGaps.MarketPreviewX + half, rightStart = WindowGaps.MarketPreviewX - half;
+        Check(leftEnd <= -WindowGaps.MarketDividerHalf && rightStart >= WindowGaps.MarketDividerHalf, "the two lines of the preview do not touch the wooden bar");
+        float previewTop = WindowGaps.MarketPreviewY + WindowGaps.MarketPreviewHeight * 0.5f, previewBottom = WindowGaps.MarketPreviewY - WindowGaps.MarketPreviewHeight * 0.5f;
+        Check(previewBottom >= WindowGaps.MarketRowY + WindowGaps.MarketRowHeight * 0.5f - 1f, "the preview stands over the slider row");
+        Check(previewBottom >= WindowGaps.MarketDividerBottom - 100f && previewTop < WindowGaps.MarketDividerTop, "the preview stands in the lower part of the panels");
+        Check(-WindowGaps.MarketPreviewX - half >= -(WindowGaps.Market.Width * 0.5f - WindowGaps.Market.SideInset) && WindowGaps.MarketPreviewX + half <= WindowGaps.Market.Width * 0.5f - WindowGaps.Market.SideInset, "the preview stays on the paper");
+        Check(Texts.Get("market.chooseGive").Length * WorldLabel.Letter * 24f <= WindowGaps.MarketPreviewWidth && Texts.Get("market.chooseGive") == "Choose what you give", "the hint fits one line");
+        string first = MarketLogic.PreviewParts("100 Wood → 20 Nuts\nWood 500/100", true, true, out string second);
+        Check(first == "100 Wood → 20 Nuts" && second == "Wood 500/100", "the preview is split in the first line and what you have");
+        first = MarketLogic.PreviewParts("", false, false, out second);
+        Check(first == Texts.Get("market.chooseGive") && second == "" && MarketLogic.PreviewParts(null, true, false, out _) == Texts.Get("market.chooseGet"), "the hint is shown at once");
+        Check(read("MarketUI").Contains("previewText2") && read("MarketUI").Contains("PreviewParts("), "the market shows two lines");
+
+        // The signs: the padlock hangs above the writing, never over a letter; one size for all lines; every locked sign has one.
+        const float signH = 1.3f, signW = 1.3f * 1230f / 1100f;
+        ScreenBox field = SignLock.Field(signW, signH), lockBox = SignLock.Box(signW, signH);
+        Check(lockBox.Y >= field.YMax && !lockBox.Overlaps(field), "the padlock is over the writing field, not in it");
+        Check(lockBox.X >= -signW * 0.5f && lockBox.XMax <= signW * 0.5f, "the padlock is not wider than the sign");
+        float nails = (1230f - 2f * 125f) / 1100f * signH * 0.5f;
+        Check(lockBox.XMax <= nails + 0.0001f, "the padlock stays between the nails");
+        foreach (string name in new[] { "building.squirrel_house", "building.burrow", "building.hedgehog_house", "building.willow_dam", "building.hare_house", "building.mouse_house", "source.foresters_lodge", "source.clay_pit", "source.flint_field" })
+        {
+            string v = Texts.Get(name);
+            if (v == name) continue;
+            string[] lines = SignText.Wrap(v).Split('\n');
+            Check(lines.Length <= 2 && !v.Contains("<size"), name + ": two lines at most, one size");
+        }
+        foreach (PlotDef plot in VillageDefaults.Plots())
+        {
+            string[] lines = SignText.Wrap(Texts.Get("building." + plot.id)).Split('\n');
+            float em = 0f;
+            foreach (string line in lines) { float e; if (new Dictionary<string, float> { { "Forester's", 4.32f }, { "Lodge", 2.52f }, { "Squirrel's", 4.16f }, { "House", 2.64f }, { "Hedgehog", 4.23f }, { "Willow Dam", 5.14f }, { "Beaver", 3.00f }, { "Burrow", 3.19f }, { "Mouse", 2.90f }, { "Hare House", 4.87f }, { "Hare", 2.04f }, { "Great", 2.39f } }.TryGetValue(line, out e)) em = Math.Max(em, e); }
+            float fieldH = Readability.SignFieldHeight * 475f / 1100f, fieldW = Readability.SignFieldWidth * 1220f / 1100f;
+            float size = Readability.SignFontSize(fieldW, fieldH, em, 0f, lines.Length);
+            Check(size > 0f && size * em <= fieldW + 0.0001f, plot.id + ": one size for every line of the sign: " + size);
+        }
+        string visuals = read("VillageVisuals");
+        Check(visuals.Contains("spot.padlock = Padlock(spot.sign)") && visuals.Contains("spot.padlock = Padlock(sign)") && visuals.Contains("spot.padlock.enabled = !Fetches(spot.def)")
+              && visuals.Contains("SignLock.Box(signWidth, signHeight)"), "every locked sign has the padlock (the sources before bridge 1, the plots that are not open)");
+        Check(read("VillageVisuals").Contains("Fit(spot.label)") && read("VillageVisuals").Contains("label.fontSize = size") || visuals.Contains("label.fontSize = size"), "a sign has one font size");
+
+        // The window "Locked": the last word of the text never stands alone.
+        string locked = SignText.NoWidow(Texts.Get("village.locked", 1));
+        Check(locked.Contains("<nobr>level 1 bridge</nobr>") && SignText.NoWidow("Locked") == "Locked" && SignText.NoWidow("Two words") == "Two words", "no lonely last word: " + locked);
+        Check(SignText.NoWidow("Locked: needs a level 2 bridge").EndsWith("<nobr>level 2 bridge</nobr>"), "also for another number");
+        Check(read("VillageUI").Contains("SignText.NoWidow(Texts.Get(\"village.locked\", 1))") && read("VillageUI").Contains("SignText.NoWidow(Texts.Get(\"village.locked\", def.bridgeLevel))"), "both windows use it");
+
+        // No "coming soon" in the windows (Quests, Great Lodge, a plot); a neutral "Locked" and what opens it.
+        string texts = read("Texts"), villageUi = read("VillageUI");
+        Check(texts.IndexOf("coming soon", StringComparison.OrdinalIgnoreCase) < 0, "the texts of the game do not say coming soon");
+        Check(!villageUi.Contains("comingSoon\")") && !villageUi.Contains("lockedSoon") && !villageUi.Contains("Soon\" + i"), "the windows do not ask for it");
+        Check(Texts.Get("common.locked") == "Locked" && Texts.Get("quests.locked") == "Locked" && Texts.Get("lodge.lockedLevel", 3) == "Reach level 3" && Texts.Get("lodge.lockedLand", 100) == "Restore 100% of the land", "the neutral texts");
+        Check(villageUi.Contains("ChamberLock") && villageUi.Contains("chamberLocks[i].gameObject.SetActive(!open)"), "a closed chamber has a padlock");
+
+        // The sorting: a walker above the sign on the map is drawn behind it, one below it in front, whatever the sign.
+        int rankSign = 4, rankBeaver = 7;
+        foreach (float signFoot in new[] { -17f, -3.2f, 0f, 1.37f, 4.9f })
+        {
+            Check(DepthOrder.Of(signFoot + 0.05f, rankBeaver) < DepthOrder.Of(signFoot, rankSign), "a beaver just above the sign is behind it: " + signFoot);
+            Check(DepthOrder.Of(signFoot - 0.05f, rankBeaver) > DepthOrder.Of(signFoot, rankSign), "a beaver just below the sign is in front of it: " + signFoot);
+            Check(DepthOrder.Of(signFoot, rankBeaver) > DepthOrder.Of(signFoot, rankSign), "at the same height the beaver is in front: " + signFoot);
+        }
+        Check(read("BridgeVisuals").Contains("DepthSorted.Add(sign.gameObject)") && read("VillageVisuals").Contains("DepthSorted.Add(root.gameObject)"), "the signs are sorted by their feet");
+
+        // The scenarios.
+        string s09 = File.ReadAllText(Path.Combine(Folder(root), "S09_looks.txt"));
+        int tree = s09.IndexOf("tap tree", StringComparison.Ordinal), send = s09.IndexOf("send beavers 2", StringComparison.Ordinal), firstClose = s09.IndexOf("close window", StringComparison.Ordinal);
+        Check(tree >= 0 && tree < send && send < firstClose, "S09: the trip is sent in the open window, then the window is closed");
+        foreach (string line in new[] { "expect map texts under window == 0", "expect hud under window == 0", "expect locked signs without padlock == 0", "expect coming soon texts == 0", "expect market preview overlaps bar == 0" })
+            Check(s09.Contains(line), "S09 asks: " + line);
+        Check(ScenarioParser.Question("map texts under window".Split(' '), out _) == "map texts under window" && ScenarioParser.Question("hud under window".Split(' '), out _) == "hud under window"
+              && ScenarioParser.Question("locked signs without padlock".Split(' '), out _) != null && ScenarioParser.Question("coming soon texts".Split(' '), out _) != null
+              && ScenarioParser.Question("market preview overlaps bar".Split(' '), out _) != null, "the new questions are known");
     }
 
     static string ShortName(string name)
@@ -359,7 +632,7 @@ static class ScenarioTests
     static void Files(string root)
     {
         string[] wanted = { "S00_reset_check", "S01_sources_window", "S02_expedition_and_save", "S03_level_and_dev_ui", "S04_regression_core", "S05_regression_plots_and_lodge",
-                            "S06_regression_market_storage_orders", "S07_regression_save_migration", "S08_quests" };
+                            "S06_regression_market_storage_orders", "S07_regression_save_migration", "S08_quests", "S09_looks" };
         foreach (string name in wanted)
         {
             string path = Path.Combine(Folder(root), name + ".txt");
@@ -414,6 +687,251 @@ static class ScenarioTests
         Check(state.Plot("squirrel_house").level == 1 && !state.Plots.Any(p => p.id == "beaver_house"), "the Beaver House becomes the Squirrel's House");
     }
 
+    // The touches after the eighth run: why nothing was hidden, the bridge signs, the texts, the map pictures.
+    static void Eighth(string root)
+    {
+        string scripts = Path.Combine(root, "Assets", "_Game", "Scripts");
+        Func<string, string> read = name => File.ReadAllText(Path.Combine(scripts, name + ".cs"));
+
+        // The cause: in the editor GetComponent returns an object that is not null for "??", so the bar threw in every frame and
+        // the texts after it were never hidden. The bar must not use it, and it comes after the texts.
+        string hud = read("HudUI");
+        Check(!hud.Contains("GetComponent<CanvasGroup>() ??") && hud.Contains("TryGetComponent(out CanvasGroup"), "the bar uses TryGetComponent, not GetComponent with ??");
+        foreach (string file in Directory.GetFiles(scripts, "*.cs"))
+            Check(!System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(file), @"GetComponent[^;\n]*\?\?"), Path.GetFileName(file) + ": no GetComponent with ??");
+        int hideAt = hud.IndexOf("WorldText.HideBehind(windowBoxes, frameBoxes", StringComparison.Ordinal), barAt = hud.IndexOf("ShowHudButtons(open);", StringComparison.Ordinal);
+        Check(hideAt > 0 && barAt > hideAt && hud.Contains("void LateUpdate() => HideMapTexts()"), "the texts are hidden first, in LateUpdate, after the other scripts moved");
+        Check(hud.Contains("FindObjectsByType<Button>())") && hud.Contains("TryGetComponent(out CanvasGroup g) ? g.alpha : 1f"), "the check of the bar looks for the buttons itself, an empty list does not pass");
+
+        // The real path, frame by frame (WindowWatch decides when the windows are measured, TextCover what is hidden): a window opens,
+        // and 1, 3 and 15 frames later every text that touches it is hidden and the others are shown; when it closes all come back.
+        var window = new ScreenBox(400f, 100f, 1000f, 800f);
+        var edged = TextCover.WithEdge(window, window.Height * WindowGaps.Share);
+        var names = new[] { new ScreenBox(850f, 905f, 160f, 30f), new ScreenBox(500f, 500f, 100f, 40f), new ScreenBox(100f, 500f, 200f, 40f) };      // over the bar, inside, beside
+        var signs = new[] { new ScreenBox(1380f, 600f, 100f, 40f), new ScreenBox(1500f, 600f, 100f, 40f), new ScreenBox(430f, 300f, 100f, 40f) };   // cut by the edge, beside, inside
+        foreach (int openAt in new[] { 0, 7, 31, 130 })
+            foreach (int after in new[] { 1, 3, 15 })
+            {
+                var watch = new WindowWatch();
+                List<ScreenBox> frames = null, edgedBoxes = null;
+                bool[] hiddenNames = new bool[names.Length], hiddenSigns = new bool[signs.Length];
+                for (int frame = 0; frame < openAt + after; frame++)
+                {
+                    bool open = frame >= openAt;
+                    if (watch.Scan(open, frame / 60f)) { frames = new List<ScreenBox> { window }; edgedBoxes = new List<ScreenBox> { edged }; }
+                    if (!open) { frames = null; edgedBoxes = null; }
+                    for (int i = 0; i < names.Length; i++) hiddenNames[i] = TextCover.Hidden(names[i], edgedBoxes);
+                    for (int i = 0; i < signs.Length; i++) hiddenSigns[i] = TextCover.Hidden(signs[i], frames, TextCover.SignShare);
+                }
+                string when = " (opened at frame " + openAt + ", " + after + " frames later)";
+                Check(hiddenNames[0] && hiddenNames[1] && !hiddenNames[2], "the names over the window are hidden, the one beside it is not" + when);
+                Check(hiddenSigns[0] && !hiddenSigns[1] && hiddenSigns[2], "a sign that the window touches is hidden whole, one beside it stays" + when);
+            }
+        var closing = new WindowWatch();
+        Check(closing.Scan(true, 0f) && !closing.Scan(false, 0.1f) && closing.Scan(true, 0.2f), "a window that is closed and opened again is measured at once");
+        int scans = 0;
+        var steady = new WindowWatch();
+        for (int frame = 0; frame < 75; frame++) if (steady.Scan(true, frame / 60f) && frame >= WindowWatch.QuickFrames) scans++;
+        Check(scans >= 2 && scans <= 6, "after the first frames the window is measured about every 0.2 seconds: " + scans);
+
+        // A sign is never cut by a mask: the texts have none, the windows are over them (an overlay canvas over a canvas of the world).
+        foreach (string file in new[] { "WorldText", "BridgeVisuals", "VillageVisuals" })
+            Check(!read(file).Contains("Mask"), file + ": no mask on the writing of the signs");
+        Check(read("UiKit").Contains("RenderMode.ScreenSpaceOverlay") && read("WorldText").Contains("canvas.renderMode = RenderMode.WorldSpace"), "windows are overlay canvases, the texts of the map are world canvases: the window is always over them");
+
+        // The market hint is about a bridge, not a dam; no text calls a bridge a dam.
+        Check(Texts.Get("market.none") == "No trades yet. Build a bridge to get new resources.", "the market hint names the bridge");
+        var all = (System.Collections.IDictionary)typeof(Texts).GetField("English", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).GetValue(null);
+        foreach (System.Collections.DictionaryEntry entry in all)
+        {
+            string text = ((string)entry.Value).Replace("Great Willow Dam", "").Replace("Willow Dam", "");
+            Check(!System.Text.RegularExpressions.Regex.IsMatch(text, @"\b[Dd]ams?\b"), "no text names a bridge a dam: " + entry.Key);
+        }
+
+        // The bridge signs: two lines, the letters at least 15 percent of the height of the sign, the cost with a picture of wood.
+        float fieldW = 1230f / 1100f * Readability.SignFieldWidth * 1220f / 1230f, fieldH = Readability.SignFieldHeight * 475f / 1100f; // sign height 1
+        Func<string, float> em = line => line.Sum(c => c == ' ' || c == ':' || c == '.' ? 0.25f : 0.55f);
+        var states = new List<BridgeSignText.Writing>();
+        string[] stateNames = { "not built (level 0, the first cost)", "not built, an upgrade", "an upgrade with a big cost", "the highest level" };
+        states.Add(BridgeSignText.Of("Bridge 1", 0, 50.0));
+        states.Add(BridgeSignText.Of("Bridge 2", 3, 500.0));
+        states.Add(BridgeSignText.Of("Bridge 2", 4, 1200.0));
+        states.Add(BridgeSignText.Of("Bridge 2", 5, -1.0));
+        for (int i = 0; i < states.Count; i++)
+        {
+            string[] lines = states[i].Text.Split('\n');
+            Check(lines.Length == 2, stateNames[i] + ": two lines");
+            Check(lines[0].StartsWith("Bridge ") && lines[1].StartsWith("Lv "), stateNames[i] + ": the name, then the level");
+            Check(!states[i].Text.Contains("wood") && !states[i].Text.Contains("Level"), stateNames[i] + ": no long words");
+            float widest = Math.Max(em(lines[0]), em(lines[1]) + (states[i].CostIcon ? BridgeSignText.IconEm : 0f));
+            float size = Readability.SignFontSize(fieldW, fieldH, widest, 0f, 2);
+            Check(size >= 0.15f, stateNames[i] + ": the letters are 15 percent of the sign: " + size);
+            Check(size * 2f * Readability.SignLine <= fieldH + 0.0001f && widest * size <= fieldW + 0.0001f, stateNames[i] + ": the two lines fit the writing field");
+        }
+        Check(states[0].CostIcon && states[1].CostIcon && !states[3].CostIcon && states[3].Text.EndsWith("Max"), "the picture of wood follows a cost, not the word Max");
+        Check(states[0].Text == "Bridge 1\nLv 0: 50" && states[2].Text == "Bridge 2\nLv 4: 1.2K", "the text of the states");
+        Check(read("BridgeVisuals").Contains("BridgeSignText.Of(") && read("BridgeVisuals").Contains("ResourceIcons.Get(ResourceType.Wood)"), "the sign shows the writing and the wood");
+
+        // The pictures of the whole map: no interface of the game and no dev buttons, both back afterwards.
+        string driver = read("ScenarioDriver");
+        Check(driver.Contains("DevView.UiHidden = true") && driver.Contains("DevView.UiHidden = uiWas") && driver.Contains("DevView.DevButtonsHidden = true"), "a picture of the map hides the interface and the dev buttons, and gives them back");
+
+        // The scenarios ask after every window.
+        foreach (string name in new[] { "S05_regression_plots_and_lodge", "S06_regression_market_storage_orders", "S08_quests", "S09_looks" })
+        {
+            string text = File.ReadAllText(Path.Combine(Folder(root), name + ".txt"));
+            Check(text.Contains("expect map texts under window == 0") && text.Contains("expect hud under window == 0"), name + " checks the map texts and the bar near the windows");
+        }
+        string s09 = File.ReadAllText(Path.Combine(Folder(root), "S09_looks.txt"));
+        int advance = s09.IndexOf("advance time 1h\r\nexpect trips running == 0", StringComparison.Ordinal);
+        if (advance < 0) advance = s09.IndexOf("advance time 1h\nexpect trips running == 0", StringComparison.Ordinal);
+        int build = s09.IndexOf("build bridge 1 2", StringComparison.Ordinal);
+        Check(advance > 0 && build > advance, "S09: the trip of the beginning ends before the bridge is built");
+    }
+
+    // The ninth run: the directive, the signs with the boards, the paper, the small Orders window, the padlock, the slots, the pictures and the icons.
+    static void Ninth(string root)
+    {
+        string scripts = Path.Combine(root, "Assets", "_Game", "Scripts");
+        Func<string, string> read = name => File.ReadAllText(Path.Combine(scripts, name + ".cs"));
+
+        // 1. No deprecated directive in any script of the game (the name is cut in two here, so that this file does not match itself).
+        string old = "DEVELOPMENT" + "_BUILD";
+        foreach (string file in Directory.GetFiles(Path.Combine(root, "Assets"), "*.cs", SearchOption.AllDirectories))
+            Check(!File.ReadAllText(file).Contains(old), Path.GetFileName(file) + ": no deprecated directive");
+        Check(read("TimeSync").Contains("UNITY_EDITOR || UNITY_ENABLE_CHECKS") && read("TrustedClock").Contains("UNITY_ENABLE_CHECKS") && read("SaveCodec").Contains("UNITY_ENABLE_CHECKS"),
+              "the dev tools use the checks directive (the editor and the development build)");
+
+        // 2. A sign hides, with its board, only when a window covers some of the board; the others keep their writing.
+        var picture = new ScreenBox(1000f, 100f, 300f, 400f);
+        ScreenBox board = SignLock.Board(picture);
+        Check(Math.Abs(board.Height - picture.Height * SignLock.BoardHeight) < 0.01f && board.Y > picture.Y && board.YMax < picture.YMax, "the board is a part of the picture, without the post");
+        var window = new List<ScreenBox> { new ScreenBox(0f, 0f, 1100f, 1000f) };            // covers the left part of the board
+        var away = new List<ScreenBox> { new ScreenBox(0f, 0f, 900f, 1000f) };              // beside the board
+        var postOnly = new List<ScreenBox> { new ScreenBox(0f, 0f, 1500f, picture.Y + picture.Height * 0.2f) }; // covers the post, not the board
+        Check(TextCover.Hidden(board, window, TextCover.SignShare), "a sign that a window covers a little is hidden whole");
+        Check(!TextCover.Hidden(board, away, TextCover.SignShare), "a sign beside the window keeps its writing");
+        Check(!TextCover.Hidden(board, postOnly, TextCover.SignShare), "a window over the post only does not hide the sign");
+        string world = read("WorldText");
+        Check(world.Contains("forceRenderingOff") && world.Contains("Apply(e, hide)") && world.Contains("BoardBox(e, view)") && world.Contains("public static void MarkSign(TMP_Text text, Transform sign)"),
+              "the writing and the board hide together, by the board");
+        Check(read("VillageVisuals").Contains("WorldText.MarkSign(label, sign)") && read("BridgeVisuals").Contains("WorldText.MarkSign(signLabel, sign)"), "every sign gives its board to the texts");
+        Check(world.Contains("DevEmptySigns") && read("ScenarioHost").Contains("\"empty signs visible\"") && read("ScenarioScript").Contains("\"empty signs visible\""), "the question empty signs visible exists");
+        foreach (string name in new[] { "S05_regression_plots_and_lodge", "S06_regression_market_storage_orders", "S08_quests", "S09_looks" })
+        {
+            string text = File.ReadAllText(Path.Combine(root, "Tools", "Scenarios", name + ".txt"));
+            Check(text.Contains("expect empty signs visible == 0"), name + " asks for empty signs");
+            Check(ScenarioParser.Question("empty signs visible".Split(' '), out _) != null, "the parser knows empty signs visible");
+        }
+
+        // 3. The paper of the windows is opaque.
+        Check(WindowPaper.Alpha(253) == 255 && WindowPaper.Alpha(WindowPaper.Paper) == 255 && WindowPaper.Alpha(120) == 120 && WindowPaper.Alpha(0) == 0, "paper becomes opaque, the soft edges stay");
+        Check(WindowPaper.Is("ui_window") && WindowPaper.Is("ui_window_plain") && !WindowPaper.Is("ui_slot") && read("UiSkin").Contains("if (WindowPaper.Is(name)) texture = SolidPaper(texture, name)"), "all window pictures are made opaque");
+
+        // 4. Orders without orders: a small window that fits the sentence; with orders the window is as before.
+        WindowSpec small = WindowGaps.OrdersEmpty;
+        Check(WindowGaps.Find("OrdersPanel", small.Height) == small && WindowGaps.Find("OrdersPanel", WindowGaps.Orders.Height) == WindowGaps.Orders, "both Orders windows are known by their height");
+        Check(WindowGaps.Orders.Width == 1240f && WindowGaps.Orders.Height == 1000f && OrderLayout.PanelWidth == 1240f && OrderLayout.PanelHeight == 1000f, "the window with orders is unchanged");
+        Check(small.Height < WindowGaps.Orders.Height * 0.6f && small.Width < WindowGaps.Orders.Width * 0.8f, "the empty window is much smaller");
+        Check(small.GapToBar >= WindowGaps.Share && small.TitleGap >= WindowGaps.Share && small.GapToContent >= WindowGaps.Share, "the empty window keeps the gaps: Close from the bar, title from the top, text from Close");
+        Check(small.ButtonBottom > small.PaperBottom && small.ButtonTop < WindowGaps.EmptyTextY - WindowGaps.EmptyTextHeight * 0.5f, "Close is inside the window, under the text");
+        Check(WindowGaps.EmptyTextY + WindowGaps.EmptyTextHeight * 0.5f < WindowGaps.EmptyTitleY - WindowGaps.EmptyTitleHeight * 0.5f, "the text is under the title");
+        Check(WindowGaps.EmptyTextWidth <= small.Width - 2f * small.SideInset, "the text is inside the paper");
+        string orders = read("ProgressUI");
+        Check(orders.Contains("Shape(bridgeLevel < 1)") && orders.Contains("empty ? WindowGaps.OrdersEmpty : WindowGaps.Orders") && orders.Contains("window.sizeDelta.x, window.sizeDelta.y"), "the window takes the small shape only when there are no orders");
+        var place = OrderLayout.Place(new ScreenBox(-960f, -540f, 1920f, 1080f), 960f, 0f, out float shrink, small.Width, small.Height);
+        Check(shrink == 1f && place.Width == small.Width && place.Height == small.Height, "the small window is placed at its own size");
+        OrderLayout.Place(new ScreenBox(-960f, -540f, 1920f, 1080f), 960f, 0f, out float full);
+        Check(full == 1f, "the big window is placed as before");
+
+        // 5. The padlock is 50 percent bigger and hangs over the writing field; the two signs are 15 percent bigger round the middle of the board.
+        Check(Math.Abs(SignLock.Height - 0.16f * 1.5f) < 1e-6f, "the padlock is one and a half times bigger");
+        foreach (float height in new[] { 1.2f, 1.3f, 1.5f })
+        {
+            float width = height * 1230f / 1100f;
+            ScreenBox padlock = SignLock.Box(width, height), field = SignLock.Field(width, height);
+            Check(padlock.Y >= field.YMax && !padlock.Overlaps(field), "the padlock does not touch the letters, sign " + height);
+            Check(padlock.Width <= width * 0.2f, "the padlock is a padlock, not a lid, sign " + height);
+            float middleBefore = height * SignLock.FieldMiddle;
+            float grow = SignLock.ComingSoonGrow;
+            float middleAfter = -(grow - 1f) * height * SignLock.FieldMiddle + grow * height * SignLock.FieldMiddle;
+            Check(Math.Abs(middleBefore - middleAfter) < 1e-5f, "the bigger sign keeps the middle of its board, sign " + height);
+        }
+        Check(SignLock.ComingSoonGrow == 1.15f, "15 percent bigger");
+        string visuals = read("VillageVisuals");
+        Check(visuals.Contains("def.comingSoon ? SignLock.ComingSoonGrow : 1f") && visuals.Contains("sign.localScale = new Vector3(grow, grow, 1f)") && visuals.Contains("(48f * grow)"), "only the places that are not open grow, with their field");
+        Check(visuals.Contains("label.lineSpacing") && !visuals.Contains("<size="), "the two lines of a sign share one size");
+
+        // 6. The names on the slots are dark, locked or not: full ink on the paper, at least 4.5 : 1.
+        float[] ink = { 0.27f, 0.13f, 0.03f };
+        Check(Readability.TileNameAlpha == 1f && SliderLook.Contrast(ink, SliderLook.Paper) >= 4.5f, "the names on the slots read at 4.5 : 1 or better: " + SliderLook.Contrast(ink, SliderLook.Paper).ToString("0.0"));
+        string market = read("MarketUI"), storage = read("StorageUI");
+        Check(market.Contains("ink.a = Readability.TileNameAlpha") && storage.Contains("ink.a = Readability.TileNameAlpha") && !market.Contains("ink.a = active") && !storage.Contains("ink.a = known"), "the names are never made pale");
+        Check(market.Contains("new Color(0.3f, 0.3f, 0.3f, 0.35f)") && market.Contains("cell.padlock.enabled = !known"), "a locked slot shows the padlock and the dimmed icon");
+
+        // 7. The picture of the screen is taken with the interface; the double size picture is taken in the next frame, hidden, then the interface returns.
+        string driver = read("ScenarioDriver");
+        int capture = driver.IndexOf("public string Capture(", StringComparison.Ordinal);
+        Check(capture > 0 && !driver.Substring(capture, driver.IndexOf("// ---- the run ----", StringComparison.Ordinal) - capture).Contains("CaptureScreenshotAsTexture(2)"), "the plain picture does not take the double size one in its frame");
+        int run = driver.IndexOf("report.Results.Add(runner.Run(steps[i]));", StringComparison.Ordinal);
+        int hide = driver.IndexOf("DevView.UiHidden = true;", run, StringComparison.Ordinal), shot = driver.IndexOf("CaptureHi();", run, StringComparison.Ordinal), back = driver.IndexOf("DevView.UiHidden = uiWas;", run, StringComparison.Ordinal);
+        Check(run > 0 && hide > run && shot > hide && back > shot && driver.Contains("hiPicture = null;"), "the step first, then hide, the double size picture, then the interface comes back");
+        Check(driver.Substring(hide, shot - hide).Contains("yield return new WaitForEndOfFrame()"), "the double size picture waits for the next frame");
+
+        // 8. The icons that are still to be drawn: a coloured square with a letter, no warning in the log.
+        string sprites = read("SmoothSprites");
+        Check(sprites.Contains("LetterC") && sprites.Contains("LetterF") && !sprites.Contains("Load(\"icon_\"") && sprites.Contains("Resources.Load<Texture2D>(SmoothSprites.Folder + \"icon_\""), "the missing icons are drawn quietly");
+    }
+
+    // The tenth run: the counter counts only what draws, the bubble of the trips, the seam of the bars, the static fields.
+    static void Tenth(string root)
+    {
+        string scripts = Path.Combine(root, "Assets", "_Game", "Scripts");
+        Func<string, string> read = name => File.ReadAllText(Path.Combine(scripts, name + ".cs"));
+
+        // 1. A hidden text is not counted, a visible one under the window is.
+        var window = new List<ScreenBox> { new ScreenBox(0f, 0f, 500f, 500f) };
+        var under = new ScreenBox(100f, 100f, 80f, 20f);
+        Func<bool, bool, float, bool, bool> counted = (active, on, alpha, forced) => TextCover.Draws(active, on, alpha, forced) && TextCover.Hidden(under, window);
+        Check(counted(true, true, 1f, false), "a visible text under the window is counted");
+        Check(!counted(true, true, 1f, true), "a text hidden by forceRenderingOff is not counted");
+        Check(!counted(true, false, 1f, false), "a text with a disabled component or canvas is not counted");
+        Check(!counted(true, true, 0f, false), "a text with no alpha is not counted");
+        Check(!counted(false, true, 1f, false), "a text of an inactive object is not counted");
+        Check(!(TextCover.Draws(true, true, 1f, false) && TextCover.Hidden(new ScreenBox(900f, 900f, 50f, 20f), window)), "a visible text beside the window is not counted");
+        string world = read("WorldText");
+        Check(world.Contains("if (all || Draws(e)) list.Add(State(e))") && world.Contains("TextCover.Draws(e.text.gameObject.activeInHierarchy, e.canvas.enabled && e.text.enabled, e.text.color.a, !partOk)"), "the counter asks what really draws");
+        Check(world.Contains("piece.enabled && !piece.forceRenderingOff") && world.Contains("e.bubble.enabled && !e.bubble.forceRenderingOff"), "a sign or a bubble that is switched off does not draw its writing");
+        string hud = read("HudUI");
+        Check(hud.Contains("Debug.Log(\"map texts under window: \"") && world.Contains("\" alpha=\"") && world.Contains("drawn="), "the dev log names the texts that the counter takes and their state");
+
+        // 2. The bubble of the trips hides whole, by the rule of the signs.
+        Check(read("TripListText").Contains("WorldText.MarkBubble(background, lines)") && world.Contains("e.bubble.forceRenderingOff != hide") && world.Contains("BubbleBox(e, view)"), "the paper and the lines of the list hide together");
+        var paper = new ScreenBox(400f, 480f, 300f, 60f);   // sticks out over the top edge of the window
+        Check(TextCover.Hidden(paper, window, TextCover.SignShare) && !TextCover.Hidden(new ScreenBox(600f, 600f, 100f, 40f), window, TextCover.SignShare), "a bubble that touches the window is hidden, one beside it stays");
+        Check(world.Contains("DevEmptyBubbles") && read("ScenarioHost").Contains("\"empty bubbles visible\"") && read("ScenarioScript").Contains("\"empty bubbles visible\"") && ScenarioParser.Question("empty bubbles visible".Split(' '), out _) != null, "the question empty bubbles visible exists");
+        string s09 = File.ReadAllText(Path.Combine(root, "Tools", "Scenarios", "S09_looks.txt"));
+        int windows = System.Text.RegularExpressions.Regex.Matches(s09, "expect hud under window == 0").Count, bubbles = System.Text.RegularExpressions.Regex.Matches(s09, "expect empty bubbles visible == 0").Count;
+        Check(windows > 0 && bubbles == windows, "S09 asks for empty bubbles after every window");
+
+        // 3. The seam of the bars: the middle starts as dark as the end, and returns to its own colour.
+        Check(Math.Abs(WindowPaper.SeamGain(100f, 125f) - 0.8f) < 1e-5f && WindowPaper.SeamGain(130f, 120f) == 1f && WindowPaper.SeamGain(50f, 0f) == 1f, "the gain only darkens");
+        float gain = WindowPaper.SeamGain(100f, 125f);
+        Check(Math.Abs(WindowPaper.GainAt(gain, 0) - gain) < 1e-5f && WindowPaper.GainAt(gain, WindowPaper.SeamRamp) == 1f && WindowPaper.GainAt(gain, 5000) == 1f, "the gain runs from the seam to 1");
+        bool rising = true;
+        for (int d = 1; d <= WindowPaper.SeamRamp; d++) rising &= WindowPaper.GainAt(gain, d) >= WindowPaper.GainAt(gain, d - 1);
+        Check(rising && WindowPaper.HasSeam("ui_window_plain") && !WindowPaper.HasSeam("ui_window") && read("UiSkin").Contains("SmoothSeam(pixels, texture.width, texture.height)"), "the plain window is smoothed, the ramp never steps");
+
+        // 5. Every type with static fields that Unity named has the attribute (and the tests have a stand-in for it).
+        string attribute = "[Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]";
+        foreach (string name in new[] { "AdLayout", "BeaverHouse", "BeaverSpriteAnimator", "BridgeAnimals", "BridgeVisuals", "ConnectionGate", "DevView", "KeepScreenSize", "MarketUI", "ProgressUI", "RewardedAds", "RiverBanks",
+                                        "SaveSystem", "ScenarioScript", "ShapeFactory", "SmoothSprites", "SmoothWorld", "StorageUI", "TapInput", "TappableTree", "Texts", "TimeSync", "TripListText", "TripVisuals",
+                                        "TripWindows", "UiSkin", "VillageUI", "VillageVisuals", "WoodCounterUI", "WorldMapMath", "WorldText" })
+            Check(read(name).Contains(attribute), name + ": the attribute for the static fields");
+        string stub = File.ReadAllText(Path.Combine(root, "Tools", "Tests", "LifecycleStub.cs")), run = File.ReadAllText(Path.Combine(root, "Tools", "Tests", "run.ps1"));
+        Check(stub.Contains("NoAutoStaticsCleanupAttribute") && run.Contains("LifecycleStub.cs") && run.Contains("Unity.Scripting.dll"), "the tests know the attribute");
+    }
+
     // The rules around the scenarios: what is ignored, what the project says, what the panel and the game do.
     static void Rules(string root)
     {
@@ -425,7 +943,7 @@ static class ScenarioTests
         string scripts = Path.Combine(root, "Assets", "_Game", "Scripts");
         Func<string, string> read = name => File.ReadAllText(Path.Combine(scripts, name + ".cs"));
         foreach (string name in new[] { "ScenarioScript", "ScenarioRunner", "ScenarioHost", "ScenarioDriver" })
-            Check(read(name).StartsWith("#if UNITY_EDITOR || DEVELOPMENT_BUILD"), name + " is for the editor and the development build only");
+            Check(read(name).StartsWith("#if UNITY_EDITOR || UNITY_ENABLE_CHECKS"), name + " is for the editor and the development build only");
         string panel = read("DevInspector"), driver = read("ScenarioDriver"), save = read("SaveSystem");
         Check(panel.Contains("\"Run all\"") && panel.Contains("ScenarioDriver.Names()") && panel.Contains("ShortName(names[i])") && panel.Contains("\"Scenarios\"") && panel.Contains("scenarioList.SetActive(false)"),
               "the panel is folded, lists the scenarios, Run each and Run all");

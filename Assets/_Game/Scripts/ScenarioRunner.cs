@@ -1,4 +1,4 @@
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -70,6 +70,20 @@ namespace BeaverTown
                     if (!s.Ok) sb.Append("  ").Append(r.Name).Append(" line ").Append(s.Step.Line).Append(": ").Append(s.Step.Text).Append("   (").Append(s.Detail).Append(")\n");
             return sb.ToString();
         }
+    }
+
+    /// <summary>The plaque at the end of a run (no Unity code): its words and its colour.</summary>
+    public static class ScenarioFinish
+    {
+        public static string Title(int ok, int fail) => "Scenarios finished: " + ok + " OK, " + fail + " FAIL";
+        public static string ReportLine(string folder) => "Report: " + folder;
+        public static string FinishedLine(DateTime at) => "FINISHED at " + at.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+
+        /// <summary>Green when nothing failed, else red; red, green, blue (0..1).</summary>
+        public static float[] Color(int fail) => fail == 0 ? new[] { 0.16f, 0.55f, 0.2f } : new[] { 0.72f, 0.13f, 0.1f };
+
+        /// <summary>True when the run has not moved for longer than limit seconds (the window may have lost the focus).</summary>
+        public static bool Stalled(double lastProgress, double now, double limit = 5.0) => now - lastProgress > limit;
     }
 
     /// <summary>How "expect" compares an answer with a value.</summary>

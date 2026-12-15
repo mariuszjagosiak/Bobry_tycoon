@@ -1,4 +1,4 @@
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -250,9 +250,10 @@ namespace BeaverTown
             int closed = 0;
             for (; closed < 6; closed++)
             {
-                Button found = Visible().FirstOrDefault(b => b.interactable && (b.name == "CloseButton" || b.name == "SecondaryButton" || b.name == "CancelButton"));
-                if (found == null) break;
-                found.onClick.Invoke();
+                List<Button> shown = Visible().Where(b => b.interactable).ToList();
+                int at = WindowClose.Pick(shown.Select(b => b.name).ToList(), shown.Select(LabelOf).ToList(), Texts.Get("common.ok"));
+                if (at < 0) break;
+                shown[at].onClick.Invoke();
             }
             return closed > 0 ? null : "ok: no window was open";
         }
@@ -309,6 +310,18 @@ namespace BeaverTown
                 case "market fee": return Number(Need<MarketUI>().DevFee);
                 case "trade preview": return Number(Need<MarketUI>().DevPreview(Resource(q[2]), Resource(q[3]), Number(q[4])));
                 case "ui hidden": return Bool(DevView.UiHidden);
+                case "grid fog line overlaps": return Need<DevGrid>().DevFogLineOverlaps.ToString(CultureInfo.InvariantCulture);
+                case "window title gap": return TitleGap();
+                case "market slider": return MarketSlider();
+                case "trips list overlaps": return Need<TripListText>().DevOverlaps.ToString(CultureInfo.InvariantCulture);
+                case "map texts hidden": return WorldText.DevHidden.ToString(CultureInfo.InvariantCulture);
+                case "map texts under window": return Need<HudUI>().DevMapTextsUnderWindow().ToString(CultureInfo.InvariantCulture);
+                case "hud under window": return Need<HudUI>().DevHudUnderWindow().ToString(CultureInfo.InvariantCulture);
+                case "empty signs visible": return WorldText.DevEmptySigns().ToString(CultureInfo.InvariantCulture);
+                case "empty bubbles visible": return WorldText.DevEmptyBubbles().ToString(CultureInfo.InvariantCulture);
+                case "locked signs without padlock": return LockedWithoutPadlock().ToString(CultureInfo.InvariantCulture);
+                case "coming soon texts": return Object.FindObjectsByType<TMP_Text>().Count(t => t.gameObject.activeInHierarchy && t.text != null && t.text.IndexOf("coming soon", StringComparison.OrdinalIgnoreCase) >= 0).ToString(CultureInfo.InvariantCulture);
+                case "market preview overlaps bar": return MarketPreviewOverlaps();
                 case "grid fog overlaps": return Need<DevGrid>().DevFogOverlaps.ToString(CultureInfo.InvariantCulture);
                 case "grid shown": return Bool(Need<DevGrid>().Shown);
                 case "whole map": return Bool(Need<CameraPanner>().DevWholeWorldVisible);
@@ -362,6 +375,101 @@ namespace BeaverTown
                 }
             }
             return windows == 0 ? "no: no window with a frame is open" : "yes";
+        }
+
+        // The title of every open window keeps 3 percent of the height of the window from the top bar (windows with a ribbon have no title to measure).
+        static string TitleGap()
+        {
+            int titles = 0;
+            foreach (Image frame in Object.FindObjectsByType<Image>())
+            {
+                if (!frame.gameObject.activeInHierarchy) continue;
+                RectTransform panel = frame.rectTransform;
+                WindowSpec spec = WindowGaps.Find(frame.name, panel.rect.height);
+                if (spec == null || spec.TitleHeight <= 0f) continue;
+                foreach (TMP_Text text in panel.GetComponentsInChildren<TMP_Text>(false))
+                {
+                    if (!text.name.EndsWith("Title") || text.name.Contains("Card") || text.name.Contains("Quest")) continue;
+                    var corners = new Vector3[4];
+                    text.rectTransform.GetWorldCorners(corners);
+                    float top = float.MinValue;
+                    foreach (Vector3 c in corners) top = Mathf.Max(top, panel.InverseTransformPoint(c).y);
+                    float gap = (panel.rect.yMax - spec.TopInset - top) / spec.Height;
+                    titles++;
+                    if (gap < WindowGaps.Share - 0.0005f)
+                        return "no: " + spec.Name + " " + text.name + " is " + (gap * 100f).ToString("0.0", CultureInfo.InvariantCulture) + "% from the top bar, needs 3%";
+                }
+            }
+            return titles == 0 ? "no: no window with a title is open" : "yes";
+        }
+
+        // The market: the track is 70 percent of the paper wide at least, the row and the handle 72 high, the handle 72 wide.
+        static string MarketSlider()
+        {
+            foreach (Slider slider in Object.FindObjectsByType<Slider>())
+            {
+                if (!slider.gameObject.activeInHierarchy || slider.handleRect == null) continue;
+                RectTransform panel = null;
+                for (Transform t = slider.transform; t != null; t = t.parent)
+                    if (t.name == WindowGaps.Market.Name) { panel = (RectTransform)t; break; }
+                if (panel == null) continue;
+                var track = new Vector3[4];
+                var handle = new Vector3[4];
+                ((RectTransform)slider.transform).GetWorldCorners(track);
+                Transform face = slider.handleRect.Find("Face"); // the picture that is seen, not only the area that is touched
+                ((RectTransform)(face != null ? face : slider.handleRect)).GetWorldCorners(handle);
+                float trackW = panel.InverseTransformPoint(track[2]).x - panel.InverseTransformPoint(track[0]).x;
+                float trackH = panel.InverseTransformPoint(track[2]).y - panel.InverseTransformPoint(track[0]).y;
+                float handleW = panel.InverseTransformPoint(handle[2]).x - panel.InverseTransformPoint(handle[0]).x;
+                float handleH = panel.InverseTransformPoint(handle[2]).y - panel.InverseTransformPoint(handle[0]).y;
+                float paper = panel.rect.width - 2f * WindowGaps.Market.SideInset;
+                string numbers = " (track " + trackW.ToString("0", CultureInfo.InvariantCulture) + "x" + trackH.ToString("0", CultureInfo.InvariantCulture)
+                               + ", handle " + handleW.ToString("0", CultureInfo.InvariantCulture) + "x" + handleH.ToString("0", CultureInfo.InvariantCulture) + ", paper " + paper.ToString("0", CultureInfo.InvariantCulture) + ")";
+                if (trackW < paper * 0.7f - 0.5f) return "no: the track is narrower than 70% of the paper" + numbers;
+                if (trackH < 72f - 0.5f || handleW < 72f - 0.5f || handleH < 72f - 0.5f) return "no: the track or the handle is smaller than 72" + numbers;
+                return "yes";
+            }
+            return "no: the market slider is not open";
+        }
+
+        // The signs that are shown and locked (a source not fetched from yet, a plot that is not open) but have no padlock.
+        static int LockedWithoutPadlock()
+        {
+            int count = 0;
+            foreach (VillageVisuals.SourceSpot s in VillageVisuals.Sources)
+                if (s.root.gameObject.activeInHierarchy && !VillageVisuals.Fetches(s.def) && (s.padlock == null || !s.padlock.enabled)) count++;
+            var village = Object.FindAnyObjectByType<VillageManager>();
+            foreach (VillageVisuals.PlotSpot p in VillageVisuals.Plots)
+            {
+                if (village == null || !p.root.gameObject.activeInHierarchy || !p.sign.gameObject.activeInHierarchy) continue;
+                PlotData data = village.State.Plot(p.def.id);
+                if (!data.Building && (p.def.comingSoon || !data.unlocked) && (p.padlock == null || !p.padlock.enabled)) count++;
+            }
+            return count;
+        }
+
+        // The two lines of the preview of the market stay clear of the wooden bar between the panels (the picture of the window).
+        static string MarketPreviewOverlaps()
+        {
+            foreach (Image frame in Object.FindObjectsByType<Image>())
+            {
+                if (!frame.gameObject.activeInHierarchy || frame.name != WindowGaps.Market.Name) continue;
+                RectTransform panel = frame.rectTransform;
+                var bar = new ScreenBox(-WindowGaps.MarketDividerHalf, WindowGaps.MarketDividerBottom, 2f * WindowGaps.MarketDividerHalf, WindowGaps.MarketDividerTop - WindowGaps.MarketDividerBottom);
+                int touching = 0;
+                foreach (TMP_Text text in panel.GetComponentsInChildren<TMP_Text>(false))
+                {
+                    if (!text.name.StartsWith("Preview")) continue;
+                    var corners = new Vector3[4];
+                    text.rectTransform.GetWorldCorners(corners);
+                    Vector3 a = panel.InverseTransformPoint(corners[0]), b = panel.InverseTransformPoint(corners[2]);
+                    // The letters themselves, not the empty part of the box.
+                    float half = Mathf.Min(text.preferredWidth, b.x - a.x) * 0.5f, middle = (a.x + b.x) * 0.5f;
+                    if (new ScreenBox(middle - half, a.y, half * 2f, b.y - a.y).Overlaps(bar)) touching++;
+                }
+                return touching.ToString(CultureInfo.InvariantCulture);
+            }
+            return "no: the market is not open";
         }
 
         static bool AnyWindow() => TripWindows.IsOpen || ProgressUI.IsOpen || MarketUI.IsOpen || StorageUI.IsOpen || VillageUI.IsOpen;

@@ -221,7 +221,7 @@ static class WillowTests
         float fieldWide = wide * 0.85f * 1220f / 1230f * 48f, fieldHigh = high * 0.70f * 475f / 1100f * 48f;
         foreach (string name in parsed.Select(p => Texts.Get("building." + p.id))
                      .Concat(VillageDefaults.Sources().Select(s => Texts.Get("source." + s.id))))
-            foreach (string line in new[] { name, Texts.Get("common.comingSoon") })
+            foreach (string line in new[] { name, Texts.Get("common.locked") })
             {
                 float perSize = line.Length * WorldLabel.Letter;
                 float size = Readability.SignFontSize(fieldWide, fieldHigh, perSize, 0f);

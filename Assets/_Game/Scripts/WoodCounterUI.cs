@@ -9,6 +9,7 @@ namespace BeaverTown
     /// The resource counter: an icon and a number for wood and for everything else the player has.
     /// A line that would get too wide goes on in the next line.
     /// </summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public class WoodCounterUI : MonoBehaviour
     {
         const float IconSize = 52f;

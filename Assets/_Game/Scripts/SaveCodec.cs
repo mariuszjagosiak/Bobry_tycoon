@@ -272,7 +272,7 @@ namespace BeaverTown
             { error = "bad clock"; return false; }
             result.clock = new ClockState { MaxSeenUtc = max, AnchorUtc = anchorUtc, AnchorMono = anchorMono, BootId = bootId,
                                             FromServer = fromServer, EverFromServer = ever };
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
             result.clock.DevOffset = offset;
 #endif
             return true;

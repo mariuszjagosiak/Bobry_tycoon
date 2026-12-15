@@ -12,6 +12,8 @@ expect window title contains "clay pit"
 send beavers 2
 expect trips running == 1
 expect trips resource == Clay
+# The list of trips covers no door and no name of a building.
+expect trips list overlaps == 0
 screenshot trip_started
 advance time 150
 restart session

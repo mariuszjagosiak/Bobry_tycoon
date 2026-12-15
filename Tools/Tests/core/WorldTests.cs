@@ -103,7 +103,7 @@ static class WorldTests
         foreach (string file in new[] { "DevGrid.cs", "DevGridMath.cs", "DevInspector.cs" })
         {
             string code = File.ReadAllText(Path.Combine(scripts, file)).Trim();
-            Check(code.StartsWith("#if UNITY_EDITOR || DEVELOPMENT_BUILD") && code.EndsWith("#endif"), "only in development: " + file);
+            Check(code.StartsWith("#if UNITY_EDITOR || UNITY_ENABLE_CHECKS") && code.EndsWith("#endif"), "only in development: " + file);
         }
         string grid = File.ReadAllText(Path.Combine(scripts, "DevGrid.cs"));
         Check(!grid.Contains("Raycaster") && !grid.Contains("Collider") && !grid.Contains("DepthSorted"), "the grid takes no taps and sorts nothing");

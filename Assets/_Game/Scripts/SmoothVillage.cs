@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 
 namespace BeaverTown
@@ -17,7 +18,18 @@ namespace BeaverTown
             float houseHeight = (float)(config.houseHeightInBeavers * SpriteSheetMath.BeaverHeight);
             SwapTree(config);
             BeaverHouse house = BeaverHouse.Build(world.World, world.HousePosition, houseHeight, config.house);
-            if (house != null) DepthSorted.Add(house.gameObject);
+            if (house != null)
+            {
+                DepthSorted.Add(house.gameObject);
+                // The name of the first house stands over it, as the name of the Great Lodge does.
+                SpriteRenderer picture = house.GetComponentInChildren<SpriteRenderer>();
+                if (picture != null)
+                {
+                    TMP_Text name = WorldText.Create(world.World, "BeaverHomeName", Vector2.zero, new Vector2(300f, 40f),
+                        new Vector2(0.5f, 0f), TextAnchor.LowerCenter, 16, Texts.Get("building.beaver_home"), false);
+                    name.transform.position = house.transform.position + new Vector3(0f, picture.bounds.size.y + 0.05f, 0f);
+                }
+            }
         }
 
         // The new picture of the working tree, and the other trees of the forest around it.

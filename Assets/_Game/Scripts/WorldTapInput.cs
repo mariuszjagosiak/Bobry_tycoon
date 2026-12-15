@@ -72,7 +72,7 @@ namespace BeaverTown
 
         /// <summary>While a window is open, taps do not reach the map.</summary>
         public static bool Blocked =>
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
             DevView.UiHidden || // no window may open unseen
 #endif
             TripWindows.IsOpen || ProgressUI.IsOpen || MarketUI.IsOpen || StorageUI.IsOpen || VillageUI.IsOpen;

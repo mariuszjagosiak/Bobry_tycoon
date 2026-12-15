@@ -118,7 +118,7 @@ namespace BeaverTown
             state.FromServer = fromServer;
         }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
         /// <summary>Development tools only: the time of the game moves forward.</summary>
         public void DevShift(double seconds)
         {

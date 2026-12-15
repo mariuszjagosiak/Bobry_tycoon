@@ -3,6 +3,7 @@ using UnityEngine;
 namespace BeaverTown
 {
     /// <summary>The smooth beaver sprites, cut from the sheets in Resources when first needed.</summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public static class SmoothBeaverArt
     {
         const string Folder = "Art/Smooth/";
@@ -118,7 +119,7 @@ namespace BeaverTown
         /// <summary>Top of the beaver in world units above its feet (for a text over its head).</summary>
         public float HeadHeight => SmoothBeaverArt.Head(sheet);
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
         // What the development checks look at.
         public bool DevVisible => picture != null && picture.enabled && picture.sprite != null;
         public Sprite DevSprite => picture.sprite;

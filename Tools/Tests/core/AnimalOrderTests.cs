@@ -470,7 +470,7 @@ static class AnimalOrderTests
                 if (taken == 0f && screen.side == 0 && scale == 1f) Check(Math.Abs(p.X + p.Width / 2) < 0.01f, "in the middle");
             }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
         Check(DevFold.IsOpen(0) && DevFold.Taken(0) == 320, "dev panel open at first");
         Check(DevFold.Toggle(0) == 1 && !DevFold.IsOpen(1) && DevFold.Taken(1) == 0, "folded");
         Check(DevFold.Toggle(1) == 0, "and open again");
@@ -582,7 +582,7 @@ static class AnimalOrderTests
 
     static void NewDay()
     {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
         var mono = new FakeMonotonic();
         var clock = new TrustedClock(mono, () => Noon);
         clock.ApplyServer(Noon);

@@ -125,7 +125,7 @@ namespace BeaverTown
             Changed?.Invoke(type, sum);
         }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
         /// <summary>Adds the amount to every resource there is, up to its limit (debug tools).</summary>
         public void AddToAll(double amount)
         {

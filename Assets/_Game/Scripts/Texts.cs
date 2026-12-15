@@ -4,6 +4,7 @@ using System.Globalization;
 namespace BeaverTown
 {
     /// <summary>The texts of the interface (key -> English), in one place for later translations.</summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public static class Texts
     {
         static readonly Dictionary<string, string> English = new Dictionary<string, string>
@@ -23,7 +24,7 @@ namespace BeaverTown
             { "orders.reward", "+{0} XP" },
             { "orders.deliver", "Deliver" },
             { "orders.skip", "Skip" },
-            { "orders.line", "{0}: {1} → {2}" },
+            { "orders.line", "{0}\n{1} → {2}" },
             { "orders.noBridge", "Build a bridge to welcome animal visitors" },
             { "orders.locked", "Upgrade a bridge to level {0} to welcome the {1}" },
             { "orders.ad", "Watch ad" },
@@ -52,7 +53,7 @@ namespace BeaverTown
             { "market.yes", "Yes, trade" },
             { "market.locked", "Not available yet" },
             { "market.lockedShort", "Locked" },
-            { "market.none", "No trades yet. Build a dam to get new resources." },
+            { "market.none", "No trades yet. Build a bridge to get new resources." },
             { "market.notEnough", "Not enough resources" },
             { "market.chooseGive", "Choose what you give" },
             { "market.chooseGet", "Choose what you get" },
@@ -70,7 +71,7 @@ namespace BeaverTown
             { "trip.free", "Free beavers: {0}" },
             { "trip.freeMax", "Free beavers: {0}  (max {1})" },
             { "trip.load", "Load: {0} {1}" },
-            { "common.comingSoon", "Coming soon" },
+            { "common.locked", "Locked" },
             { "village.build", "Build" },
             { "village.building", "Building... {0}" },
             { "village.built", "Built" },
@@ -87,8 +88,8 @@ namespace BeaverTown
             { "screen.Academy", "Academy" },
             { "lodge.title", "Great Lodge" },
             { "lodge.unlocked", "Unlocked" },
-            { "lodge.lockedLevel", "Locked: player level {0}" },
-            { "lodge.lockedLand", "Locked: restore {0}% of the land" },
+            { "lodge.lockedLevel", "Reach level {0}" },
+            { "lodge.lockedLand", "Restore {0}% of the land" },
             { "chamber.academy", "Academy" },
             { "chamber.academy.about", "Beavers learn professions here." },
             { "chamber.workshop", "Workshop" },
@@ -138,8 +139,9 @@ namespace BeaverTown
             { "quests.title", "Willow Bend" },
             { "quests.done", "Done" },
             { "quests.progress", "{0} / {1}" },
+            { "quests.separator", ", " },
+            { "building.beaver_home", "Beaver Home" },
             { "quests.locked", "Locked" },
-            { "quests.lockedSoon", "Locked - coming soon" },
             { "quests.complete", "Quest complete: {0}" },
             { "quest.first_crossing.title", "First Crossing" },
             { "quest.first_crossing.text", "Build a bridge over the river." },
@@ -205,8 +207,8 @@ namespace BeaverTown
             { "bridge.pays", "A {0} pays {1}." },
             { "bridge.and", " and " },
 
-            { "sign.level", "Level {0}" },
-            { "sign.cost", "{0} wood" },
+            { "sign.levelCost", "Lv {0}: {1}" },
+            { "sign.levelMax", "Lv {0}: Max" },
             { "sign.building", "Building" },
             { "sign.upgrading", "Upgrading" },
             { "sign.max", "Max level" },
@@ -221,6 +223,23 @@ namespace BeaverTown
         {
             if (!English.TryGetValue(key, out string text)) return key;
             return args == null || args.Length == 0 ? text : string.Format(CultureInfo.InvariantCulture, text, args);
+        }
+    }
+
+    /// <summary>The writing of a bridge sign: two lines (the name, then the level and the cost), the cost followed by a picture of wood.</summary>
+    public static class BridgeSignText
+    {
+        /// <summary>The width of the picture of wood after the cost, in font sizes.</summary>
+        public const float IconEm = 0.9f;
+
+        public struct Writing { public string Text; public bool CostIcon; }
+
+        /// <summary>nextCost: the wood of the next level, or a negative number at the highest level.</summary>
+        public static Writing Of(string name, int level, double nextCost)
+        {
+            bool hasNext = nextCost >= 0.0;
+            string second = hasNext ? Texts.Get("sign.levelCost", level, NumberFormatter.Format(nextCost)) : Texts.Get("sign.levelMax", level);
+            return new Writing { Text = name + "\n" + second, CostIcon = hasNext };
         }
     }
 }

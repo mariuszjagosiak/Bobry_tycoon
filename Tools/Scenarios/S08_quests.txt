@@ -4,6 +4,9 @@ expect quest active == first_crossing
 tap button:Quests
 expect window open
 expect window buttons inside frame == yes
+expect map texts under window == 0
+expect hud under window == 0
+expect empty signs visible == 0
 screenshot quests_window
 close window
 expect not window open
@@ -19,6 +22,9 @@ expect quest active == new_shore
 tap button:Quests
 expect window open
 expect window buttons inside frame == yes
+expect map texts under window == 0
+expect hud under window == 0
+expect empty signs visible == 0
 screenshot quests_after_bridge
 close window
 expect not window open

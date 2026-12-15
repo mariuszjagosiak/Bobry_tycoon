@@ -9,6 +9,7 @@ namespace BeaverTown
     /// The screen interface of xp and orders (uGUI, built from code): the level indicator top left,
     /// the "Orders" button bottom left (with a number of orders that can be delivered) and the order panel.
     /// </summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public class ProgressUI : MonoBehaviour
     {
         class Card
@@ -57,7 +58,8 @@ namespace BeaverTown
         TMP_Text badgeText;
         GameObject panel;
         RectTransform window;
-        TMP_Text noBridge;
+        TMP_Text noBridge, ordersTitle;
+        RectTransform closeRect;
         readonly List<Card> cards = new List<Card>();
         float nextRefresh;
 
@@ -137,7 +139,7 @@ namespace BeaverTown
 
             Transform back = UiKit.MakePicture("OrdersPanel", dim, UiSkin.PlainWindow, new Vector2(OrderLayout.PanelWidth, OrderLayout.PanelHeight), Vector2.zero, 90f, true).transform;
             window = (RectTransform)back;
-            UiKit.MakeText("OrdersTitle", back, Texts.Get("orders.title"), 68, UiKit.Ink, new Vector2(800f, 90f), center, new Vector2(0f, 345f), TextAnchor.MiddleCenter, true);
+            ordersTitle = UiKit.MakeText("OrdersTitle", back, Texts.Get("orders.title"), 68, UiKit.Ink, new Vector2(800f, 90f), center, new Vector2(0f, 345f), TextAnchor.MiddleCenter, true);
 
             // The slots side by side.
             int count = progress.SlotCount;
@@ -146,6 +148,7 @@ namespace BeaverTown
             noBridge = UiKit.MakeText("NoBridge", back, Texts.Get("orders.noBridge"), 52, UiKit.Ink, new Vector2(1000f, 200f), center, Vector2.zero, TextAnchor.MiddleCenter, true);
 
             Button close = UiKit.MakeButton("CloseButton", back, Texts.Get("common.close"), ButtonSkin.Brown, new Vector2(300f, WindowGaps.Orders.ButtonHeight), center, new Vector2(0f, WindowGaps.Orders.ButtonY), 42, out _);
+            closeRect = (RectTransform)close.transform;
             close.onClick.AddListener(Close);
             panel.SetActive(false);
         }
@@ -162,6 +165,7 @@ namespace BeaverTown
             for (int i = 0; i < faces; i++) BuildFace(card, c, new Vector2(0f, 120f));
             c.body = UiKit.MakeText("CardBody", card, "", 36, Color.white, new Vector2(width, 110f), center, new Vector2(0f, 8f), TextAnchor.MiddleCenter);
             UiKit.Shrink(c.body, 20f);
+            c.body.textWrappingMode = TextWrappingModes.NoWrap; // two lines (the animals, then the trade), never a lonely word on a third
             c.have = UiKit.MakeText("CardHave", card, "", 34, Color.white, new Vector2(width, 50f), center, new Vector2(0f, -70f), TextAnchor.MiddleCenter);
             UiKit.Shrink(c.have, 20f);
             c.reward = UiKit.MakeText("CardReward", card, "", 44, new Color(1f, 0.85f, 0.3f), new Vector2(width, 56f), center, new Vector2(0f, -120f), TextAnchor.MiddleCenter, true);
@@ -243,6 +247,7 @@ namespace BeaverTown
             OrderBoard board = progress.Board;
             int bridgeLevel = progress.BridgeLevel;
             noBridge.gameObject.SetActive(bridgeLevel < 1);
+            Shape(bridgeLevel < 1);
             PlaceWindow();
             // The same list the red number counts.
             List<int> shown = board.Shown(bridgeLevel);
@@ -298,13 +303,26 @@ namespace BeaverTown
             }
         }
 
+        // No orders yet: a small window made for the one sentence. With orders the window is the big one, as ever.
+        void Shape(bool empty)
+        {
+            WindowSpec spec = empty ? WindowGaps.OrdersEmpty : WindowGaps.Orders;
+            window.sizeDelta = new Vector2(spec.Width, spec.Height);
+            ordersTitle.rectTransform.anchoredPosition = new Vector2(0f, spec.TitleY);
+            closeRect.anchoredPosition = new Vector2(0f, spec.ButtonY);
+            noBridge.rectTransform.sizeDelta = empty ? new Vector2(WindowGaps.EmptyTextWidth, WindowGaps.EmptyTextHeight) : new Vector2(1000f, 200f);
+            noBridge.rectTransform.anchoredPosition = new Vector2(0f, empty ? WindowGaps.EmptyTextY : 0f);
+            noBridge.fontSize = empty ? 46 : 52;
+            noBridge.textWrappingMode = TextWrappingModes.Normal;
+        }
+
         // Inside the safe part of the screen and beside the panel of the development tools.
         void PlaceWindow()
         {
             float unit = Mathf.Max(0.01f, canvas.GetComponent<Canvas>().scaleFactor);
             Rect area = Screen.safeArea;
             var safe = new ScreenBox((area.x - Screen.width * 0.5f) / unit, (area.y - Screen.height * 0.5f) / unit, area.width / unit, area.height / unit);
-            ScreenBox place = OrderLayout.Place(safe, Screen.width * 0.5f / unit, OrderLayout.RightTaken, out float scale);
+            ScreenBox place = OrderLayout.Place(safe, Screen.width * 0.5f / unit, OrderLayout.RightTaken, out float scale, window.sizeDelta.x, window.sizeDelta.y);
             window.localScale = new Vector3(scale, scale, 1f);
             window.anchoredPosition = new Vector2(place.X + place.Width * 0.5f, place.Y + place.Height * 0.5f);
         }

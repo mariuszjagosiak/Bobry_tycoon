@@ -10,6 +10,7 @@ namespace BeaverTown
     /// "Send beavers to the forest", "All beavers are busy.", "Boost trip" and "Already boosted.".
     /// The boost ad is a FAKE for now: a "Placeholder ad" panel for 2 seconds, then the boost.
     /// </summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public class TripWindows : MonoBehaviour
     {
         const float ButtonSide = 225f;
@@ -200,7 +201,7 @@ namespace BeaverTown
             return sb.ToString();
         }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
         public string DevTitle => IsOpen && titleText != null ? titleText.text : "";
         public string DevBody => IsOpen && bodyText != null ? bodyText.text : "";
         public string DevIcon => IsOpen && goodsIcon != null && goodsIcon.gameObject.activeInHierarchy ? goods.ToString() : "none";

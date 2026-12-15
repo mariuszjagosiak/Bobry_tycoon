@@ -10,6 +10,7 @@ namespace BeaverTown
     /// Great Lodge, and
     /// the fog over the far bank until the first bridge stands. All created by code; nothing is in the scene.
     /// </summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public class VillageVisuals : MonoBehaviour
     {
         /// <summary>What a tap on a plot gives (TapCandidate.Target).</summary>
@@ -19,6 +20,7 @@ namespace BeaverTown
             public Transform root;
             public Transform sign;
             public SpriteRenderer board;
+            public SpriteRenderer padlock; // on the sign of a place that is not open yet (instead of a third line of words)
             public TMP_Text label;
             public SpriteRenderer building;
             public TMP_Text buildingName; // over the house, as the name of the Great Lodge
@@ -41,6 +43,7 @@ namespace BeaverTown
             public SourceDef def;
             public Transform root;
             public SpriteRenderer board;
+            public SpriteRenderer padlock; // on the sign of a place that cannot be fetched from yet
             public TMP_Text label;
         }
 
@@ -51,7 +54,7 @@ namespace BeaverTown
         public static bool Fetches(SourceDef def) => trips != null && trips.CanFetch(def.goods);
 
         const float BasicSignHeight = 1.3f;
-        const float FieldWidth = Readability.SignFieldWidth * 1220f / 1230f, FieldHeight = Readability.SignFieldHeight * 475f / 1100f, FieldMiddle = 0.651f;
+        const float FieldWidth = Readability.SignFieldWidth * 1220f / 1230f, FieldHeight = Readability.SignFieldHeight * 475f / 1100f, FieldMiddle = SignLock.FieldMiddle;
         const int FogOrder = 28500;
         const float FogSoft = 1.2f;   // the soft left edge of the fog, world units
         const float FogSeconds = 1.5f;
@@ -142,19 +145,33 @@ namespace BeaverTown
         void Build(PlotDef def, Transform world)
         {
             var spot = new PlotSpot { def = def };
-            spot.root = Signpost("Plot", def.id, def.x, def.row, world, out spot.sign, out spot.board, out spot.label, out spot.post);
+            spot.root = Signpost("Plot", def.id, def.x, def.row, world, def.comingSoon ? SignLock.ComingSoonGrow : 1f, out spot.sign, out spot.board, out spot.label, out spot.post);
+            spot.padlock = Padlock(spot.sign);
             spots.Add(spot);
         }
 
         void Build(SourceDef def, Transform world)
         {
             var spot = new SourceSpot { def = def };
-            spot.root = Signpost("Source", def.id, def.x, def.row, world, out _, out spot.board, out spot.label, out _);
+            spot.root = Signpost("Source", def.id, def.x, def.row, world, 1f, out Transform sign, out spot.board, out spot.label, out _);
+            spot.padlock = Padlock(sign);
             sources.Add(spot);
         }
 
+        // The padlock of a locked sign hangs on the top edge of the board, above the writing (SignLock), and never over a letter.
+        SpriteRenderer Padlock(Transform sign)
+        {
+            Sprite lockSprite = UiSkin.Padlock;
+            if (lockSprite == null || sign == null) return null;
+            ScreenBox box = SignLock.Box(signWidth, signHeight);
+            float scale = box.Height / lockSprite.bounds.size.y;
+            SpriteRenderer padlock = ShapeFactory.Create("Padlock", sign, lockSprite, Color.white, new Vector2(box.X + box.Width * 0.5f, box.Y + box.Height * 0.5f), new Vector2(scale, scale), 6);
+            padlock.enabled = false;
+            return padlock;
+        }
+
         // A board on a post with its writing, and the ground the post takes from the ways.
-        Transform Signpost(string kind, string id, float x, float row, Transform world, out Transform sign,
+        Transform Signpost(string kind, string id, float x, float row, Transform world, float grow, out Transform sign,
                            out SpriteRenderer picture, out TMP_Text label, out NavObstacle post)
         {
             Transform root = new GameObject(kind + "_" + id).transform;
@@ -163,6 +180,9 @@ namespace BeaverTown
 
             sign = new GameObject(kind + "Sign").transform;
             sign.SetParent(root, false);
+            // A bigger sign (the places that are not open yet) grows round the middle of its board: the board stays where it was.
+            sign.localScale = new Vector3(grow, grow, 1f);
+            sign.localPosition = new Vector3(0f, -(grow - 1f) * signHeight * FieldMiddle, 0f);
             picture = null;
             Sprite board = UiSkin.Sign;
             if (board != null)
@@ -173,9 +193,10 @@ namespace BeaverTown
             DepthSorted.Add(root.gameObject);
 
             Vector3 at = root.position + new Vector3(0f, signHeight * FieldMiddle, 0f);
-            var box = new Vector2(signWidth * FieldWidth, signHeight * FieldHeight) * 48f;
+            var box = new Vector2(signWidth * FieldWidth, signHeight * FieldHeight) * (48f * grow);
             label = WorldText.Create(world, kind + "Label_" + id, new Vector2(at.x, at.y), box,
                 new Vector2(0.5f, 0.5f), TextAnchor.MiddleCenter, 10, "", false);
+            WorldText.MarkSign(label, sign);
             label.color = UiKit.Ink;
             UiSkin.Outline(label, true);
             label.alignment = TextAlignmentOptions.Midline;
@@ -202,8 +223,11 @@ namespace BeaverTown
             foreach (SourceSpot spot in sources)
             {
                 string key = "source." + spot.def.id;
-                spot.label.text = Texts.Get(key) + "\n" + Texts.Get(key + ".about");
+                // A name of two lines takes the whole sign (bigger letters); what is dug is then said by the name of the place.
+                string name = SignText.Wrap(Texts.Get(key));
+                spot.label.text = SignText.WithAbout(name, Texts.Get(key + ".about"));
                 if (spot.board != null) spot.board.color = Fetches(spot.def) ? Color.white : new Color(Readability.SignLockedTint, Readability.SignLockedTint, Readability.SignLockedTint, 1f);
+                if (spot.padlock != null) spot.padlock.enabled = !Fetches(spot.def);
                 Fit(spot.label);
             }
         }
@@ -245,9 +269,13 @@ namespace BeaverTown
                 new Vector2(0.5f, 0.5f), TextAnchor.MiddleCenter, 16, Texts.Get("village.fog"), false);
             fogLabel.transform.position = new Vector3(left + FogSoft + 4f, art.WorldPoint(0f, 520f).y, 0f);
             fogLabel.canvas.sortingOrder = DepthOrder.Texts + 5; // over the labels of the dev grid too
+            // Dark letters with a thin light edge: a dark edge ran the letters into one blob on the grid.
+            fogLabel.color = new Color(UiKit.Ink.r, UiKit.Ink.g, UiKit.Ink.b, 1f);
+            UiSkin.UseLightOutline(fogLabel, true);
+            fogLabel.outlineWidth = Readability.FogOutlineWidth;
         }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
         /// <summary>Development only: where the text over the far bank stands (null while the fog is gone).</summary>
         public static Rect? FogTextArea
         {
@@ -260,6 +288,35 @@ namespace BeaverTown
             }
         }
 #endif
+
+        /// <summary>
+        /// The places the list of trips must not cover (world boxes): the doors and the names of the houses and of the Great Lodge,
+        /// and the signs. A name stands over its house, so the box reaches 0.7 above it.
+        /// </summary>
+        public static void AddObstacles(List<Bounds> boxes)
+        {
+            const float Name = 0.7f;
+            if (lodge != null && lodge.picture != null) boxes.Add(Taller(lodge.picture.bounds, Name));
+            if (BeaverHouse.Instance != null)
+            {
+                SpriteRenderer house = BeaverHouse.Instance.GetComponentInChildren<SpriteRenderer>();
+                if (house != null) boxes.Add(Taller(house.bounds, Name));
+            }
+            foreach (PlotSpot spot in spots)
+            {
+                if (!spot.root.gameObject.activeInHierarchy) continue;
+                if (spot.building != null) boxes.Add(Taller(spot.building.bounds, Name));
+                else if (spot.board != null && spot.sign.gameObject.activeInHierarchy) boxes.Add(spot.board.bounds);
+            }
+            foreach (SourceSpot spot in sources)
+                if (spot.board != null && spot.root.gameObject.activeInHierarchy) boxes.Add(spot.board.bounds);
+        }
+
+        static Bounds Taller(Bounds b, float up)
+        {
+            b.Encapsulate(new Vector3(b.center.x, b.max.y + up, b.center.z));
+            return b;
+        }
 
         void UpdateFog()
         {
@@ -307,11 +364,10 @@ namespace BeaverTown
                 spot.label.enabled = !built;
                 if (spot.board != null) spot.board.color = plot.unlocked ? Color.white : new Color(Readability.SignLockedTint, Readability.SignLockedTint, Readability.SignLockedTint, 1f);
 
-                string name = Texts.Get("building." + def.id);
-                if (plot.Building) spot.label.text = name + "\n" + TimeFormatter.Format(village.Remaining(plot));
-                else if (def.comingSoon) spot.label.text = name + "\n" + Texts.Get("common.comingSoon");
-                else if (plot.unlocked) spot.label.text = name;
-                else spot.label.text = name + "\n" + Texts.Get("village.lockedSign", def.bridgeLevel);
+                // A place that is not open: only the name (two lines, big letters), grey, with a padlock. No third line of words.
+                string name = SignText.Wrap(Texts.Get("building." + def.id));
+                spot.label.text = plot.Building ? name + "\n" + TimeFormatter.Format(village.Remaining(plot)) : name;
+                if (spot.padlock != null) spot.padlock.enabled = !plot.Building && (def.comingSoon || !plot.unlocked);
                 Fit(spot.label);
 
                 if (plot.Building && spot.builder == null) SendBuilder(spot);

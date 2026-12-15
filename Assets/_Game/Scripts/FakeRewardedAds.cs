@@ -15,14 +15,14 @@ namespace BeaverTown
         {
             get
             {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
                 if (PlayerPrefs.GetInt(SimulateNoAdKey, 0) == 1) return false;
 #endif
                 return !showing && RewardedAds.Online;
             }
         }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
         public const string SimulateNoAdKey = "dev.noAd";
 #endif
 

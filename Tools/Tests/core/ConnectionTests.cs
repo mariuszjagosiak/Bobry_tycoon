@@ -96,7 +96,7 @@ static class ConnectionTests
         Check(gate.GameTime(9100) == 9100 && trip.endUtc == 5300, "the end hour stays");
         Check(logic.Deliver(gate.GameTime(9100), 1000).Stored == 10, "collected once the time is confirmed");
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
         gate = new ConnectionGate(0) { AllowOffline = true };
         gate.Tick(100);
         Check(!gate.Stopped && gate.GameTime(7) == 7 && gate.GameTime(8) == 8, "dev: allow offline");

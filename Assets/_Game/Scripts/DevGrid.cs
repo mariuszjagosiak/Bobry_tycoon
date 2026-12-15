@@ -1,4 +1,4 @@
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
 using System.Collections.Generic;
 using System.Globalization;
 using TMPro;
@@ -91,6 +91,24 @@ namespace BeaverTown
             }
         }
 
+        readonly List<Rect> lineBoxes = new List<Rect>();
+
+        /// <summary>Scenarios: how many pieces of the grid lines cross the text of the fog (it must be 0).</summary>
+        public int DevFogLineOverlaps
+        {
+            get
+            {
+                Rect? avoid = VillageVisuals.FogTextArea;
+                if (!avoid.HasValue || root == null || !root.activeSelf) return 0;
+                int count = 0;
+                {
+                    var a = new ScreenBox(avoid.Value.x, avoid.Value.y, avoid.Value.width, avoid.Value.height);
+                    foreach (Rect line in lineBoxes) if (DevGridMath.Crosses(new ScreenBox(line.x, line.y, line.width, line.height), a)) count++;
+                }
+                return count;
+            }
+        }
+
         /// <summary>The grid on or off (scenarios).</summary>
         public void Set(bool on)
         {
@@ -114,18 +132,20 @@ namespace BeaverTown
             root = new GameObject("DevGrid");
             root.transform.SetParent(transform, false);
             dash = DashSprite();
+            lineBoxes.Clear();
+            Rect? fogText = VillageVisuals.FogTextArea; // no dashes through the text over the far bank
 
             int left = DevGridMath.First(area.xMin, cell), right = DevGridMath.Last(area.xMax, cell);
             int bottom = DevGridMath.First(area.yMin, cell), top = DevGridMath.Last(area.yMax, cell);
             for (int i = left; i <= right; i++)
             {
                 float x = i * cell;
-                if (x >= area.xMin && x <= area.xMax) Line(new Vector2(x, area.center.y), area.height, 90f, DevGridMath.Major(i, every));
+                if (x >= area.xMin && x <= area.xMax) Line(new Vector2(x, area.center.y), area.height, 90f, DevGridMath.Major(i, every), fogText);
             }
             for (int i = bottom; i <= top; i++)
             {
                 float y = i * cell;
-                if (y >= area.yMin && y <= area.yMax) Line(new Vector2(area.center.x, y), area.width, 0f, DevGridMath.Major(i, every));
+                if (y >= area.yMin && y <= area.yMax) Line(new Vector2(area.center.x, y), area.width, 0f, DevGridMath.Major(i, every), fogText);
             }
 
             var holder = new GameObject("DevGridTexts", typeof(RectTransform), typeof(Canvas));
@@ -178,7 +198,26 @@ namespace BeaverTown
 
         static string Number(float v) => v.ToString("0.##", CultureInfo.InvariantCulture);
 
-        void Line(Vector2 middle, float length, float angle, bool major)
+        // A line of dashes; the part that would cross the text (avoid) is left out.
+        void Line(Vector2 middle, float length, float angle, bool major, Rect? avoid)
+        {
+            bool vertical = angle > 45f;
+            float from = (vertical ? middle.y : middle.x) - length * 0.5f, to = from + length, at = vertical ? middle.x : middle.y;
+            ScreenBox? box = avoid.HasValue ? new ScreenBox(avoid.Value.x, avoid.Value.y, avoid.Value.width, avoid.Value.height) : (ScreenBox?)null;
+            foreach (float[] piece in DevGridMath.Pieces(at, from, to, major ? Thick : Thin, vertical, box)) Segment(at, piece[0], piece[1], vertical, major);
+        }
+
+        void Segment(float at, float from, float to, bool vertical, bool major)
+        {
+            if (to - from < 0.01f) return;
+            float thick = major ? Thick : Thin;
+            Vector2 middle = vertical ? new Vector2(at, (from + to) * 0.5f) : new Vector2((from + to) * 0.5f, at);
+            ScreenBox b = DevGridMath.LineBox(at, from, to, thick, vertical);
+            lineBoxes.Add(new Rect(b.X, b.Y, b.Width, b.Height));
+            Draw(middle, to - from, vertical ? 90f : 0f, major);
+        }
+
+        void Draw(Vector2 middle, float length, float angle, bool major)
         {
             var go = new GameObject(major ? "MainLine" : "Line");
             go.transform.SetParent(root.transform, false);

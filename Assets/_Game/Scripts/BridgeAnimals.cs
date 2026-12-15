@@ -11,6 +11,7 @@ namespace BeaverTown
     /// down to the left and goes on along the left bank to the edge of the world. At full speed at most three for one
     /// bridge and as many on the whole map as WorldConfig says (more when they walk slower, AnimalMath.Places).
     /// </summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public class BridgeAnimals : MonoBehaviour
     {
         const int AnimalOrder = 4; // over the bridge (3), under the dust (6)
@@ -119,7 +120,7 @@ namespace BeaverTown
             walker.Picture.enabled = true;
             TollDisplay.Hold(walker.Amounts); // the counter waits until it has paid
             Place(walker);
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
             DevEdge?.Invoke(walker.Picture, "appears");
 #endif
         }
@@ -315,7 +316,7 @@ namespace BeaverTown
             {
                 if (!walker.Paid) TollDisplay.Release(walker.Amounts); // a very long frame skipped the stop
                 walker.Alive = false;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
                 DevEdge?.Invoke(walker.Picture, "vanishes");
 #endif
                 walker.Picture.enabled = false;
@@ -338,7 +339,7 @@ namespace BeaverTown
             }
         }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
         /// <summary>An animal appears or vanishes right now (for the development checks).</summary>
         public static event System.Action<SpriteRenderer, string> DevEdge;
 

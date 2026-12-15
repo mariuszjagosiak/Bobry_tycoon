@@ -36,6 +36,7 @@ namespace BeaverTown
     /// world origin, copies lie below it (every second one mirrored), and grass fills the sides.
     /// "Map pixels" count from the top left corner of the main map.
     /// </summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public static class WorldMapMath
     {
         /// <summary>How many maps there are on top of each other (WorldConfig.worldRows).</summary>

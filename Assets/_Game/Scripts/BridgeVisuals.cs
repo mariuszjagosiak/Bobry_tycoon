@@ -10,13 +10,14 @@ namespace BeaverTown
     /// label with the time while it is built or upgraded, the animals that walk over it, the builders, and the
     /// dust (the old level stays under it until the new one is done). There is one BridgeVisuals for each bridge.
     /// </summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public class BridgeVisuals : MonoBehaviour
     {
         const int BridgeOrder = 3;
         const float BuilderWalkSeconds = 1.5f;
         const float BasicSignHeight = 1.3f; // the whole sign picture with its post, before signScale
         // The text field, as parts of the picture: 85% of the board's width, 70% of its height, its middle height.
-        const float FieldWidth = Readability.SignFieldWidth * 1220f / 1230f, FieldHeight = Readability.SignFieldHeight * 475f / 1100f, FieldMiddle = 0.651f;
+        const float FieldWidth = Readability.SignFieldWidth * 1220f / 1230f, FieldHeight = Readability.SignFieldHeight * 475f / 1100f, FieldMiddle = SignLock.FieldMiddle;
 
         float signHeight, signWidth;
         Transform sign; // on the left bank, sorted by the foot of its own post
@@ -40,6 +41,7 @@ namespace BeaverTown
         BridgeDust dust;
         readonly DustGate dustGate = new DustGate(); // dust only from the first hit of the builder's axe
         TMP_Text signLabel;
+        SpriteRenderer costIcon;
         TMP_Text statusLabel; // "Building" / "Upgrading" and the time, over the bridge
         Vector3 labelScale; // of the label at zoom 1
         NavMap nav;
@@ -56,7 +58,7 @@ namespace BeaverTown
         bool builderHasAxe;
         int builderWalkersComing;
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
         // What the development checks look at.
         public static IReadOnlyList<BridgeVisuals> DevAll => all;
         public BridgeSpot DevSpot => spot;
@@ -167,7 +169,8 @@ namespace BeaverTown
             Vector3 at = sign.position + new Vector3(0f, signHeight * FieldMiddle, 0f);
             var box = new Vector2(signWidth * FieldWidth, signHeight * FieldHeight) * 48f; // 48 text units = 1 world unit
             signLabel = WorldText.Create(world, "SignLabel" + (bridge.Index + 1), new Vector2(at.x, at.y), box,
-                new Vector2(0.5f, 0.5f), TextAnchor.MiddleCenter, 10, "", false); // it belongs to the sign, so it zooms
+                new Vector2(0.5f, 0.5f), TextAnchor.MiddleCenter, 10, "", false);
+            WorldText.MarkSign(signLabel, sign); // it belongs to the sign, so it zooms
             // Dark brown letters with a light outline: on this wood their contrast is 7.6 : 1 (light ones: 1.6 : 1).
             signLabel.color = UiKit.Ink;
             UiSkin.Outline(signLabel, true);
@@ -319,8 +322,7 @@ namespace BeaverTown
             BridgeLevel next = bridge.Next;
             if (signShown)
             {
-                SetSign(bridge.Name + "\n" + Texts.Get("sign.level", bridge.Level) + "\n" +
-                        (next == null ? Texts.Get("sign.max") : Texts.Get("sign.cost", NumberFormatter.Format(next.woodCost))));
+                SetSign(BridgeSignText.Of(bridge.Name, bridge.Level, next == null ? -1.0 : next.woodCost));
             }
 
             ShowLevel(bridge.Level);
@@ -354,14 +356,44 @@ namespace BeaverTown
         }
 
         // Letters as big as the field allows; never under the smallest size, even at the farthest zoom.
-        void SetSign(string text)
+        // The cost is followed by a picture of wood: its room is counted into the width of the line.
+        void SetSign(BridgeSignText.Writing writing)
         {
-            if (signLabel.text == text) return;
-            signLabel.text = text;
-            Vector2 box = signLabel.rectTransform.sizeDelta;
-            float perSize = signLabel.GetPreferredValues(text).x / Mathf.Max(0.01f, signLabel.fontSize);
-            float min = Readability.MinWorldSize(UiSkin.MinTextPixels, Readability.SignTextZoom);
-            signLabel.fontSize = Readability.SignFontSize(box.x, box.y, perSize, min, text.Split('\n').Length);
+            if (signLabel.text != writing.Text)
+            {
+                signLabel.text = writing.Text;
+                Vector2 box = signLabel.rectTransform.sizeDelta;
+                float perSize = signLabel.GetPreferredValues(writing.Text).x / Mathf.Max(0.01f, signLabel.fontSize);
+                if (writing.CostIcon) perSize += BridgeSignText.IconEm;
+                float min = Readability.MinWorldSize(UiSkin.MinTextPixels, Readability.SignTextZoom);
+                signLabel.fontSize = Readability.SignFontSize(box.x, box.y, perSize, min, 2);
+                signLabel.ForceMeshUpdate();
+            }
+            PlaceCostIcon(writing.CostIcon);
+        }
+
+        // The wood stands right after the last letter of the second line, as high as the letters.
+        void PlaceCostIcon(bool show)
+        {
+            if (costIcon == null)
+            {
+                Sprite wood = ResourceIcons.Get(ResourceType.Wood);
+                if (wood == null || sign == null) return;
+                costIcon = ShapeFactory.Create("CostIcon", sign, wood, Color.white, Vector2.zero, Vector2.one, 5);
+            }
+            TMP_TextInfo info = signLabel.textInfo;
+            show &= info != null && info.lineCount >= 2;
+            costIcon.enabled = show;
+            if (!show) return;
+            TMP_LineInfo line = info.lineInfo[1];
+            float high = (line.ascender - line.descender) * 0.9f;
+            Vector3 local = new Vector3(line.lineExtents.max.x + high * 0.2f + high * 0.5f, (line.ascender + line.descender) * 0.5f, 0f);
+            Vector3 world = signLabel.transform.TransformPoint(local);
+            float tall = high * signLabel.transform.lossyScale.y;
+            costIcon.transform.position = new Vector3(world.x, world.y, sign.position.z);
+            float size = costIcon.sprite.bounds.size.y;
+            float scale = size > 0f ? tall / size / Mathf.Max(0.0001f, sign.lossyScale.y) : 1f;
+            costIcon.transform.localScale = new Vector3(scale, scale, 1f);
         }
 
         // Every frame: the values of the level may be tuned in the Inspector while the game runs.

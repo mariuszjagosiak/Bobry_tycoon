@@ -3,6 +3,7 @@ using UnityEngine;
 namespace BeaverTown
 {
     /// <summary>The house of the beavers: the door opens when a beaver goes in or out, smoke comes from the chimney.</summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public class BeaverHouse : MonoBehaviour
     {
         const int HouseOrder = 2; // behind the tree (3)

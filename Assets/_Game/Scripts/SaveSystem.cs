@@ -9,6 +9,7 @@ namespace BeaverTown
     /// when the app is paused and when it quits. The game also saves by hand after a trip starts,
     /// is boosted or finishes.
     /// </summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public class SaveSystem : MonoBehaviour
     {
         const float AutoSaveSeconds = 10f;
@@ -25,7 +26,7 @@ namespace BeaverTown
         {
             get
             {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
                 if (!string.IsNullOrEmpty(DevDirectory)) return DevDirectory;
 #endif
                 return Application.persistentDataPath;
@@ -48,7 +49,7 @@ namespace BeaverTown
             wallet.ResourceChanged += OnResourceChanged;
         }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
         /// <summary>Scenarios: a save folder of their own, and a stop of the writing while the game is loaded again.</summary>
         public static string DevDirectory;
         public static bool DevFrozen;
@@ -66,7 +67,7 @@ namespace BeaverTown
 
         public void SaveNow()
         {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
             if (DevFrozen) return;
 #endif
             SaveData data = snapshot?.Invoke();

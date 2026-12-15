@@ -39,7 +39,7 @@ namespace BeaverTown
             get
             {
                 float half = SpriteSheetMath.OrthographicSize(view.pixelWidth, view.pixelHeight);
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
                 if (DevView.ZoomOutToFit)
                     return DevView.WholeWorldZoom(config.minZoom, half * view.aspect, half, world.width, world.height);
 #endif
@@ -47,7 +47,7 @@ namespace BeaverTown
             }
         }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
         /// <summary>Scenarios: the zoom at once (0 = as far out as it goes).</summary>
         public void DevZoom(float value)
         {

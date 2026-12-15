@@ -391,6 +391,7 @@ namespace BeaverTown
     /// Tolls that are already in the store but whose animal has not paid on screen yet: the counter at the top
     /// shows them only when it does. Only the look changes, the store is not touched.
     /// </summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public static class TollDisplay
     {
         static readonly double[] held = new double[ResourceWallet.TypeCount];

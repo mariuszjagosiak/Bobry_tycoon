@@ -188,7 +188,7 @@ namespace BeaverTown
             }
         }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
         /// <summary>Debug: adds xp through the normal path (the editor menu uses it).</summary>
         public void AddXpDebug(double amount)
         {

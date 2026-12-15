@@ -113,7 +113,7 @@ static class TimeSaveTests
         Check(Near(d.Clock.Now(), after), "the game time goes over the change");
 
         // the development shift moves the trusted time and keeps it confirmed
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
         d = new Device();
         d.Clock.ApplyServer(T0);
         d.Clock.DevShift(7200);

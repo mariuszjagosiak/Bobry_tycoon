@@ -6,7 +6,7 @@ namespace BeaverTown
     /// <summary>Loading and cutting the smooth pictures of Resources/Art/Smooth.</summary>
     public static class SmoothSprites
     {
-        const string Folder = "Art/Smooth/";
+        public const string Folder = "Art/Smooth/";
 
         public static Texture2D Load(string name)
         {
@@ -56,6 +56,7 @@ namespace BeaverTown
     /// The icons of the resources (Wood, Acorns, Nuts, Apples, Mushrooms, Carrots), cut to what is visible.
     /// For the toll popups now; the screen interface can use the same later. The longer side is one unit at scale 1.
     /// </summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public static class ResourceIcons
     {
         static Sprite[] icons;
@@ -72,26 +73,34 @@ namespace BeaverTown
         public static readonly int[] SheetPlace = { 0, -1, -1, 2, 3, 4, 5 };
         const int SheetIcons = 6;
 
-        // Art/Smooth/icon_clay.png and icon_flint.png are used if they are there; else a drawn lump or stone.
+        // Art/Smooth/icon_clay.png and icon_flint.png are used if they are there. Until they are, a coloured square with a letter stands in
+        // (no warning in the log: the missing pictures are known).
+        static readonly string[] LetterC = { " ### ", "#   #", "#    ", "#    ", "#    ", "#   #", " ### " };
+        static readonly string[] LetterF = { "#####", "#    ", "#### ", "#    ", "#    ", "#    ", "#    " };
+
         static Sprite OwnIcon(ResourceType type)
         {
-            Texture2D file = SmoothSprites.Load("icon_" + type.ToString().ToLowerInvariant());
+            var file = Resources.Load<Texture2D>(SmoothSprites.Folder + "icon_" + type.ToString().ToLowerInvariant());
             if (file != null)
+            {
+                file.filterMode = FilterMode.Bilinear;
+                file.wrapMode = TextureWrapMode.Clamp;
                 return SmoothSprites.Cut(file, new Rect(0, 0, file.width, file.height), new Vector2(0.5f, 0.5f), Mathf.Max(file.width, file.height));
+            }
 
-            const int size = 64;
+            const int size = 64, edge = 4, pixel = 6;
             bool clay = type == ResourceType.Clay;
             Color body = clay ? new Color(0.72f, 0.38f, 0.22f) : new Color(0.36f, 0.39f, 0.45f);
-            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            string[] letter = clay ? LetterC : LetterF;
+            int left = (size - 5 * pixel) / 2, bottom = (size - 7 * pixel) / 2;
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
             for (int y = 0; y < size; y++)
                 for (int x = 0; x < size; x++)
                 {
-                    float u = (x + 0.5f) / size * 2f - 1f, v = (y + 0.5f) / size * 2f - 1f;
-                    // A round lump of clay, a sharp stone of flint.
-                    float d = clay ? Mathf.Sqrt(u * u * 0.85f + v * v * 1.6f) : Mathf.Abs(u + v * 0.3f) * 1.25f + Mathf.Abs(v) * 0.85f;
-                    Color c = d > 0.95f ? Color.clear : d > 0.82f ? body * 0.55f : u + 0.3f < v ? Color.Lerp(body, Color.white, 0.3f) : body;
-                    if (d <= 0.95f) c.a = 1f;
-                    texture.SetPixel(x, y, c);
+                    bool rim = x < edge || y < edge || x >= size - edge || y >= size - edge;
+                    int col = (x - left) / pixel, row = 6 - (y - bottom) / pixel;
+                    bool ink = x >= left && y >= bottom && col < 5 && row >= 0 && row < 7 && letter[row][col] == '#';
+                    texture.SetPixel(x, y, ink ? Color.white : rim ? body * 0.55f : body);
                 }
             texture.Apply();
             return SmoothSprites.Cut(texture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);

@@ -9,6 +9,7 @@ namespace BeaverTown
     /// Reads the mouse or the finger once per frame. A tap is a press and release without moving; a moving
     /// press drags the world. Presses on the interface (or while a window is open) do neither.
     /// </summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public static class TapInput
     {
         static readonly DragGesture gesture = new DragGesture();

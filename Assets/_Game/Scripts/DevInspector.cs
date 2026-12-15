@@ -1,4 +1,4 @@
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -40,6 +40,8 @@ namespace BeaverTown
         // The dev view that shows the whole map is farther out than a player may go: what is "on screen" or "too small" there says nothing.
         bool wideView;
         TMP_Text scenarioStatus, hideLabel;
+        readonly List<CanvasGroup> devButtons = new List<CanvasGroup>(); // hidden for the pictures of the whole map
+        GameObject plaque;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Create()
@@ -90,6 +92,8 @@ namespace BeaverTown
                 Fold(back.gameObject);
             });
             Fold(back.gameObject);
+            devButtons.Add(Fade(fold.gameObject));
+            devButtons.Add(Fade(back.gameObject));
 
             // Beside "Dev", so it can be reached with the panel folded.
             DevView.UiHidden = false;
@@ -100,6 +104,22 @@ namespace BeaverTown
                 DevView.UiHidden = !DevView.UiHidden;
                 hideLabel.text = DevView.UiHidden ? "Show UI" : "Hide UI";
             });
+            devButtons.Add(Fade(hide.gameObject));
+        }
+
+        static CanvasGroup Fade(GameObject go) => go.AddComponent<CanvasGroup>();
+
+        // The plaque at the end of a run: green without a FAIL, red with one; it stays until OK is pressed.
+        void ShowPlaque(Transform canvas)
+        {
+            float[] c = ScenarioFinish.Color(driver.DoneFail);
+            RectTransform box = UiKit.MakeImage("ScenarioDone", canvas, new Color(c[0], c[1], c[2], 0.97f), new Vector2(900f, 300f), new Vector2(0.5f, 0.5f), Vector2.zero, true);
+            plaque = box.gameObject;
+            UiKit.MakeText("DoneTitle", box, driver.DoneTitle, 44, Color.white, new Vector2(860f, 70f), new Vector2(0.5f, 1f), new Vector2(0f, -24f), TextAnchor.MiddleCenter, true);
+            TMP_Text report = UiKit.MakeText("DoneReport", box, driver.DoneReport, 24, Color.white, new Vector2(860f, 90f), new Vector2(0.5f, 1f), new Vector2(0f, -104f), TextAnchor.UpperCenter);
+            UiKit.Shrink(report, 16f);
+            Button ok = UiKit.MakeButton("DoneOk", box, "OK", ButtonSkin.Brown, new Vector2(200f, 64f), new Vector2(0.5f, 0f), new Vector2(0f, 24f), 30, out _);
+            ok.onClick.AddListener(() => driver.DismissDone());
         }
 
         // The list of the scenario files: folded, opened with "Scenarios", folded again when a run starts.
@@ -125,6 +145,8 @@ namespace BeaverTown
                                            new Vector2(-266f, -10f), 22, out TMP_Text openLabel);
             openLabel.textWrappingMode = TextWrappingModes.NoWrap;
             open.onClick.AddListener(() => scenarioList.SetActive(!scenarioList.activeSelf && !driver.Running));
+            devButtons.Add(Fade(open.gameObject));
+            devButtons.Add(Fade(scenarioList));
             scenarioStatus = UiKit.MakeText("ScenarioStatus", canvas, "", 24, new Color(1f, 0.93f, 0.4f), new Vector2(700f, 34f), new Vector2(0f, 0f),
                                             new Vector2(10f, 4f), TextAnchor.MiddleLeft, true); // bottom left, under every window and its ribbon
             scenarioStatus.textWrappingMode = TextWrappingModes.NoWrap;
@@ -252,6 +274,10 @@ namespace BeaverTown
         {
             if (capture == null || panel == null) return;
             ApplyHideUi();
+            foreach (CanvasGroup g in devButtons)
+                if (g != null) { g.alpha = DevView.DevButtonsHidden ? 0f : 1f; g.blocksRaycasts = !DevView.DevButtonsHidden; }
+            if (driver != null && driver.DoneTitle != null && plaque == null) ShowPlaque(panel.transform);
+            if ((driver == null || driver.DoneTitle == null) && plaque != null) { Destroy(plaque); plaque = null; }
             if (scenarioStatus != null) scenarioStatus.text = driver != null ? ShortStatus(driver.Status) : "";
 
             if (hideLabel != null) hideLabel.text = DevView.UiHidden ? "Show UI" : "Hide UI";

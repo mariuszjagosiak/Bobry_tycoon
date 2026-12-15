@@ -4,6 +4,7 @@ using UnityEngine;
 namespace BeaverTown
 {
     /// <summary>A tree that opens the trip window when its visible part (crown or trunk) is tapped.</summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public class TappableTree : MonoBehaviour
     {
         public static readonly List<TappableTree> All = new List<TappableTree>();

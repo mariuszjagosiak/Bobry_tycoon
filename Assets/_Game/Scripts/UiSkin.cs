@@ -14,6 +14,7 @@ namespace BeaverTown
     /// The fonts (TextMeshPro assets made at Play from the ttf files, dynamic atlas) and the pictures of the
     /// interface (Resources/Art/Smooth/UI). Rects below are in picture pixels, counted from the bottom left.
     /// </summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public static class UiSkin
     {
         const string Folder = "Art/Smooth/UI/";
@@ -189,6 +190,56 @@ namespace BeaverTown
             }
         }
 
+        static readonly Dictionary<Texture2D, Texture2D> solid = new Dictionary<Texture2D, Texture2D>();
+
+        // The paper of a window is fully opaque: what the picture has as almost opaque (the paper) becomes opaque; the soft edges stay as they are.
+        static Texture2D SolidPaper(Texture2D texture, string name)
+        {
+            if (solid.TryGetValue(texture, out Texture2D done) && done != null) return done;
+            if (!texture.isReadable) return texture;
+            Color32[] pixels = texture.GetPixels32();
+            for (int i = 0; i < pixels.Length; i++) pixels[i].a = WindowPaper.Alpha(pixels[i].a);
+            if (WindowPaper.HasSeam(name)) SmoothSeam(pixels, texture.width, texture.height);
+            var copy = new Texture2D(texture.width, texture.height, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            copy.SetPixels32(pixels);
+            copy.Apply();
+            solid[texture] = copy;
+            return copy;
+        }
+
+        static float Light(Color32 c) => (c.r + c.g + c.b) / 3f;
+
+        // The bars of the plain window are darker in their 180 pixel ends than beside them: where the window stretches, that is a seam. The middle
+        // starts as dark as the end and returns to its own colour (WindowPaper.SeamGain).
+        static void SmoothSeam(Color32[] pixels, int width, int height)
+        {
+            int border = WindowPaper.PlainBorder, look = WindowPaper.SeamLook;
+            foreach (bool top in new[] { true, false })
+            {
+                // Texture rows count from the bottom: the top bar is at the end.
+                int from = top ? height - WindowPaper.BarTo : WindowPaper.BarFrom, to = top ? height - WindowPaper.BarFrom : WindowPaper.BarTo;
+                foreach (bool left in new[] { true, false })
+                {
+                    float end = 0f, middle = 0f; int n = 0;
+                    for (int y = from; y < to; y++)
+                        for (int k = 0; k < look; k++)
+                        {
+                            int outer = left ? border - 1 - k : width - border + k, inner = left ? border + k : width - border - 1 - k;
+                            end += Light(pixels[y * width + outer]); middle += Light(pixels[y * width + inner]); n++;
+                        }
+                    float gain = WindowPaper.SeamGain(end / n, middle / n);
+                    for (int y = from; y < to; y++)
+                        for (int d = 0; d < WindowPaper.SeamRamp; d++)
+                        {
+                            int x = left ? border + d : width - border - 1 - d;
+                            Color32 c = pixels[y * width + x];
+                            float g = WindowPaper.GainAt(gain, d);
+                            pixels[y * width + x] = new Color32((byte)(c.r * g), (byte)(c.g * g), (byte)(c.b * g), c.a);
+                        }
+                }
+            }
+        }
+
         static Sprite Get(string name, float x, float y, float width, float height, Vector4 border, Vector2 pivot)
         {
             string key = name + x + "," + y;
@@ -200,6 +251,7 @@ namespace BeaverTown
                 Debug.LogWarning("Smooth art: " + Folder + name + " is missing.");
                 return null;
             }
+            if (WindowPaper.Is(name)) texture = SolidPaper(texture, name);
             sprite = Sprite.Create(texture, new Rect(x, y, width, height), pivot, 100f, 0, SpriteMeshType.FullRect, border);
             sprites[key] = sprite;
             return sprite;

@@ -84,6 +84,7 @@ namespace BeaverTown
     }
 
     /// <summary>The clock of the running game. Everything that needs the time asks here.</summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public static class GameClock
     {
         static TrustedClock clock;
@@ -128,7 +129,7 @@ namespace BeaverTown
     public class TimeSync : MonoBehaviour
     {
         const string ClientName = "GameClient/1.0";
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
         public const string AllowOfflineKey = "dev.allowOffline", NoInternetKey = "dev.noInternet";
 #endif
 
@@ -152,7 +153,7 @@ namespace BeaverTown
                 RetryBlocked = balance.connectionRetrySeconds,
                 MinInterval = balance.timeSyncMinIntervalSeconds
             };
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
             gate.AllowOffline = PlayerPrefs.GetInt(AllowOfflineKey, 0) == 1;
             gate.SimulateNoInternet = PlayerPrefs.GetInt(NoInternetKey, 0) == 1;
 #endif
@@ -241,7 +242,7 @@ namespace BeaverTown
             var sent = new List<double>();
             var done = new List<double>(); // the realtime at which each answer came
             var servers = balance.timeServers ?? new List<string>();
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
             if (gate.SimulateNoInternet) servers = new List<string>();
 #endif
             foreach (string url in servers)

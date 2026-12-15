@@ -9,6 +9,7 @@ namespace BeaverTown
     /// (it stands for the whole group). The beaver at the tree is only visible while trips run;
     /// a number over its head shows how many beavers work.
     /// </summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public class TripVisuals : MonoBehaviour
     {
         const float WalkSeconds = 1.5f;

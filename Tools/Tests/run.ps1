@@ -71,7 +71,8 @@ if (-not $wallet.Contains('Carrots = 6 }')) { throw 'ResourceWallet.cs: the list
 [IO.File]::WriteAllText("$out\ResourceWallet.cs", $wallet.Replace('Carrots = 6 }', 'Carrots = 6, TestResource = 7 }'))
 $sources = @($sources | Where-Object { $_ -notlike '*\ResourceWallet.cs' }) + "$out\ResourceWallet.cs"
 $sources += (Get-ChildItem "$tests\core\*.cs").FullName
-Invoke-Tests 'core' $sources @("$out\save", $balance, $data, $config) @('DEVELOPMENT_BUILD')
+$sources += "$tests\LifecycleStub.cs"
+Invoke-Tests 'core' $sources @("$out\save", $balance, $data, $config) @('UNITY_ENABLE_CHECKS')
 
 # 2) beaver pictures
 Invoke-Tests 'beaver' @("$scripts\SpriteSheetMath.cs", "$scripts\BeaverFrames.cs", "$tests\beaver\Tests.cs") @($data) @()
@@ -81,21 +82,23 @@ $newer = 'Readability SpriteSheetMath DevChecks ForestMath CameraPanLogic WorldM
 $sources = @()
 foreach ($f in $newer) { $sources += "$scripts\$f.cs" }
 $sources += (Get-ChildItem "$tests\newer\*.cs").FullName
+$sources += "$tests\LifecycleStub.cs"
 Invoke-Tests 'newer' $sources @($config, $data) @('UNITY_EDITOR')
 
 # The whole game must compile: player (also for Android and iOS), development player, editor.
 $refs = @((Get-ChildItem (Join-Path $UnityData 'Managed\UnityEngine\UnityEngine*.dll')).FullName)
+$refs += Join-Path $UnityData 'Managed\UnityEngine\Unity.Scripting.dll'
 foreach ($n in 'UnityEngine.UI', 'Unity.TextMeshPro', 'Unity.InputSystem', 'Unity.RenderPipelines.Universal.Runtime', 'Unity.RenderPipelines.Universal.2D.Runtime', 'Unity.RenderPipelines.Core.Runtime') {
     $refs += Join-Path $project "Library\ScriptAssemblies\$n.dll"
 }
 $all = @((Get-ChildItem "$scripts\*.cs").FullName)
 Invoke-Compile 'Player.dll' 'library' $all $refs @()
-Invoke-Compile 'Development.dll' 'library' $all $refs @('DEVELOPMENT_BUILD')
+Invoke-Compile 'Development.dll' 'library' $all $refs @('UNITY_ENABLE_CHECKS')
 Invoke-Compile 'Android.dll' 'library' $all $refs @('UNITY_ANDROID')
 Invoke-Compile 'iOS.dll' 'library' $all $refs @('UNITY_IOS')
 # A released game has no development tools.
 $released = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes("$out\Player.dll"))
-foreach ($n in 'DevShift', 'ScenarioRunner', 'ScenarioParser', 'ScenarioHost', 'ScenarioDriver', 'ScenarioReport', 'DevDirectory', 'DevFrozen', 'DevTrade', 'DevSend', 'DevZoom', 'AddXpDebug', 'LevelUpDebug', 'DevView', 'XpToNextLevel', 'WholeWorldZoom', 'ZoomOutToFit', 'UiHidden', 'ApplyHideUi', 'AddToAll', 'DevInspector', 'AllowOffline', 'SimulateNoInternet', 'DevNewDay', 'New day (dev)', 'SimulateNoAd', 'DevFold', 'DevButton', 'DevGrid', 'DevGridMath', 'DevFogOverlaps', 'FogTextArea', 'ShortStatus', 'DevMoveTo', 'DevMoveBack', 'ButtonsInside', 'CameraTo', 'Grid (F8)') {
+foreach ($n in 'DevShift', 'WindowClose', 'ScenarioFinish', 'DevMapTextsUnderWindow', 'DevEmptyBubbles', 'DevEmptySigns', 'DevShownUnderList', 'DevHudUnderWindow', 'DevShownUnder', 'DevButtonsHidden', 'DoneOk', 'DevFogLineOverlaps', 'DevOverlaps', 'DevHidden', 'ScenarioRunner', 'ScenarioParser', 'ScenarioHost', 'ScenarioDriver', 'ScenarioReport', 'DevDirectory', 'DevFrozen', 'DevTrade', 'DevSend', 'DevZoom', 'AddXpDebug', 'LevelUpDebug', 'DevView', 'XpToNextLevel', 'WholeWorldZoom', 'ZoomOutToFit', 'UiHidden', 'ApplyHideUi', 'AddToAll', 'DevInspector', 'AllowOffline', 'SimulateNoInternet', 'DevNewDay', 'New day (dev)', 'SimulateNoAd', 'DevFold', 'DevButton', 'DevGrid', 'DevGridMath', 'DevFogOverlaps', 'FogTextArea', 'ShortStatus', 'DevMoveTo', 'DevMoveBack', 'ButtonsInside', 'CameraTo', 'Grid (F8)') {
     if ($released.Contains($n)) { $script:failed++; Write-Output "FAIL: the released game contains $n" }
     $script:total++
 }

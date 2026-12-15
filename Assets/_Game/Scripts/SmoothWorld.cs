@@ -9,6 +9,7 @@ namespace BeaverTown
     /// baked scene, moves the village to the left bank and makes the camera draggable. The scene file is not
     /// changed. Must run before the trips and bridges are shown.
     /// </summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public class SmoothWorld : MonoBehaviour
     {
         const string Folder = "Art/Smooth/";

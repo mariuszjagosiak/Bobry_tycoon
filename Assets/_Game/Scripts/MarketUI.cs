@@ -11,6 +11,7 @@ namespace BeaverTown
     /// for barter: pick what to give and what to get, then how many times.
     /// A trade is instant and needs no task slot and no beaver.
     /// </summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public class MarketUI : MonoBehaviour
     {
         class Cell
@@ -27,7 +28,7 @@ namespace BeaverTown
 
         const int Columns = 4; // seven resources: four over three
         const float CellWidth = 132f;
-        const float CellStep = 190f;
+        const float CellStep = 184f;
         const float FirstRow = 128f;
         const float PanelSide = 292f; // the middle of the two inner panels of the window picture
         const float MessageSeconds = 3f;
@@ -55,7 +56,7 @@ namespace BeaverTown
         Button plusButton;
         Button maxButton;
         Button tradeButton;
-        TMP_Text previewText;
+        TMP_Text previewText, previewText2;
         float messageHideAt;
         string message;
 
@@ -113,16 +114,22 @@ namespace BeaverTown
             BuildGrid(back, -PanelSide, giveCells, true);
             BuildGrid(back, PanelSide, getCells, false);
 
-            minusButton = UiKit.MakeButton("MinusButton", back, "-", ButtonSkin.Blue, new Vector2(WindowGaps.MarketRowHeight, WindowGaps.MarketRowHeight), center, new Vector2(-520f, WindowGaps.MarketRowY), 40, out _);
-            slider = BuildSlider(back, new Vector2(-368f, WindowGaps.MarketRowY), new Vector2(210f, WindowGaps.MarketRowHeight));
-            plusButton = UiKit.MakeButton("PlusButton", back, "+", ButtonSkin.Blue, new Vector2(WindowGaps.MarketRowHeight, WindowGaps.MarketRowHeight), center, new Vector2(-216f, WindowGaps.MarketRowY), 40, out _);
-            maxButton = UiKit.MakeButton("MaxButton", back, Texts.Get("market.max"), ButtonSkin.Blue, new Vector2(110f, WindowGaps.MarketRowHeight), center, new Vector2(-110f, WindowGaps.MarketRowY), 30, out _);
+            minusButton = UiKit.MakeButton("MinusButton", back, "-", ButtonSkin.Blue, new Vector2(WindowGaps.MarketRowHeight, WindowGaps.MarketRowHeight), center, new Vector2(WindowGaps.MarketMinusX, WindowGaps.MarketRowY), 44, out _);
+            slider = BuildSlider(back, new Vector2(WindowGaps.MarketSliderX, WindowGaps.MarketRowY), new Vector2(WindowGaps.MarketSliderWidth, WindowGaps.MarketRowHeight));
+            plusButton = UiKit.MakeButton("PlusButton", back, "+", ButtonSkin.Blue, new Vector2(WindowGaps.MarketRowHeight, WindowGaps.MarketRowHeight), center, new Vector2(WindowGaps.MarketPlusX, WindowGaps.MarketRowY), 44, out _);
+            maxButton = UiKit.MakeButton("MaxButton", back, Texts.Get("market.max"), ButtonSkin.Blue, new Vector2(WindowGaps.MarketMaxWidth, WindowGaps.MarketRowHeight), center, new Vector2(WindowGaps.MarketMaxX, WindowGaps.MarketRowY), 32, out _);
             minusButton.onClick.AddListener(() => SetTimes(times - 1));
             plusButton.onClick.AddListener(() => SetTimes(times + 1));
             maxButton.onClick.AddListener(() => SetTimes(double.MaxValue));
             slider.onValueChanged.AddListener(v => SetTimes(MarketLogic.TimesFromSlider(v, Max())));
-            previewText = UiKit.MakeText("Preview", back, "", 30, UiKit.Ink, new Vector2(540f, WindowGaps.MarketRowHeight), center, new Vector2(PanelSide, WindowGaps.MarketRowY), TextAnchor.MiddleCenter);
-            UiKit.Shrink(previewText, 20f);
+            // Under the two panels, one line in each, so that no text runs over the wooden bar between them.
+            previewText = UiKit.MakeText("Preview", back, "", 30, UiKit.Ink, new Vector2(WindowGaps.MarketPreviewWidth, WindowGaps.MarketPreviewHeight), center, new Vector2(-WindowGaps.MarketPreviewX, WindowGaps.MarketPreviewY), TextAnchor.MiddleCenter);
+            previewText2 = UiKit.MakeText("PreviewHave", back, "", 30, UiKit.Ink, new Vector2(WindowGaps.MarketPreviewWidth, WindowGaps.MarketPreviewHeight), center, new Vector2(WindowGaps.MarketPreviewX, WindowGaps.MarketPreviewY), TextAnchor.MiddleCenter);
+            foreach (TMP_Text t in new[] { previewText, previewText2 })
+            {
+                t.textWrappingMode = TextWrappingModes.NoWrap;
+                UiKit.Shrink(t, 22f);
+            }
 
             tradeButton = UiKit.MakeButton("TradeButton", back, Texts.Get("market.trade"), ButtonSkin.Green, new Vector2(300f, WindowGaps.Market.ButtonHeight), center, new Vector2(-170f, WindowGaps.Market.ButtonY), 36, out _);
             tradeButton.onClick.AddListener(Ask);
@@ -186,14 +193,14 @@ namespace BeaverTown
             RectTransform handle = UiKit.MakeImage("Handle", handleArea, Color.clear, Vector2.zero, center, Vector2.zero, true);
             UiKit.Stretch(handle);
             // The handle is as high as the track, 64 at least (a finger), so it is easy to hit.
-            float grip = Mathf.Max(64f, size.y);
+            float grip = Mathf.Max(WindowGaps.MarketHandle, size.y);
             handle.sizeDelta = new Vector2(grip, grip - size.y);
             Image shadow = Part("Shadow", handle, new Vector2(grip, grip), new Vector2(2f, -5f));
             UiSkin.Dress(shadow, UiSkin.Button(ButtonSkin.Green), 26f);
             shadow.color = new Color(0f, 0f, 0f, 0.3f);
             Image face = Part("Face", handle, new Vector2(grip, grip), Vector2.zero);
             UiSkin.Dress(face, UiSkin.Button(ButtonSkin.Green), 26f);
-            Image light = Part("Light", handle, new Vector2(grip * 0.6f, grip * 0.6f), new Vector2(0f, 2f));
+            Image light = Part("Light", handle, new Vector2(grip * 0.45f, grip * 0.45f), new Vector2(0f, 2f)); // inside the face: the handle stays a square of the full size
             light.sprite = UiSkin.Glow;
             light.color = new Color(1f, 1f, 1f, 0.6f);
 
@@ -335,7 +342,7 @@ namespace BeaverTown
             IsOpen = false;
         }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
         public double DevFee => rates.Fee;
         public double DevPreview(ResourceType give, ResourceType get, double amount) => rates.Received(give, get, amount);
 
@@ -411,9 +418,12 @@ namespace BeaverTown
             if (message != null)
                 previewText.text = message;
             else if (!MarketLogic.HasAnyPair(rates, sources))
-                previewText.text = Texts.Get("market.none");
+                previewText.text = Texts.Get("market.none").Replace(". ", ".\n"); // two short lines, one on each side of the bar
             else
                 previewText.text = MarketLogic.StatusText(store, rates, give, get, sources, times);
+            // Never empty: the preview, or the hint of what to do next; what you have goes right of the bar.
+            previewText.text = MarketLogic.PreviewParts(previewText.text, give.HasValue, get.HasValue, out string second);
+            previewText2.text = second;
         }
 
         // known = the resource can be shown in color; active = it can be clicked now.
@@ -425,8 +435,9 @@ namespace BeaverTown
             if (cell.frame.sprite != frame) cell.frame.sprite = frame;
             float alpha = active || selected ? 1f : 0.5f;
             cell.icon.color = known ? new Color(1f, 1f, 1f, alpha) : new Color(0.3f, 0.3f, 0.3f, 0.35f);
+            // The names stay as dark as any text (a locked slot is shown by the padlock and the dimmed icon, never by pale letters).
             var ink = UiKit.Ink;
-            ink.a = active || selected ? 1f : 0.6f;
+            ink.a = Readability.TileNameAlpha;
             cell.name.color = ink;
             cell.amount.color = ink;
             cell.amount.text = number;

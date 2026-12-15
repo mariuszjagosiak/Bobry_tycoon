@@ -8,11 +8,21 @@ expect bridge 1 level >= 1
 tap button:Market
 expect window open
 expect window buttons inside frame == yes
+# The slider: the track is 70 percent of the paper wide at least, the row and the handle 72.
+expect market slider == yes
+# (The title of the market is on the ribbon of the picture: its distance is not measured.)
+expect map texts under window == 0
+expect hud under window == 0
+expect empty signs visible == 0
+expect market preview overlaps bar == 0
 screenshot market
 close window
 tap button:Storage
 expect window open
 expect window buttons inside frame == yes
+expect map texts under window == 0
+expect hud under window == 0
+expect empty signs visible == 0
 screenshot storage
 close window
 expect not window open
@@ -42,6 +52,9 @@ remember xp0 = xp
 tap button:Orders
 expect window open
 expect window buttons inside frame == yes
+expect map texts under window == 0
+expect hud under window == 0
+expect empty signs visible == 0
 screenshot orders
 close window
 deliver order any
@@ -55,5 +68,8 @@ expect resource wood == $cap
 tap tree
 expect window title contains "forest"
 expect window body contains "full"
+expect map texts under window == 0
+expect hud under window == 0
+expect empty signs visible == 0
 screenshot storage_full
 close window

@@ -1,4 +1,4 @@
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -38,6 +38,22 @@ namespace BeaverTown
     /// words together. A line that cannot be understood is a step of the kind Unknown (it fails when it is run).
     /// No Unity code.
     /// </summary>
+    /// <summary>Which button closes the open window (no Unity code): Close, Cancel, the second button, or the only button when it says OK.</summary>
+    public static class WindowClose
+    {
+        public static readonly string[] Names = { "CloseButton", "CancelButton", "SecondaryButton", "PrimaryButton" };
+
+        /// <summary>The index of the button to press, or -1. A "PrimaryButton" is pressed only if its label is the OK of a message.</summary>
+        public static int Pick(IList<string> names, IList<string> labels, string ok)
+        {
+            foreach (string wanted in Names)
+                for (int i = 0; i < names.Count; i++)
+                    if (names[i] == wanted && (wanted != "PrimaryButton" || labels[i] == ok)) return i;
+            return -1;
+        }
+    }
+
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public static class ScenarioParser
     {
         /// <summary>The commands and how many words must follow them at least.</summary>
@@ -58,7 +74,9 @@ namespace BeaverTown
             "window load", "window buttons inside frame", "lodge screen", "lodge chambers", "source panel", "gained", "plot built", "plots built", "plot building", "quest active", "quest done", "sign visible",
             "sign gray", "signs left", "signs right", "button visible", "trips running", "trips duplicates", "trips resource",
             "trips remaining", "beavers free", "beavers walking", "orders count", "orders ready", "market fee", "trade preview",
-            "ui hidden", "grid shown", "grid fog overlaps", "whole map", "bridge"
+            "ui hidden", "grid shown", "grid fog overlaps", "grid fog line overlaps", "whole map", "bridge", "window title gap", "market slider",
+            "trips list overlaps", "map texts hidden", "map texts under window", "hud under window", "locked signs without padlock", "empty signs visible", "empty bubbles visible",
+            "coming soon texts", "market preview overlaps bar"
         };
 
         /// <summary>

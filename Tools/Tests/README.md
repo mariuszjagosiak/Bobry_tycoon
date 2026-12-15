@@ -56,7 +56,49 @@ tests check all of them, and the question `window buttons inside frame` (answer 
 (the quests window). New commands: `camera to plot:NAME` / `camera to source:NAME`, `camera at X Y`, `camera back` (the view goes to a sign for
 a picture and returns). The line "Scenario: ..." is at the bottom left. Totals: 71546 checks.
 
+Fifth run (looks): Market slider row 72 high, track 858 wide (74 percent of the paper), handle 72x72 (`WindowGaps.Market*`); long sign names are split
+between words (`SignText.Wrap`), lines 0.9 apart, writing field 0.80 of the board (the letters stay between the nails); titles keep 3 percent of the
+window height from the top bar (`WindowSpec.TitleGap`); only the map texts under a window are hidden (`TextCover`, `WorldText.HideBehind`); the list of
+trips avoids doors and names (`ListPlacement.Place` with obstacles). New questions: `market slider`, `window title gap`, `trips list overlaps`,
+`map texts hidden`, `grid fog line overlaps`. New scenario S09_looks. The scenarios were not run in Play by the author of the change.
+
 Fourth run: the questions of a scenario are matched by ONE code (`ScenarioParser.Question`: the longest known question, any number of words),
 used by the game (`ScenarioHost.Ask`) and by the tests; a question that is not in the table is an error (`MarkUnknownQuestions`, also when the game
 loads a scenario), and the tests check that every question of the table has a `case` in the host. New question `grid fog overlaps` (S03: the labels of
 the grid do not cover the text over the far bank). Totals: 71654 checks.
+
+Sixth run (after 422 OK / 5 FAIL): S09 starts with the forest (`tap tree`), shows the "Locked" window of the clay pit apart and closes every
+window before the next part; S06 no longer measures the title of the market (it is on the ribbon). `close window` now closes every kind
+(`WindowClose.Pick`: Close, Cancel, the second button, or the only button when it says OK, e.g. "Storage full"). The grid cuts its lines and
+counts their crossings with the same functions (`DevGridMath.Pieces`, `LineBox`, thickness counted). Map texts: the window box is made bigger
+by 3 percent of its height (`TextCover.WithEdge`); a name is hidden by any touch, a sign only when more than half of it is covered
+(`TextCover.SignShare`). Signs: places that are not open show the name only, grey, with a padlock; source signs do not repeat the word of the
+name; `SignFieldWidth` 0.76, `MaxLine` 9. Market: the preview is one line over the slider and never empty; the handle picture is checked.
+Orders: "Names" on the first line, "amounts -> reward" on the second, no wrapping. The scenarios were not run in Play by the author.
+
+Seventh run (after 450 OK / 3 FAIL): at the end of "Run" / "Run all" a plaque stays in the middle of the screen until OK is pressed:
+"Scenarios finished: X OK, Y FAIL" (green without a FAIL, red with one) and "Report: <folder>" (`ScenarioFinish`); the combined report (or the
+report of a single scenario) ends with "FINISHED at HH:mm:ss". While a run is going `Application.runInBackground` is true (restored after), so
+the run does not stop when the Unity window loses the focus. Pictures whose name contains "map" are taken without the dev buttons
+(`DevView.DevButtonsHidden`). The grid cuts and counts with one rule (`DevGridMath.Crosses`): touching an edge is not crossing. Windows: while a
+window is open the buttons of the bottom bar are hidden (`HudButtons`); the window is scanned at once when it opens (no 0.2 s delay); names of
+the map hide behind the frame with its edge, signs only behind the frame as it is (more than half). Market: the preview is two lines, one in each
+panel, left and right of the wooden bar. Signs: the padlock of a locked sign hangs on the top edge of the board (`SignLock`), every locked source
+and plot has one. The window "Locked" keeps the last words together (`SignText.NoWidow`). Quests, Great Lodge and plot windows say "Locked" /
+"Reach level N" with a padlock, never "coming soon". New questions: `map texts under window`, `hud under window`, `locked signs without padlock`,
+`coming soon texts`, `market preview overlaps bar` (used in S06 and S09). The scenarios were not run in Play by the author of the change.
+
+Eighth run. Why the map texts and the bottom bar were not hidden in the run: the bar did `GetComponent<CanvasGroup>() ?? AddComponent<..>()`; in
+the editor GetComponent returns a stand-in object that is not null for `??`, so `alpha` threw in every frame and the hiding of the texts, which
+came after it in the same method, never ran. Now: `TryGetComponent`, the texts are hidden first (in `LateUpdate`), the bar after them, and a test
+forbids `GetComponent(..) ??` in all scripts. `WindowWatch` (no Unity code) decides when the windows are measured; the test runs a window and a
+text frame by frame (1, 3 and 15 frames after it opens). `hud under window` now looks for the buttons itself, so an empty list cannot pass. A
+sign whose writing a window touches is hidden whole (never cut: `TextCover.SignShare` is "any"); names still hide behind the frame with its
+edge. Bridge signs have two lines ("Bridge 2" / "Lv 0: 50" and a picture of wood, `BridgeSignText`), letters at least 15 percent of the sign.
+"Build a bridge to get new resources." (the market). Every picture whose name contains "map" is taken without the interface of the game and
+without the dev buttons (both come back). S05, S06, S08 and S09 ask `map texts under window` and `hud under window` after every window; S09
+waits for the first trip before it builds the bridge. The scenarios were not run in Play by the author of the change.
+
+Ninth run: the directive `DEVELOPMENT_BUILD` (deprecated in Unity 6.7, warning UAC0009) is replaced by `UNITY_ENABLE_CHECKS` in all scripts, the test builds and the tests; a test fails if the old name comes back in any script. A sign now hides with its board (`forceRenderingOff`) when a window covers any of its board, and keeps its writing otherwise; new scenario question `empty signs visible` (0 = no board without writing and no writing without board), asked after every window in S05, S06, S08 and S09. Window pictures get fully opaque paper (`WindowPaper`). Orders with no bridge uses the small window `WindowGaps.OrdersEmpty`. Padlock 1.5 times bigger; the signs of the places that are not open grow 15 percent (`SignLock.ComingSoonGrow`). Names on the slots of the Market and the Storage are never pale. Scenario pictures: the plain picture is taken with the interface, the `_hi` picture of a "map" name in the next frame with the interface hidden. Missing `icon_clay` and `icon_flint` are drawn quietly as a coloured square with a letter. Scenarios were not run in Play.
+
+Tenth run: `map texts under window` counts only texts that really draw (active object, component and canvas on, alpha > 0, board or bubble not switched off by `forceRenderingOff`) and writes the names and states it counted to the log. The list of trips (paper and lines) hides whole by the rule of the signs; new question `empty bubbles visible` (S09, after every window). The bars of `ui_window_plain` are smoothed where the stretched middle begins (`WindowPaper.SeamGain`). Classes with static fields carry `[Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]` (UAL0010/UAL0013); the tests use `Tools/Tests/LifecycleStub.cs`, the builds reference `Unity.Scripting.dll`. Scenarios were not run in Play.

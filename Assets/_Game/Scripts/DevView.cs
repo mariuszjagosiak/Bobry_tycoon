@@ -1,9 +1,10 @@
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
 using System.Collections.Generic;
 
 namespace BeaverTown
 {
     /// <summary>The rules of the development view (whole map, no interface, a level at a click). Not in a released game.</summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public static class DevView
     {
         /// <summary>The camera may go out until the whole world is on the screen.</summary>
@@ -17,6 +18,9 @@ namespace BeaverTown
 
         /// <summary>"Hide UI" is on.</summary>
         public static bool UiHidden;
+
+        /// <summary>The buttons of the dev panel are out of the picture (the scenarios hide them for a picture of the whole map).</summary>
+        public static bool DevButtonsHidden;
 
         /// <summary>Is this screen canvas hidden by "Hide UI"? The dev tools and the screens that stop the game stay.</summary>
         public static bool Hides(string canvas) =>

@@ -10,6 +10,7 @@ namespace BeaverTown
     /// resource: its icon, name, "amount / limit" and a bar (red when full); a locked one is dimmed. With a full
     /// resource a hint says how to raise the limit. In the style of the market window.
     /// </summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public class StorageUI : MonoBehaviour
     {
         class Cell
@@ -163,7 +164,7 @@ namespace BeaverTown
                 if (cell.frame.sprite != frame) cell.frame.sprite = frame;
                 cell.icon.color = known ? Color.white : new Color(0.3f, 0.3f, 0.3f, 0.35f);
                 var ink = UiKit.Ink;
-                ink.a = known ? 1f : 0.6f;
+                ink.a = Readability.TileNameAlpha;
                 cell.name.color = ink;
                 double limit = wallet.Store.Capacity(cell.type);
                 bool full = known && have >= limit - 1e-6;

@@ -1,4 +1,4 @@
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
 using System;
 
 namespace BeaverTown
@@ -9,6 +9,36 @@ namespace BeaverTown
     /// </summary>
     public static class DevGridMath
     {
+        /// <summary>The box a line of this thickness covers: along the line from..to, across it at +- thick / 2.</summary>
+        public static ScreenBox LineBox(float at, float from, float to, float thick, bool vertical) =>
+            vertical ? new ScreenBox(at - thick * 0.5f, from, thick, to - from) : new ScreenBox(from, at - thick * 0.5f, to - from, thick);
+
+        /// <summary>Touching along an edge is not crossing: a line must enter the box by more than this (world units, a hundredth of a pixel).</summary>
+        public const float Touch = 0.0005f;
+
+        /// <summary>The one rule of the cutting and the counting: the line box enters the box avoid by more than Touch on both axes.</summary>
+        public static bool Crosses(ScreenBox line, ScreenBox avoid) =>
+            line.X < avoid.XMax - Touch && avoid.X < line.XMax - Touch && line.Y < avoid.YMax - Touch && avoid.Y < line.YMax - Touch;
+
+        /// <summary>
+        /// The pieces of a line (from..to along it) that do not cross the box avoid, as pairs (from, to). The thickness of the line counts
+        /// (a thick line that enters the box at its edge is cut too), a line that only touches the edge is not cut. The cutting and the counting use Crosses.
+        /// </summary>
+        public static System.Collections.Generic.List<float[]> Pieces(float at, float from, float to, float thick, bool vertical, ScreenBox? avoid)
+        {
+            var pieces = new System.Collections.Generic.List<float[]>();
+            if (avoid.HasValue && Crosses(LineBox(at, from, to, thick, vertical), avoid.Value))
+            {
+                ScreenBox a = avoid.Value;
+                float cut0 = vertical ? a.Y : a.X, cut1 = vertical ? a.YMax : a.XMax;
+                if (cut0 > from) pieces.Add(new[] { from, cut0 });
+                if (cut1 < to) pieces.Add(new[] { cut1, to });
+                return pieces;
+            }
+            pieces.Add(new[] { from, to });
+            return pieces;
+        }
+
         /// <summary>The line at or left of (under) this coordinate.</summary>
         public static int First(float min, float cell) => (int)Math.Floor(min / cell + 1e-4f);
 

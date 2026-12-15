@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using TMPro;
+using UnityEngine.UI;
 using UnityEngine;
 
 namespace BeaverTown
@@ -35,19 +37,121 @@ namespace BeaverTown
         /// <summary>Shows a message after the ones that are already waiting.</summary>
         public void Show(string text)
         {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
             DevView.Messages.Add(text);
 #endif
             queue.Add(text);
         }
 
+        // The texts of the map that lie under an open window are hidden, the others stay (the window pictures are see-through at the edges).
+        // The buttons of the bottom bar are hidden while a window is open: they would show through its corners.
+        readonly List<ScreenBox> windowBoxes = new List<ScreenBox>(); // the frames with the soft edges: names hide behind these
+        readonly List<ScreenBox> frameBoxes = new List<ScreenBox>();  // the frames as they are: signs hide behind these
+        readonly List<CanvasGroup> hudButtons = new List<CanvasGroup>();
+        readonly WindowWatch watch = new WindowWatch();
+        float nextButtonSearch;
+
+        static bool AnyWindowOpen() => TripWindows.IsOpen || ProgressUI.IsOpen || MarketUI.IsOpen || StorageUI.IsOpen || VillageUI.IsOpen;
+
+        // The boxes of the frames of the windows that are open, each made bigger by the soft edges and the bars (screen pixels).
+        void ScanWindows()
+        {
+            windowBoxes.Clear();
+            frameBoxes.Clear();
+            var corners = new Vector3[4];
+            foreach (Image frame in FindObjectsByType<Image>())
+            {
+                if (!frame.gameObject.activeInHierarchy) continue;
+                RectTransform rect = frame.rectTransform;
+                if (WindowGaps.Find(frame.name, rect.rect.height) == null) continue;
+                rect.GetWorldCorners(corners); // an overlay canvas: these are screen pixels
+                var box = new ScreenBox(corners[0].x, corners[0].y, corners[2].x - corners[0].x, corners[2].y - corners[0].y);
+                frameBoxes.Add(box);
+                windowBoxes.Add(TextCover.WithEdge(box, box.Height * WindowGaps.Share)); // the soft edges and the bars count too
+            }
+        }
+
+        void ShowHudButtons(bool open)
+        {
+            hudButtons.RemoveAll(g => g == null);
+            if (hudButtons.Count < HudButtons.Names.Length && Time.unscaledTime >= nextButtonSearch)
+            {
+                nextButtonSearch = Time.unscaledTime + 0.5f;
+                hudButtons.Clear();
+                foreach (Button b in FindObjectsByType<Button>(FindObjectsInactive.Include))
+                {
+                    if (!HudButtons.Is(b.name)) continue;
+                    // TryGetComponent, never a coalescing operator after GetComponent: in the editor GetComponent returns a stand-in object that is not null for it.
+                    if (!b.TryGetComponent(out CanvasGroup group)) group = b.gameObject.AddComponent<CanvasGroup>();
+                    hudButtons.Add(group);
+                }
+            }
+            foreach (CanvasGroup g in hudButtons)
+            {
+                g.alpha = HudButtons.Visible(open) ? 1f : 0f;
+                g.blocksRaycasts = HudButtons.Visible(open);
+            }
+        }
+
+        // The texts first, the bar after it: whatever goes wrong with the bar never stops the texts from hiding.
+        void HideMapTexts()
+        {
+            bool open = AnyWindowOpen();
+            if (!open)
+            {
+                watch.Scan(false, Time.unscaledTime); // forgets the window, so the next one is scanned at once
+                if (windowBoxes.Count > 0) { windowBoxes.Clear(); frameBoxes.Clear(); WorldText.HideBehind(null, null, Camera.main); }
+            }
+            else
+            {
+                if (watch.Scan(true, Time.unscaledTime)) ScanWindows();
+                WorldText.HideBehind(windowBoxes, frameBoxes, Camera.main);
+            }
+            ShowHudButtons(open);
+        }
+
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
+        /// <summary>Scenarios: how many texts of the map show now although a window lies over them (it must be 0).</summary>
+        public int DevMapTextsUnderWindow()
+        {
+            if (!AnyWindowOpen()) return 0;
+            ScanWindows();
+            // The proof: which texts the count takes for being under the window, with their state.
+            var found = WorldText.DevShownUnderList(windowBoxes, frameBoxes, Camera.main);
+            if (found.Count > 0) Debug.Log("map texts under window: " + string.Join("; ", found));
+            return found.Count;
+        }
+
+        /// <summary>Scenarios: how many buttons of the bottom bar are seen inside the outline of an open window (it must be 0).</summary>
+        public int DevHudUnderWindow()
+        {
+            if (!AnyWindowOpen()) return 0;
+            ScanWindows();
+            int count = 0;
+            var corners = new Vector3[4];
+            // Looks for the buttons itself (not in the list that hides them): a list that is empty must not pass.
+            foreach (Button b in FindObjectsByType<Button>())
+            {
+                if (!HudButtons.Is(b.name) || !b.gameObject.activeInHierarchy) continue;
+                float alpha = b.TryGetComponent(out CanvasGroup g) ? g.alpha : 1f;
+                if (alpha <= 0f) continue;
+                ((RectTransform)b.transform).GetWorldCorners(corners);
+                var box = new ScreenBox(corners[0].x, corners[0].y, corners[2].x - corners[0].x, corners[2].y - corners[0].y);
+                foreach (ScreenBox w in windowBoxes) if (box.Overlaps(w)) { count++; break; }
+            }
+            return count;
+        }
+#endif
+
+        // After every other script has moved the camera and the signs, so the boxes are the ones that are drawn.
+        void LateUpdate() => HideMapTexts();
+
         void Update()
         {
-            WorldText.HideAll(TripWindows.IsOpen || ProgressUI.IsOpen || MarketUI.IsOpen || StorageUI.IsOpen || VillageUI.IsOpen);
             if (message == null) return;
             float alpha = queue.Tick(Time.unscaledDeltaTime);
             message.enabled = alpha > 0f;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
             if (DevView.HideBanner) message.enabled = false;
 #endif
             if (!message.enabled) return;

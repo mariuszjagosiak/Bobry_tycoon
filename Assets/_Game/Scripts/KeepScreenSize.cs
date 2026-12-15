@@ -3,6 +3,7 @@ using UnityEngine;
 namespace BeaverTown
 {
     /// <summary>A text in the world that stays the same size on the screen, however far the camera is zoomed.</summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public class KeepScreenSize : MonoBehaviour
     {
         /// <summary>1 / zoom, set by the camera.</summary>

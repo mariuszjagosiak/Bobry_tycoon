@@ -278,6 +278,23 @@ namespace BeaverTown
             return first + "\n" + have;
         }
 
+        /// <summary>The text over the slider: never empty (the hint of the next step instead).</summary>
+        public static string PreviewLine(string text, bool hasGive, bool hasGet)
+        {
+            if (!string.IsNullOrWhiteSpace(text)) return text;
+            return Texts.Get(!hasGive ? "market.chooseGive" : !hasGet ? "market.chooseGet" : "market.setAmount");
+        }
+
+        /// <summary>The two lines under the panels: the first (never empty) and the second (what you have; may be empty).</summary>
+        public static string PreviewParts(string text, bool hasGive, bool hasGet, out string second)
+        {
+            string t = text ?? "";
+            int cut = t.IndexOf('\n');
+            string first = cut < 0 ? t : t.Substring(0, cut);
+            second = cut < 0 ? "" : t.Substring(cut + 1).Replace("\n", "   ");
+            return PreviewLine(first, hasGive, hasGet);
+        }
+
         /// <summary>The question of the confirmation window.</summary>
         public static string ConfirmText(MarketRates rates, ResourceType give, ResourceType get, double amount)
         {

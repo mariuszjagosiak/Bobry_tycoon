@@ -13,6 +13,7 @@ namespace BeaverTown
     /// The window of a plot (what will stand there and what it needs), the Great Lodge screen with its
     /// chambers, and the Quests window with its button.
     /// </summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public class VillageUI : MonoBehaviour
     {
         class Line
@@ -35,6 +36,7 @@ namespace BeaverTown
         TMP_Text sourceText;
         TMP_Text plotTitle, plotAbout, plotStatus;
         readonly List<TMP_Text> chamberStates = new List<TMP_Text>();
+        readonly List<Image> chamberLocks = new List<Image>(); // the padlock of a chamber that is not open
         Button buildButton;
         readonly List<Line> lines = new List<Line>();
         readonly List<TMP_Text> questTitles = new List<TMP_Text>();
@@ -98,8 +100,8 @@ namespace BeaverTown
         {
             plotPanel = Dim("PlotDim", canvas);
             Transform box = UiKit.MakePicture("PlotPanel", plotPanel.transform, UiSkin.PlainWindow, new Vector2(1100f, 880f), Vector2.zero, 80f, true).transform;
-            plotTitle = Text(box, "Title", 56, new Vector2(900f, 70f), new Vector2(0f, 330f));
-            plotAbout = Text(box, "About", 34, new Vector2(900f, 90f), new Vector2(0f, 250f));
+            plotTitle = Text(box, "Title", 56, new Vector2(900f, WindowGaps.PlotTitleHeight), new Vector2(0f, WindowGaps.PlotTitleY));
+            plotAbout = Text(box, "About", 34, new Vector2(900f, 80f), new Vector2(0f, 236f));
             for (int i = 0; i < Lines; i++)
             {
                 var line = new Line();
@@ -122,7 +124,7 @@ namespace BeaverTown
                 .onClick.AddListener(Close);
         }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
         public bool DevLodgeOpen => lodgePanel != null && lodgePanel.activeInHierarchy;
         public int DevChambers => chamberStates.Count;
         public string DevSourcePanel => sourcePanel != null && sourcePanel.activeInHierarchy && sourceText != null ? sourceText.text : "";
@@ -178,8 +180,8 @@ namespace BeaverTown
             string why = village.State.WhyNotBuild(def, village.Store, bridge);
             plotStatus.text = plot.Building ? Texts.Get("village.building", TimeFormatter.Format(village.Remaining(plot)))
                 : plot.level > 0 ? Texts.Get("village.built")
-                : !plot.unlocked ? Texts.Get("village.locked", def.bridgeLevel)
-                : def.comingSoon ? Texts.Get("common.comingSoon") : "";
+                : !plot.unlocked ? SignText.NoWidow(Texts.Get("village.locked", def.bridgeLevel))
+                : def.comingSoon ? Texts.Get("common.locked") : "";
             bool nothingToBuild = def.comingSoon && def.cost.Count == 0;
             buildButton.gameObject.SetActive(plot.level == 0 && !plot.Building && !nothingToBuild);
             buildButton.interactable = why == null;
@@ -228,16 +230,18 @@ namespace BeaverTown
         {
             lodgePanel = Dim("LodgeDim", canvas);
             Transform box = UiKit.MakePicture("LodgePanel", lodgePanel.transform, UiSkin.PlainWindow, new Vector2(1300f, 940f), Vector2.zero, 80f, true).transform;
-            Text(box, "Title", 56, new Vector2(900f, 70f), new Vector2(0f, 375f)).text = Texts.Get("lodge.title");
+            Text(box, "Title", 56, new Vector2(900f, WindowGaps.LodgeTitleHeight), new Vector2(0f, WindowGaps.LodgeTitleY)).text = Texts.Get("lodge.title");
             List<ChamberDef> chambers = VillageDefaults.Chambers();
             for (int i = 0; i < chambers.Count; i++)
             {
-                float y = 265f - i * 150f;
+                float y = WindowGaps.LodgeFirstRow - i * 150f;
                 string key = "chamber." + chambers[i].id;
                 Text(box, "Name" + i, 40, new Vector2(560f, 50f), new Vector2(-270f, y + 30f), TextAnchor.MiddleLeft).text = Texts.Get(key);
-                chamberStates.Add(Text(box, "State" + i, 32, new Vector2(520f, 50f), new Vector2(290f, y + 30f), TextAnchor.MiddleRight));
+                // A chamber that is closed says what opens it, with a padlock at the end of the line.
+                chamberStates.Add(Text(box, "State" + i, 32, new Vector2(520f, 50f), new Vector2(262f, y + 30f), TextAnchor.MiddleRight));
+                Image lodgeLock = UiKit.MakePicture("ChamberLock" + i, box, UiSkin.Padlock, new Vector2(34f, 40f), new Vector2(548f, y + 30f));
+                chamberLocks.Add(lodgeLock);
                 Text(box, "About" + i, 30, new Vector2(820f, 46f), new Vector2(-140f, y - 25f), TextAnchor.MiddleLeft).text = Texts.Get(key + ".about");
-                Text(box, "Soon" + i, 30, new Vector2(250f, 46f), new Vector2(425f, y - 25f), TextAnchor.MiddleRight).text = Texts.Get("common.comingSoon");
             }
             Btn(box, "CloseButton", Texts.Get("common.close"), ButtonSkin.Brown, new Vector2(300f, WindowGaps.Lodge.ButtonHeight), new Vector2(0f, WindowGaps.Lodge.ButtonY), 42, out _)
                 .onClick.AddListener(CloseLodge);
@@ -251,6 +255,7 @@ namespace BeaverTown
             {
                 ChamberDef c = chambers[i];
                 bool open = c.Open(level, land);
+                chamberLocks[i].gameObject.SetActive(!open);
                 chamberStates[i].text = Paint(open, open ? Texts.Get("lodge.unlocked")
                     : c.landPercent > 0 ? Texts.Get("lodge.lockedLand", c.landPercent) : Texts.Get("lodge.lockedLevel", c.playerLevel));
             }
@@ -272,7 +277,7 @@ namespace BeaverTown
         {
             if (def == null || IsOpen || AnotherOpen()) return;
             IsOpen = true;
-            sourceText.text = Texts.Get("source." + def.id) + "\n" + Texts.Get("village.locked", 1);
+            sourceText.text = Texts.Get("source." + def.id) + "\n" + SignText.NoWidow(Texts.Get("village.locked", 1)); // "bridge" never stands alone
             sourcePanel.SetActive(true);
         }
 
@@ -282,19 +287,21 @@ namespace BeaverTown
         {
             questPanel = Dim("QuestDim", canvas);
             Transform box = UiKit.MakePicture("QuestPanel", questPanel.transform, UiSkin.PlainWindow, new Vector2(WindowGaps.Quests.Width, WindowGaps.Quests.Height), Vector2.zero, 80f, true).transform;
-            Text(box, "Title", 52, new Vector2(900f, 64f), new Vector2(0f, 385f)).text = Texts.Get("quests.title");
+            Text(box, "Title", 52, new Vector2(900f, WindowGaps.QuestHeadHeight), new Vector2(0f, WindowGaps.QuestTitleY)).text = Texts.Get("quests.title");
             for (int i = 0; i < village.State.Quests.Count; i++)
             {
                 float y = WindowGaps.QuestFirstRow - i * WindowGaps.QuestRowPitch;
                 // A ground for the rows that are not open yet, and a padlock: they are plainly "locked", yet dark on light.
-                RectTransform back = UiKit.MakeImage("QuestRowBack" + i, box, Color.clear, new Vector2(1040f, WindowGaps.QuestRowPitch - 4f), new Vector2(0.5f, 0.5f), new Vector2(10f, y - 8f), false);
+                RectTransform back = UiKit.MakeImage("QuestRowBack" + i, box, Color.clear, new Vector2(1040f, WindowGaps.QuestRowPitch - 4f), new Vector2(0.5f, 0.5f), new Vector2(10f, y + 1f), false);
                 questBacks.Add(back.GetComponent<Image>());
-                Image padlock = UiKit.MakePicture("QuestLock" + i, box, UiSkin.Padlock, new Vector2(34f, 40f), new Vector2(-515f, y - 8f));
+                Image padlock = UiKit.MakePicture("QuestLock" + i, box, UiSkin.Padlock, new Vector2(34f, 40f), new Vector2(-515f, y + 1f));
                 padlock.gameObject.SetActive(false);
                 questLocks.Add(padlock);
-                questTitles.Add(Text(box, "QuestTitle" + i, 30, new Vector2(960f, 30f), new Vector2(30f, y + 15f), TextAnchor.MiddleLeft));
-                TMP_Text detail = Text(box, "QuestText" + i, 22, new Vector2(960f, 46f), new Vector2(30f, y - 23f), TextAnchor.MiddleLeft);
-                detail.textWrappingMode = TextWrappingModes.Normal;
+                questTitles.Add(Text(box, "QuestTitle" + i, 28, new Vector2(960f, WindowGaps.QuestTitleHeight), new Vector2(30f, y + WindowGaps.QuestTitleHeight * 0.5f), TextAnchor.MiddleLeft));
+                TMP_Text detail = Text(box, "QuestText" + i, 22, new Vector2(960f, WindowGaps.QuestDetailHeight), new Vector2(30f, y - WindowGaps.QuestDetailHeight * 0.5f), TextAnchor.MiddleLeft);
+                detail.enableAutoSizing = false; // 22 points, one line: the requirements are listed with commas
+                detail.textWrappingMode = TextWrappingModes.NoWrap;
+                detail.overflowMode = TextOverflowModes.Ellipsis;
                 questTexts.Add(detail);
             }
             Btn(box, "CloseButton", Texts.Get("common.close"), ButtonSkin.Brown, new Vector2(300f, WindowGaps.Quests.ButtonHeight), new Vector2(0f, WindowGaps.Quests.ButtonY), 42, out _)
@@ -319,17 +326,21 @@ namespace BeaverTown
                 QuestStatus status = village.State.Status(q);
                 string state = status == QuestStatus.Done ? "<color=" + Green + ">" + Texts.Get("quests.done") + "</color>"
                     : status == QuestStatus.Active ? Texts.Get("quests.progress", q.goals.FindAll(g => village.State.Met(g, bridge)).Count, q.goals.Count)
-                    : q.comingSoon ? Texts.Get("quests.lockedSoon") : Texts.Get("quests.locked");
-                questTitles[i].text = (i + 1) + ". " + Texts.Get("quest." + q.id + ".title") + "  -  " + state;
+                    : Texts.Get("quests.locked");
+                // The open quest: its requirements in one line, separated by commas; the reward at the end of the title.
+                string head = (i + 1) + ". " + Texts.Get("quest." + q.id + ".title") + "  -  " + state;
+                if (status != QuestStatus.Done) head += "   <size=80%>" + Reward(q) + "</size>";
+                questTitles[i].text = head;
 
-                var detail = new StringBuilder(Texts.Get("quest." + q.id + ".text"));
+                string detail;
                 if (status == QuestStatus.Active)
                 {
-                    detail.Append("  ");
-                    foreach (Requirement g in q.goals) detail.Append("  ").Append(Paint(village.State.Met(g, bridge), RequirementText(g)));
+                    var goals = new List<string>();
+                    foreach (Requirement g in q.goals) goals.Add(Paint(village.State.Met(g, bridge), RequirementText(g)));
+                    detail = string.Join(Texts.Get("quests.separator"), goals);
                 }
-                if (status != QuestStatus.Done) detail.Append("  ").Append(Reward(q));
-                questTexts[i].text = detail.ToString();
+                else detail = Texts.Get("quest." + q.id + ".text");
+                questTexts[i].text = detail;
                 bool locked = status == QuestStatus.Locked;
                 float[] ink = WindowGaps.QuestLockedInk, back = WindowGaps.QuestLockedBack;
                 Color text = locked ? new Color(ink[0], ink[1], ink[2], 1f) : UiKit.Ink;
