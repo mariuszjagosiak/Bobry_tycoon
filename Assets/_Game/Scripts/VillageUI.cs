@@ -32,10 +32,25 @@ namespace BeaverTown
 
         VillageManager village;
 
-        GameObject plotPanel, questPanel, lodgePanel, sourcePanel;
+        GameObject plotPanel, questPanel, lodgePanel, sourcePanel, constructionPanel;
+        TripManager trips;
+        readonly List<Image> houseImages = new List<Image>();
+        readonly List<Puff> puffs = new List<Puff>();
+        TMP_Text beaversText, housesText;
+        RectTransform lodgeBox;
+        int housesShown;
+        readonly CameraBookmark bookmark = new CameraBookmark();
+        static Sprite puffSprite;
+
+        class Puff
+        {
+            public Image image;
+            public float age;
+        }
         TMP_Text sourceText;
         TMP_Text plotTitle, plotAbout, plotStatus;
         readonly List<TMP_Text> chamberStates = new List<TMP_Text>();
+        readonly List<Image> chamberPlates = new List<Image>();
         readonly List<Image> chamberLocks = new List<Image>(); // the padlock of a chamber that is not open
         Button buildButton;
         readonly List<Line> lines = new List<Line>();
@@ -71,6 +86,7 @@ namespace BeaverTown
             BuildQuestPanel(canvas);
             BuildSourcePanel(canvas);
             BuildLodgePanel(canvas); // over the plot window: its links open it
+            BuildConstructionPanel(canvas); // the last child of the canvas is drawn on top: over the Lodge screen, which it opens from
         }
 
         static GameObject Dim(string name, Transform canvas)
@@ -127,6 +143,9 @@ namespace BeaverTown
 #if UNITY_EDITOR || UNITY_ENABLE_CHECKS
         public bool DevLodgeOpen => lodgePanel != null && lodgePanel.activeInHierarchy;
         public int DevChambers => chamberStates.Count;
+        public int DevHouses => lodgePanel != null && lodgePanel.activeInHierarchy ? houseImages.FindAll(h => h.gameObject.activeSelf).Count : 0;
+        public bool DevConstruction => constructionPanel != null && constructionPanel.activeInHierarchy;
+        public List<KeyValuePair<string, ScreenBox>> DevScreenBoxes => LodgeScreen.Boxes(DevHouses);
         public string DevSourcePanel => sourcePanel != null && sourcePanel.activeInHierarchy && sourceText != null ? sourceText.text : "";
 #endif
 
@@ -199,7 +218,7 @@ namespace BeaverTown
             line.linkLabel.text = Texts.Get("screen." + link.Value);
         }
 
-        // ---- the Great Lodge ----
+        // ---- the Great Lodge: a screen of its own ----
 
         /// <summary>A tap on the Great Lodge on the map.</summary>
         public void ShowLodge()
@@ -209,42 +228,99 @@ namespace BeaverTown
         }
 
         /// <summary>
-        /// The ONE place the "Workshop" and "Academy" links (and the lodge itself) lead through. All chambers
+        /// The ONE place the "Workshop" and "Academy" links (and the lodge itself) lead through. All buildings
         /// are on one screen for now. Change the target here.
         /// </summary>
         public void OpenScreen(VillageScreen screen)
         {
+            Camera view = Camera.main;
+            if (view != null && !lodgePanel.activeSelf) bookmark.Save(view.transform.position.x, view.transform.position.y, view.orthographicSize);
             IsOpen = true;
             lodgePanel.SetActive(true);
+            foreach (Image h in houseImages) h.gameObject.SetActive(false); // every house of the entry comes with dust
+            housesShown = -1;
             RefreshLodge();
         }
 
-        // Back to the plot window if the screen was opened over it.
+        // Back: to the plot window if the screen was opened over it, else to the map, the camera where it was.
         void CloseLodge()
         {
+            constructionPanel.SetActive(false);
             lodgePanel.SetActive(false);
+            foreach (Puff p in puffs) if (p.image != null) Destroy(p.image.gameObject);
+            puffs.Clear();
+            Camera view = Camera.main;
+            if (bookmark.Restore(out float x, out float y, out float size) && view != null)
+            {
+                view.transform.position = new Vector3(x, y, view.transform.position.z);
+                view.orthographicSize = size;
+            }
             if (!plotPanel.activeSelf) Close();
         }
 
+        static Vector2 Centre(ScreenBox box) => new Vector2(box.X + box.Width * 0.5f, box.Y + box.Height * 0.5f);
+
         void BuildLodgePanel(Transform canvas)
         {
-            lodgePanel = Dim("LodgeDim", canvas);
-            Transform box = UiKit.MakePicture("LodgePanel", lodgePanel.transform, UiSkin.PlainWindow, new Vector2(1300f, 940f), Vector2.zero, 80f, true).transform;
-            Text(box, "Title", 56, new Vector2(900f, WindowGaps.LodgeTitleHeight), new Vector2(0f, WindowGaps.LodgeTitleY)).text = Texts.Get("lodge.title");
+            var middle = new Vector2(0.5f, 0.5f);
+            RectTransform back = UiKit.MakeImage("LodgeDim", canvas, new Color(0.13f, 0.2f, 0.19f, 1f), Vector2.zero, middle, Vector2.zero, true);
+            UiKit.Stretch(back);
+            back.gameObject.SetActive(false);
+            lodgePanel = back.gameObject;
+            // The screen itself keeps the size of the reference canvas whatever the shape of the phone; its name is the one the window checks look for.
+            Transform box = UiKit.MakeImage("LodgeScreen", lodgePanel.transform, Color.clear, new Vector2(LodgeScreen.Width, LodgeScreen.Height), middle, Vector2.zero, false);
+            Text(box, "Title", (int)LodgeScreen.TitleFont, LodgeScreen.Title(), Centre).text = Texts.Get("lodge.title");
             List<ChamberDef> chambers = VillageDefaults.Chambers();
             for (int i = 0; i < chambers.Count; i++)
             {
-                float y = WindowGaps.LodgeFirstRow - i * 150f;
+                ScreenBox tile = LodgeScreen.Tile(i);
                 string key = "chamber." + chambers[i].id;
-                Text(box, "Name" + i, 40, new Vector2(560f, 50f), new Vector2(-270f, y + 30f), TextAnchor.MiddleLeft).text = Texts.Get(key);
-                // A chamber that is closed says what opens it, with a padlock at the end of the line.
-                chamberStates.Add(Text(box, "State" + i, 32, new Vector2(520f, 50f), new Vector2(262f, y + 30f), TextAnchor.MiddleRight));
-                Image lodgeLock = UiKit.MakePicture("ChamberLock" + i, box, UiSkin.Padlock, new Vector2(34f, 40f), new Vector2(548f, y + 30f));
-                chamberLocks.Add(lodgeLock);
-                Text(box, "About" + i, 30, new Vector2(820f, 46f), new Vector2(-140f, y - 25f), TextAnchor.MiddleLeft).text = Texts.Get(key + ".about");
+                Image plate = UiKit.MakePicture("Building" + i, box, UiSkin.PlainWindow, new Vector2(tile.Width, tile.Height), Centre(tile), 30f, true);
+                var button = plate.gameObject.AddComponent<Button>();
+                button.targetGraphic = plate;
+                int index = i;
+                button.onClick.AddListener(() => OpenBuilding(index));
+                chamberPlates.Add(plate);
+                Text(plate.transform, "Name" + i, LodgeScreen.NameFont, new Vector2(tile.Width - 40f, 90f), new Vector2(0f, 60f)).text = Texts.Get(key);
+                chamberStates.Add(Text(plate.transform, "State" + i, LodgeScreen.StateFont, new Vector2(tile.Width - 40f, 90f), new Vector2(0f, -50f)));
+                chamberLocks.Add(UiKit.MakePicture("ChamberLock" + i, plate.transform, UiSkin.Padlock, new Vector2(52f, 62f), new Vector2(tile.Width * 0.5f - 52f, tile.Height * 0.5f - 62f)));
             }
-            Btn(box, "CloseButton", Texts.Get("common.close"), ButtonSkin.Brown, new Vector2(300f, WindowGaps.Lodge.ButtonHeight), new Vector2(0f, WindowGaps.Lodge.ButtonY), 42, out _)
+            Btn(box, "BackButton", Texts.Get("lodge.back"), ButtonSkin.Brown, new Vector2(LodgeScreen.BackWidth, LodgeScreen.BackHeight), Centre(LodgeScreen.Back()), 54, out _)
                 .onClick.AddListener(CloseLodge);
+            // Dark letters on a paper plate, as on the windows: no outline, a strong contrast.
+            UiKit.MakePicture("BeaversPlate", box, UiSkin.PlainWindow, new Vector2(LodgeScreen.LabelWidth, LodgeScreen.LabelHeight), Centre(LodgeScreen.Beavers()), 20f);
+            UiKit.MakePicture("HousesPlate", box, UiSkin.PlainWindow, new Vector2(LodgeScreen.LabelWidth, LodgeScreen.LabelHeight), Centre(LodgeScreen.Houses()), 20f);
+            beaversText = Text(box, "Beavers", (int)LodgeScreen.LabelFont, LodgeScreen.Beavers(), Centre);
+            housesText = Text(box, "Houses", (int)LodgeScreen.LabelFont, LodgeScreen.Houses(), Centre);
+            lodgeBox = (RectTransform)box;
+            Sprite house = VillageVisuals.HousePicture(1f);
+            for (int i = 0; i < BaseLayout.MaxHouses; i++)
+            {
+                ScreenBox slot = LodgeScreen.House(i);
+                Image picture = UiKit.MakePicture("BeaverHouse" + i, box, house, new Vector2(slot.Width, slot.Height), Centre(slot));
+                picture.raycastTarget = false; // the houses are not tappable
+                picture.gameObject.SetActive(false);
+                houseImages.Add(picture);
+            }
+        }
+
+        static TMP_Text Text(Transform parent, string name, int size, ScreenBox box, System.Func<ScreenBox, Vector2> centre) =>
+            Text(parent, name, size, new Vector2(box.Width, box.Height), centre(box));
+
+        void OpenBuilding(int index)
+        {
+            ChamberDef chamber = VillageDefaults.Chambers()[index];
+            if (LodgeScreen.StateOf(chamber, village.PlayerLevel, village.LandPercent) != LodgeScreen.Lock.Open) return;
+            constructionPanel.SetActive(true);
+        }
+
+        void BuildConstructionPanel(Transform canvas)
+        {
+            constructionPanel = Dim("ConstructionDim", canvas);
+            Transform box = UiKit.MakePicture("ConstructionPanel", constructionPanel.transform, UiSkin.PlainWindow, new Vector2(WindowGaps.Construction.Width, WindowGaps.Construction.Height), Vector2.zero, 80f, true).transform;
+            Text(box, "Text", 52, new Vector2(620f, 180f), new Vector2(0f, 50f)).text = Texts.Get("lodge.underConstruction");
+            Btn(box, "CloseButton", Texts.Get("common.close"), ButtonSkin.Brown, new Vector2(300f, WindowGaps.Construction.ButtonHeight), new Vector2(0f, WindowGaps.Construction.ButtonY), 42, out _)
+                .onClick.AddListener(() => constructionPanel.SetActive(false));
         }
 
         void RefreshLodge()
@@ -253,11 +329,75 @@ namespace BeaverTown
             int level = village.PlayerLevel, land = village.LandPercent;
             for (int i = 0; i < chambers.Count; i++)
             {
-                ChamberDef c = chambers[i];
-                bool open = c.Open(level, land);
+                LodgeScreen.Lock state = LodgeScreen.StateOf(chambers[i], level, land);
+                bool open = state == LodgeScreen.Lock.Open;
                 chamberLocks[i].gameObject.SetActive(!open);
+                chamberPlates[i].color = open ? Color.white : new Color(0.55f, 0.55f, 0.55f, 1f); // a closed building is dim
                 chamberStates[i].text = Paint(open, open ? Texts.Get("lodge.unlocked")
-                    : c.landPercent > 0 ? Texts.Get("lodge.lockedLand", c.landPercent) : Texts.Get("lodge.lockedLevel", c.playerLevel));
+                    : state == LodgeScreen.Lock.Level ? Texts.Get("lodge.lockedLevel", chambers[i].playerLevel) : Texts.Get("lodge.locked"));
+            }
+            // The screen is laid out for 1920 x 1080 and made smaller when the phone shows less (a long, low screen): all of it is always seen.
+            var area = ((RectTransform)lodgePanel.transform).rect;
+            float fit = Mathf.Min(1f, area.width / LodgeScreen.Width, area.height / LodgeScreen.Height);
+            if (fit > 0f) lodgeBox.localScale = new Vector3(fit, fit, 1f);
+            if (trips == null) trips = FindAnyObjectByType<TripManager>();
+            int beavers = trips != null && trips.Logic != null ? trips.Logic.Beavers.Count : 0;
+            int houses = BaseLayout.Houses(beavers, trips != null ? trips.BeaversPerHouse : 5);
+            beaversText.text = Texts.Get("lodge.beavers", beavers);
+            housesText.text = Texts.Get("lodge.houses", houses);
+            if (houses != housesShown)
+            {
+                for (int i = 0; i < houseImages.Count; i++)
+                {
+                    bool shows = i < houses;
+                    bool isNew = shows && !houseImages[i].gameObject.activeSelf;
+                    houseImages[i].gameObject.SetActive(shows);
+                    if (isNew) SpawnDust(LodgeScreen.House(i), (RectTransform)houseImages[i].transform.parent);
+                }
+                housesShown = houses;
+            }
+        }
+
+        // A short cloud of dust where a house appears: small round puffs that grow and fade (a few tenths of a second).
+        void SpawnDust(ScreenBox at, RectTransform parent)
+        {
+            if (puffSprite == null)
+            {
+                var texture = new Texture2D(32, 32, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+                for (int y = 0; y < 32; y++)
+                    for (int x = 0; x < 32; x++)
+                    {
+                        float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(16f, 16f)) / 16f;
+                        texture.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Clamp01(1.4f - d * 1.4f)));
+                    }
+                texture.Apply();
+                puffSprite = Sprite.Create(texture, new Rect(0f, 0f, 32f, 32f), new Vector2(0.5f, 0.5f), 100f);
+            }
+            for (int i = 0; i < 5; i++)
+            {
+                Image image = UiKit.MakePicture("Dust" + i, parent, puffSprite, new Vector2(40f, 40f), new Vector2(at.X + at.Width * (0.1f + 0.2f * i), at.Y + 12f));
+                image.raycastTarget = false;
+                image.color = new Color(0.82f, 0.74f, 0.6f, 0.85f);
+                puffs.Add(new Puff { image = image });
+            }
+        }
+
+        void AnimateDust()
+        {
+            for (int i = puffs.Count - 1; i >= 0; i--)
+            {
+                Puff p = puffs[i];
+                p.age += Time.unscaledDeltaTime;
+                float t = p.age / 0.7f;
+                if (p.image == null || t >= 1f)
+                {
+                    if (p.image != null) Destroy(p.image.gameObject);
+                    puffs.RemoveAt(i);
+                    continue;
+                }
+                p.image.rectTransform.sizeDelta = Vector2.one * (40f + 90f * t);
+                p.image.rectTransform.anchoredPosition += new Vector2(0f, 60f * Time.unscaledDeltaTime);
+                p.image.color = new Color(0.82f, 0.74f, 0.6f, 0.85f * (1f - t));
             }
         }
 
@@ -368,6 +508,7 @@ namespace BeaverTown
             plotPanel.SetActive(false);
             questPanel.SetActive(false);
             lodgePanel.SetActive(false);
+            constructionPanel.SetActive(false);
             sourcePanel.SetActive(false);
             shown = null;
             IsOpen = false;
@@ -378,7 +519,7 @@ namespace BeaverTown
             if (!IsOpen) return;
             if (plotPanel.activeSelf && shown != null) RefreshPlot(); // timers and amounts change
             if (questPanel.activeSelf) RefreshQuests();
-            if (lodgePanel.activeSelf) RefreshLodge();
+            if (lodgePanel.activeSelf) { RefreshLodge(); AnimateDust(); }
         }
     }
 }

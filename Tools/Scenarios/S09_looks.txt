@@ -12,7 +12,7 @@ send beavers 2
 expect trips running == 1
 expect trips list overlaps == 0
 screenshot trip_list_free
-close window
+close all windows
 expect not window open
 # Every sign that is locked has a padlock (the sources before bridge 1, the plots that are not open).
 expect locked signs without padlock == 0
@@ -25,7 +25,7 @@ expect hud under window == 0
 expect empty signs visible == 0
 expect empty bubbles visible == 0
 screenshot clay_pit_locked
-close window
+close all windows
 expect not window open
 # The Orders window (its own picture), with the title away from the top bar; no button of the bottom bar shows at its corners.
 tap button:Orders
@@ -37,7 +37,7 @@ expect hud under window == 0
 expect empty signs visible == 0
 expect empty bubbles visible == 0
 screenshot orders_window
-close window
+close all windows
 expect not window open
 expect map texts hidden == 0
 # The Market: the hint over the slider stands clear of the wooden bar between the panels.
@@ -50,7 +50,7 @@ expect hud under window == 0
 expect empty signs visible == 0
 expect empty bubbles visible == 0
 screenshot market_hint
-close window
+close all windows
 expect not window open
 # Quests: the title keeps its distance from the top bar, the requirements are in one line with commas, nothing says "coming soon".
 # The trip of the beginning holds the only task slot of level 1: it ends first, then the bridge is built.
@@ -71,19 +71,18 @@ expect hud under window == 0
 expect empty signs visible == 0
 expect empty bubbles visible == 0
 screenshot quests_requirements
-close window
+close all windows
 expect not window open
-# The Great Lodge window keeps its title away from the top bar; the closed chambers say what opens them, with a padlock.
+# The Great Lodge screen: the closed buildings say what opens them, with a padlock (its layout is checked in S10).
 tap lodge
 expect lodge screen
-expect window title gap == yes
 expect coming soon texts == 0
 expect map texts under window == 0
 expect hud under window == 0
 expect empty signs visible == 0
 expect empty bubbles visible == 0
 screenshot lodge_title
-close window
+close lodge
 expect not window open
 # The Storage window: the map texts (the name of the Great Lodge) do not show through its top bar.
 tap button:Storage
@@ -94,7 +93,7 @@ expect hud under window == 0
 expect empty signs visible == 0
 expect empty bubbles visible == 0
 screenshot storage_no_map_text_on_bar
-close window
+close all windows
 expect not window open
 expect map texts hidden == 0
 # A full storage: the message "Storage full" closes with "close window".
@@ -107,7 +106,7 @@ expect hud under window == 0
 expect empty signs visible == 0
 expect empty bubbles visible == 0
 screenshot storage_full_message
-close window
+close all windows
 expect not window open
 # The signs: long names on two lines, locked signs with a padlock above the writing and no third line, no repeated word on the source signs.
 expect locked signs without padlock == 0

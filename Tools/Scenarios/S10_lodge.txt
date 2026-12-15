@@ -1,0 +1,79 @@
+# The Great Lodge: a screen of its own with four buildings (Academy 3, Workshop 5, Laboratory 7, Factory locked) and the houses of the beavers (one for every 5 beavers, at most 12).
+# The map shows only the house of the beginning. The layout of the map is written to Captures (base_layout_start.txt).
+# "close window" closes one window (Under construction), "close lodge" is Back on the Great Lodge screen.
+reset save
+dump layout start
+grid on
+zoom out
+wait 1
+expect whole map
+screenshot lodge_map_whole_with_grid
+grid off
+focus beaverhome
+expect not window open
+expect beaver houses == 0
+expect plots overlap == 0
+screenshot lodge_map_start_house_only
+
+# Level 1: every building is closed.
+focus lodge
+tap lodge
+expect lodge screen
+expect lodge chambers == 4
+expect window buttons inside frame == yes
+expect map texts under window == 0
+expect hud under window == 0
+expect plots overlap == 0
+expect beaver houses == 1
+screenshot lodge_inside_level_1
+tap button:Building0
+expect not construction window
+
+# Levels 3, 5 and 7 open the Academy, the Workshop and the Laboratory; the Factory stays locked.
+set level 3
+wait 1
+expect plots overlap == 0
+screenshot lodge_inside_level_3
+tap button:Building0
+expect construction window
+expect lodge screen
+expect window buttons inside frame == yes
+screenshot lodge_under_construction_over_screen
+close window
+expect not construction window
+expect lodge screen
+set level 5
+wait 1
+screenshot lodge_inside_level_5
+set level 7
+wait 1
+screenshot lodge_inside_level_7
+tap button:Building3
+expect not construction window
+
+# The houses follow the beavers: 1 to 5 beavers one house, 6 to 10 two, 11 to 15 three.
+set beavers 1
+wait 1
+expect beaver houses == 1
+expect plots overlap == 0
+screenshot lodge_houses_1
+set beavers 6
+wait 1
+expect beaver houses == 2
+expect plots overlap == 0
+expect window buttons inside frame == yes
+screenshot lodge_houses_2
+set beavers 11
+wait 1
+expect beaver houses == 3
+expect plots overlap == 0
+expect window buttons inside frame == yes
+screenshot lodge_houses_3
+
+# Back: the map as it was.
+close lodge
+expect not window open
+expect not lodge screen
+expect map texts under window == 0
+focus lodge
+screenshot lodge_back_on_map

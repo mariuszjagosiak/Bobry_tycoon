@@ -16,7 +16,7 @@ expect hud under window == 0
 expect empty signs visible == 0
 expect market preview overlaps bar == 0
 screenshot market
-close window
+close all windows
 tap button:Storage
 expect window open
 expect window buttons inside frame == yes
@@ -24,7 +24,7 @@ expect map texts under window == 0
 expect hud under window == 0
 expect empty signs visible == 0
 screenshot storage
-close window
+close all windows
 expect not window open
 
 # Trading wood for clay: the market keeps 30 percent.
@@ -56,7 +56,7 @@ expect map texts under window == 0
 expect hud under window == 0
 expect empty signs visible == 0
 screenshot orders
-close window
+close all windows
 deliver order any
 expect xp > $xp0
 
@@ -72,4 +72,4 @@ expect map texts under window == 0
 expect hud under window == 0
 expect empty signs visible == 0
 screenshot storage_full
-close window
+close all windows

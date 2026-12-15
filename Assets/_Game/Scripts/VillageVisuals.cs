@@ -134,7 +134,7 @@ namespace BeaverTown
             }
         }
 
-        static Sprite HousePicture(float height)
+        public static Sprite HousePicture(float height)
         {
             Texture2D texture = SmoothSprites.Load("house_closed");
             byte[] alpha = SmoothSprites.Alpha(texture);
@@ -293,6 +293,29 @@ namespace BeaverTown
         /// The places the list of trips must not cover (world boxes): the doors and the names of the houses and of the Great Lodge,
         /// and the signs. A name stands over its house, so the box reaches 0.7 above it.
         /// </summary>
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
+        /// <summary>Development only: what stands on the map, as world boxes (name, box, source). Signs, or the building where a plot is built, the sources, the Great Lodge.</summary>
+        public static List<KeyValuePair<string, Bounds>> DevBoxes(out List<Bounds> sourceBoxes)
+        {
+            var list = new List<KeyValuePair<string, Bounds>>();
+            sourceBoxes = new List<Bounds>();
+            foreach (PlotSpot p in spots)
+            {
+                if (p.root == null || !p.root.gameObject.activeInHierarchy) continue;
+                SpriteRenderer shown = p.building != null ? p.building : p.board;
+                if (shown != null) list.Add(new KeyValuePair<string, Bounds>("plot " + p.def.id, shown.bounds));
+            }
+            foreach (SourceSpot s in sources)
+            {
+                if (s.board == null) continue;
+                list.Add(new KeyValuePair<string, Bounds>("source " + s.def.id, s.board.bounds));
+                sourceBoxes.Add(s.board.bounds);
+            }
+            if (lodge != null && lodge.picture != null) list.Add(new KeyValuePair<string, Bounds>("great lodge", lodge.picture.bounds));
+            return list;
+        }
+#endif
+
         public static void AddObstacles(List<Bounds> boxes)
         {
             const float Name = 0.7f;

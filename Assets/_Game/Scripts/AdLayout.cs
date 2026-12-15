@@ -172,12 +172,14 @@ namespace BeaverTown
         /// <summary>The colours of a quest that is not open yet: dark letters on a light ground (red, green, blue).</summary>
         public static readonly float[] QuestLockedInk = { 0.20f, 0.10f, 0.03f }, QuestLockedBack = { 1f, 0.94f, 0.80f };
 
-        // The Great Lodge: four chambers from y = 245, the last "about" line ends at 245 - 3 * 150 - 25 - 23.
-        public const float LodgeFirstRow = 245f, LodgeTitleY = 345f, LodgeTitleHeight = 70f;
-        public static readonly WindowSpec Lodge = Plain("LodgePanel", 1300f, 940f, 80f, 84f, LodgeFirstRow - 3f * 150f - 25f - 23f, LodgeTitleY, LodgeTitleHeight, new[] { 0f, 300f });
-
         // The small window of a source that is not open yet: the text ends at 50 - 90.
         public static readonly WindowSpec Source = Plain("SourcePanel", 760f, 440f, 80f, 70f, -40f, 0f, 0f, new[] { 0f, 300f });
+
+        // A building of the Great Lodge that is not ready yet: one sentence, as the window of a source.
+        // The screen of the Great Lodge: all of the reference canvas, no title measured (it is checked as a rectangle).
+        public static readonly WindowSpec LodgeInside = Plain("LodgeScreen", 1920f, 1080f, 0f, 130f, -300f, 0f, 0f, new[] { 0f, 300f });
+
+        public static readonly WindowSpec Construction = Plain("ConstructionPanel", 760f, 440f, 80f, 70f, -40f, 0f, 0f, new[] { 0f, 300f });
 
         // The window of a trip: the row with "-", the number and "+" is the lowest content; the buttons are 100 high.
         public static readonly WindowSpec Trip = Plain("Panel", 1180f, 720f, 85f, 100f, -85f - 55f, 220f, 90f, new[] { -225f, 420f }, new[] { 225f, 420f });
@@ -189,7 +191,7 @@ namespace BeaverTown
             ButtonHeight = 110f, ButtonY = -150f, ContentBottom = 80f - 130f, Buttons = new[] { new[] { -235f, 440f }, new[] { 235f, 440f } }
         };
 
-        public static readonly WindowSpec[] All = { Orders, OrdersEmpty, Market, Storage, Plot, Quests, Lodge, Source, Trip, SaveProblem };
+        public static readonly WindowSpec[] All = { Orders, OrdersEmpty, Market, Storage, Plot, Quests, Construction, LodgeInside, Source, Trip, SaveProblem };
 
         /// <summary>The window of this picture (windows with the name "Panel" differ in height).</summary>
         public static WindowSpec Find(string name, float height)

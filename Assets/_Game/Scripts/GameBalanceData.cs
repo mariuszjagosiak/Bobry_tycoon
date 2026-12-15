@@ -15,6 +15,9 @@ namespace BeaverTown
         [Tooltip("The most beavers the village can have. Later this will depend on the food from farms.")]
         [Min(0)] public int populationCap = 5;
 
+        [Tooltip("How many beavers live in one house: the village shows ceil(beavers / this) houses (at most 12).")]
+        [Min(1)] public int beaversPerHouse = 5;
+
         [Tooltip("How much wood one basic beaver carries on one trip.")]
         [Min(0f)] public double basicBeaverCapacity = 10;
 

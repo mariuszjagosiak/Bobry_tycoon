@@ -66,8 +66,13 @@ namespace BeaverTown
                     }
                 case "add resource": Need<WoodWallet>().Store.AddUpToLimit(Resource(a[0]), Number(a[1])); return null; // as far as the store holds
                 case "tap": return Tap(a[0]);
+                case "set beavers": Need<TripManager>().DevSetBeavers((int)Number(a[0])); return null;
+                case "dump layout": return DumpLayout(a[0]);
                 case "send beavers": return Need<TripWindows>().DevSend((int)Number(a[0]));
-                case "close window": return CloseWindow();
+                case "close window": return CloseWindow(1);
+                case "close all": return CloseWindow(6);
+                case "close lodge": return CloseLodge();
+                case "focus": return Focus(a[0]);
                 case "advance time":
                     if (!ScenarioParser.TryParseSeconds(a[0], out double seconds)) return "'" + a[0] + "' is not a time";
                     GameClock.Clock.DevShift(seconds);
@@ -245,10 +250,11 @@ namespace BeaverTown
         }
 
         // Closes every window that is open (a window over a window too).
-        static string CloseWindow()
+        // One window on top (count 1), or all that can be closed (no Great Lodge screen: "close lodge" is its Back).
+        static string CloseWindow(int most)
         {
             int closed = 0;
-            for (; closed < 6; closed++)
+            for (; closed < most; closed++)
             {
                 List<Button> shown = Visible().Where(b => b.interactable).ToList();
                 int at = WindowClose.Pick(shown.Select(b => b.name).ToList(), shown.Select(LabelOf).ToList(), Texts.Get("common.ok"));
@@ -256,6 +262,35 @@ namespace BeaverTown
                 shown[at].onClick.Invoke();
             }
             return closed > 0 ? null : "ok: no window was open";
+        }
+
+        // Back on the Great Lodge screen.
+        static string CloseLodge()
+        {
+            List<Button> shown = Visible().Where(b => b.interactable).ToList();
+            int at = WindowClose.PickBack(shown.Select(b => b.name).ToList());
+            if (at < 0) return "ok: the Great Lodge screen was not open";
+            shown[at].onClick.Invoke();
+            return null;
+        }
+
+        // The camera on the first house or the Great Lodge, near enough to see the object and its sign ("focus beaverhome", "focus lodge").
+        static string Focus(string what)
+        {
+            SmoothWorld art = SmoothWorld.Instance;
+            if (art == null) return "no map";
+            Vector3 at;
+            float up;
+            switch (what.ToLowerInvariant())
+            {
+                case "beaverhome": at = art.HousePosition; up = 1.2f; break;
+                case "lodge": at = art.WorldPoint(art.Config.greatLodgeSpot.x, art.Config.greatLodgeSpot.y); up = 1.8f; break;
+                default: throw new ScenarioError("focus: beaverhome or lodge, not " + what);
+            }
+            CameraPanner panner = Need<CameraPanner>();
+            panner.DevZoom(1.5f); // the same zoom as "zoom in"
+            panner.DevMoveTo(new Vector2(at.x, at.y + up)); // the middle of the picture, the sign over it is in view
+            return null;
         }
 
         // ---- questions ----
@@ -317,6 +352,9 @@ namespace BeaverTown
                 case "map texts hidden": return WorldText.DevHidden.ToString(CultureInfo.InvariantCulture);
                 case "map texts under window": return Need<HudUI>().DevMapTextsUnderWindow().ToString(CultureInfo.InvariantCulture);
                 case "hud under window": return Need<HudUI>().DevHudUnderWindow().ToString(CultureInfo.InvariantCulture);
+                case "beaver houses": return Need<VillageUI>().DevHouses.ToString(CultureInfo.InvariantCulture);
+                case "construction window": return Bool(Need<VillageUI>().DevConstruction);
+                case "plots overlap": return PlotsOverlap().ToString(CultureInfo.InvariantCulture);
                 case "empty signs visible": return WorldText.DevEmptySigns().ToString(CultureInfo.InvariantCulture);
                 case "empty bubbles visible": return WorldText.DevEmptyBubbles().ToString(CultureInfo.InvariantCulture);
                 case "locked signs without padlock": return LockedWithoutPadlock().ToString(CultureInfo.InvariantCulture);
@@ -430,6 +468,52 @@ namespace BeaverTown
                 return "yes";
             }
             return "no: the market slider is not open";
+        }
+
+        static bool Covers(Bounds a, Bounds b) => a.min.x < b.max.x - 0.01f && b.min.x < a.max.x - 0.01f && a.min.y < b.max.y - 0.01f && b.min.y < a.max.y - 0.01f;
+
+        // Pairs of things that cover each other: on the Great Lodge screen its buildings, texts, Back and houses; on the map the signs and buildings of the plots, the sources and the Great Lodge.
+        static int PlotsOverlap()
+        {
+            var screen = Need<VillageUI>();
+            if (screen.DevLodgeOpen) return LodgeScreen.Overlaps(screen.DevScreenBoxes);
+            var all = VillageVisuals.DevBoxes(out _).Select(p => p.Value).ToList();
+            int count = 0;
+            for (int i = 0; i < all.Count; i++)
+                for (int j = i + 1; j < all.Count; j++)
+                    if (Covers(all[i], all[j])) count++;
+            return count;
+        }
+
+        // The positions of everything on the map, with the squares of the dev grid, in Captures (before and after a change of the layout).
+        static string DumpLayout(string name)
+        {
+            SmoothWorld art = SmoothWorld.Instance;
+            if (art == null) return "no map";
+            WorldConfig config = art.Config;
+            float cell = Mathf.Max(0.5f, config.devGridCell);
+            Rect area = art.WorldBounds;
+            int left = DevGridMath.First(area.xMin, cell), top = DevGridMath.Last(area.yMax, cell);
+            Func<Vector3, string> square = w => DevGridMath.Cell(DevGridMath.First(w.x, cell) - left, top - DevGridMath.Last(w.y, cell));
+            var sb = new System.Text.StringBuilder();
+            Func<string, Vector3, string> line = (what, w) => string.Format(CultureInfo.InvariantCulture, "{0,-28} world ({1:0.00}, {2:0.00}) square {3}\n", what, w.x, w.y, square(w));
+            sb.AppendFormat(CultureInfo.InvariantCulture, "map rows {0}, pixels per unit {1}, grid cell {2}\nworld bounds x {3:0.0}..{4:0.0} y {5:0.0}..{6:0.0}\ncamera start map ({7:0}, {8:0})\n",
+                art.MapRows, config.mapPixelsPerUnit, cell, area.xMin, area.xMax, area.yMin, area.yMax, config.cameraStart.x, config.cameraStart.y);
+            sb.Append(line("start house (feet)", art.HousePosition));
+            sb.Append(line("great lodge (feet)", art.WorldPoint(config.greatLodgeSpot.x, config.greatLodgeSpot.y)));
+            foreach (PlotDef p in VillageDefaults.Plots()) sb.Append(line("plot " + p.id, art.WorldPoint(p.x, p.row)));
+            foreach (SourceDef s in VillageDefaults.Sources()) sb.Append(line("source " + s.id, art.WorldPoint(s.x, s.row)));
+            for (int i = 0; i < (config.bridgeRows != null ? config.bridgeRows.Length : 0); i++)
+            {
+                BridgeSpot b = art.Bridge(i, BridgeDeck.LayoutAspect);
+                sb.Append(line("bridge " + (i + 1), new Vector3(b.CenterX, b.CenterY, 0f)));
+                sb.AppendFormat(CultureInfo.InvariantCulture, "{0,-28} banks at its row: left {1:0} right {2:0} (map pixels)\n", "", art.BankColumn(false, config.bridgeRows[i]), art.BankColumn(true, config.bridgeRows[i]));
+            }
+            foreach (KeyValuePair<string, Bounds> p in VillageVisuals.DevBoxes(out _)) sb.Append(line("box " + p.Key, p.Value.center));
+            Directory.CreateDirectory(DevCapture.Folder);
+            string file = Path.Combine(DevCapture.Folder, "base_layout_" + new string(name.Select(c => char.IsLetterOrDigit(c) || c == '_' ? c : '_').ToArray()) + ".txt");
+            File.WriteAllText(file, sb.ToString());
+            return "ok: " + file;
         }
 
         // The signs that are shown and locked (a source not fetched from yet, a plot that is not open) but have no padlock.

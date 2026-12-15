@@ -37,7 +37,7 @@ expect map texts under window == 0
 expect hud under window == 0
 expect empty signs visible == 0
 screenshot lodge_screen
-close window
+close lodge
 expect not window open
 
 # The links of a plot lead to the same screen.
@@ -50,10 +50,12 @@ expect empty signs visible == 0
 screenshot mouse_house_panel
 tap button:Workshop
 expect lodge screen
+close lodge
 close window
 tap plot:mouse_house
 tap button:Academy
 expect lodge screen
+close lodge
 close window
 expect not window open
 

@@ -417,4 +417,152 @@ namespace BeaverTown
             return completed;
         }
     }
+
+    /// <summary>
+    /// Where the base stands, and the houses of the beavers (no Unity code). Map pixels, rows counted downwards. The plots and the sources
+    /// are in VillageDefaults (one list with their squares of the grid); the houses of the beavers follow the number of beavers.
+    /// </summary>
+    public static class BaseLayout
+    {
+        public const int MaxHouses = 12, Columns = 4;
+        /// <summary>The distance of the places of the houses (map pixels): a house is 237 wide and 215 high, with room for the variation.</summary>
+        public const float ColumnPitch = 300f, RowPitch = 260f;
+        /// <summary>A house is up to this much bigger or smaller, and up to this many pixels away from its place.</summary>
+        public const float ScaleSpread = 0.05f, JitterPixels = 10f;
+
+        /// <summary>Houses of the beavers: ceil(beavers / perHouse), at least the first one, at most MaxHouses.</summary>
+        public static int Houses(int beavers, int perHouse)
+        {
+            int per = Math.Max(1, perHouse);
+            int houses = (Math.Max(0, beavers) + per - 1) / per;
+            return Math.Min(MaxHouses, Math.Max(1, houses));
+        }
+
+        /// <summary>One place of a house: the shift from the first house (feet), and its scale.</summary>
+        public struct HouseSlot { public float Dx, Dy, Scale; }
+
+        static float Noise(int index, int salt)
+        {
+            double v = Math.Sin(index * 12.9898 + salt * 78.233) * 43758.5453;
+            return (float)(v - Math.Floor(v));
+        }
+
+        /// <summary>
+        /// The fixed list of places, always in this order: the first is the first house itself, the others fill a block of four columns
+        /// to the left of it (away from the water) and then the rows below.
+        /// </summary>
+        public static HouseSlot Slot(int index)
+        {
+            if (index <= 0) return new HouseSlot { Scale = 1f };
+            return new HouseSlot
+            {
+                Dx = -(index % Columns) * ColumnPitch + (Noise(index, 1) * 2f - 1f) * JitterPixels,
+                Dy = (index / Columns) * RowPitch + (Noise(index, 2) * 2f - 1f) * JitterPixels,
+                Scale = 1f + (Noise(index, 3) * 2f - 1f) * ScaleSpread
+            };
+        }
+
+        /// <summary>A sign stands in the middle of its square at the bottom (VillageDefaults): its rectangle.</summary>
+        public static MapRect SignRect(float x, float row, float width, float height) => new MapRect(x - width * 0.5f, row - height, x + width * 0.5f, row);
+
+        /// <summary>True if the two cover each other (touching edges is not covering).</summary>
+        public static bool Covers(MapRect a, MapRect b) => a.Near(b, 0f);
+
+        /// <summary>How many pairs of rectangles cover each other.</summary>
+        public static int Overlaps(IList<MapRect> rects)
+        {
+            int count = 0;
+            for (int i = 0; i < rects.Count; i++)
+                for (int j = i + 1; j < rects.Count; j++)
+                    if (Covers(rects[i], rects[j])) count++;
+            return count;
+        }
+    }
+
+    /// <summary>
+    /// The inside of the Great Lodge (no Unity code): one full screen, laid out for the reference canvas 1920 x 1080 from its middle, y upwards.
+    /// Four buildings in a row at the top, the houses of the beavers below, "Beavers" and "Houses" beside them, Back in the top left corner.
+    /// </summary>
+    public static class LodgeScreen
+    {
+        public const float Width = 1920f, Height = 1080f, Margin = 40f;
+        public const float TileWidth = 440f, TileHeight = 330f, TilePitch = 460f, TileY = 170f;
+        /// <summary>The letters on a building: at least 18 percent of its height.</summary>
+        public const int NameFont = 60, StateFont = 60;
+        public const float TitleY = 465f, TitleWidth = 700f, TitleHeight = 90f, TitleFont = 64f;
+        /// <summary>Back: at least 125 canvas units each way (48 dp on a phone), this far from the corner of the safe area.</summary>
+        public const float BackWidth = 240f, BackHeight = 130f, BackMargin = 50f, MinTouch = 125f;
+        public const float HouseWidth = 143f, HouseHeight = 130f, HousePitchX = 190f, HousePitchY = 160f, ClusterX = -250f, ClusterFeetY = -170f;
+        public const float LabelX = 520f, BeaversY = -200f, HousesY = -290f, LabelWidth = 620f, LabelHeight = 80f, LabelFont = 50f;
+
+        public static float TileX(int index) => (index - 1.5f) * TilePitch;
+        public static ScreenBox Tile(int index) => new ScreenBox(TileX(index) - TileWidth * 0.5f, TileY - TileHeight * 0.5f, TileWidth, TileHeight);
+        public static ScreenBox Title() => new ScreenBox(-TitleWidth * 0.5f, TitleY - TitleHeight * 0.5f, TitleWidth, TitleHeight);
+        public static ScreenBox Back() => new ScreenBox(-Width * 0.5f + BackMargin, Height * 0.5f - BackMargin - BackHeight, BackWidth, BackHeight);
+        public static ScreenBox Beavers() => new ScreenBox(LabelX - LabelWidth * 0.5f, BeaversY - LabelHeight * 0.5f, LabelWidth, LabelHeight);
+        public static ScreenBox Houses() => new ScreenBox(LabelX - LabelWidth * 0.5f, HousesY - LabelHeight * 0.5f, LabelWidth, LabelHeight);
+
+        /// <summary>The place of a house on the screen: the 12 places of BaseLayout in four columns and three rows, with their small variation.</summary>
+        public static ScreenBox House(int index)
+        {
+            BaseLayout.HouseSlot s = BaseLayout.Slot(index);
+            int column = index % BaseLayout.Columns, row = index / BaseLayout.Columns;
+            float jitterX = s.Dx + column * BaseLayout.ColumnPitch, jitterY = s.Dy - row * BaseLayout.RowPitch;
+            float w = HouseWidth * s.Scale, h = HouseHeight * s.Scale;
+            float centre = ClusterX + (column - (BaseLayout.Columns - 1) * 0.5f) * HousePitchX + jitterX;
+            return new ScreenBox(centre - w * 0.5f, ClusterFeetY - row * HousePitchY - jitterY, w, h);
+        }
+
+        /// <summary>Everything on the screen with a name, for this many houses.</summary>
+        public static List<KeyValuePair<string, ScreenBox>> Boxes(int houses)
+        {
+            var list = new List<KeyValuePair<string, ScreenBox>>();
+            for (int i = 0; i < 4; i++) list.Add(new KeyValuePair<string, ScreenBox>("building " + i, Tile(i)));
+            list.Add(new KeyValuePair<string, ScreenBox>("title", Title()));
+            list.Add(new KeyValuePair<string, ScreenBox>("back", Back()));
+            list.Add(new KeyValuePair<string, ScreenBox>("beavers", Beavers()));
+            list.Add(new KeyValuePair<string, ScreenBox>("houses", Houses()));
+            for (int i = 0; i < houses; i++) list.Add(new KeyValuePair<string, ScreenBox>("house " + i, House(i)));
+            return list;
+        }
+
+        public static int Overlaps(IList<KeyValuePair<string, ScreenBox>> boxes)
+        {
+            int count = 0;
+            for (int i = 0; i < boxes.Count; i++)
+                for (int j = i + 1; j < boxes.Count; j++)
+                    if (boxes[i].Value.Overlaps(boxes[j].Value)) count++;
+            return count;
+        }
+
+        public enum Lock { Open, Level, Locked }
+
+        /// <summary>A building is open at its level; the Factory also needs the whole land restored, which no game has yet, so it stays locked.</summary>
+        public static Lock StateOf(ChamberDef chamber, int level, int land)
+        {
+            if (chamber.Open(level, land)) return Lock.Open;
+            return level < chamber.playerLevel ? Lock.Level : Lock.Locked;
+        }
+    }
+
+    /// <summary>Where the camera of the map was when a screen opened over it, so that Back puts it there again (no Unity code).</summary>
+    public class CameraBookmark
+    {
+        float x, y, size;
+        bool saved;
+
+        public void Save(float cameraX, float cameraY, float cameraSize)
+        {
+            x = cameraX; y = cameraY; size = cameraSize; saved = true;
+        }
+
+        /// <summary>False when nothing was saved.</summary>
+        public bool Restore(out float cameraX, out float cameraY, out float cameraSize)
+        {
+            cameraX = x; cameraY = y; cameraSize = size;
+            bool was = saved;
+            saved = false;
+            return was;
+        }
+    }
 }

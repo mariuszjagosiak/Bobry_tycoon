@@ -38,6 +38,25 @@ namespace BeaverTown
         public TripLogic Logic => logic;
         public IReadOnlyList<Trip> Trips => logic.Trips;
         public int FreeCount => logic.FreeCount;
+
+        /// <summary>How many beavers share one house (the houses of the village follow the number of beavers).</summary>
+        public int BeaversPerHouse => balance != null ? Mathf.Max(1, balance.beaversPerHouse) : 5;
+
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
+        /// <summary>Scenarios: the village has this many beavers (new ones are basic beavers; only free ones are taken away).</summary>
+        public void DevSetBeavers(int count)
+        {
+            if (logic == null) return;
+            while (logic.Beavers.Count < count)
+            {
+                int id = 0;
+                foreach (Beaver b in logic.Beavers) id = Mathf.Max(id, b.id + 1);
+                logic.Beavers.Add(new Beaver { id = id, capacity = balance.basicBeaverCapacity, buildPower = balance.basicBeaverBuildPower });
+            }
+            for (int i = logic.Beavers.Count - 1; i >= 0 && logic.Beavers.Count > count; i--)
+                if (logic.Beavers[i].IsFree) logic.Beavers.RemoveAt(i);
+        }
+#endif
         public float TripSeconds => Mathf.Max(1f, balance.tripDurationSeconds);
         public float BoostFactor => balance.boostRemainingFactor;
         public double PreviewLoad(int count, ResourceType goods) => logic.PreviewLoad(count) * Share(goods);

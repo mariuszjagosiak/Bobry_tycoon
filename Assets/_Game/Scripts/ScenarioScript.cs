@@ -43,6 +43,15 @@ namespace BeaverTown
     {
         public static readonly string[] Names = { "CloseButton", "CancelButton", "SecondaryButton", "PrimaryButton" };
 
+        public const string Back = "BackButton";
+
+        /// <summary>The Back button of the Great Lodge screen (it is not a window to close: its own command presses it), or -1.</summary>
+        public static int PickBack(IList<string> names)
+        {
+            for (int i = 0; i < names.Count; i++) if (names[i] == Back) return i;
+            return -1;
+        }
+
         /// <summary>The index of the button to press, or -1. A "PrimaryButton" is pressed only if its label is the OK of a message.</summary>
         public static int Pick(IList<string> names, IList<string> labels, string ok)
         {
@@ -61,7 +70,7 @@ namespace BeaverTown
         {
             { "reset save", 0 }, { "restart session", 0 }, { "install save", 1 },
             { "set level", 1 }, { "level up", 0 }, { "add resource", 2 },
-            { "tap", 1 }, { "send beavers", 1 }, { "close window", 0 }, { "advance time", 1 },
+            { "tap", 1 }, { "send beavers", 1 }, { "set beavers", 1 }, { "dump layout", 1 }, { "close window", 0 }, { "close all", 1 }, { "close lodge", 0 }, { "focus", 1 }, { "advance time", 1 },
             { "hide ui", 0 }, { "show ui", 0 }, { "toggle grid", 0 }, { "zoom out", 0 }, { "zoom in", 0 },
             { "screenshot", 1 }, { "build bridge", 2 }, { "build plot", 1 }, { "deliver order", 1 },
             { "trade", 3 }, { "clear banners", 0 }, { "wait", 1 }, { "grid on", 0 }, { "grid off", 0 }, { "show scenarios", 0 }, { "hide scenarios", 0 }, { "mark resources", 0 }, { "camera to", 1 }, { "camera at", 2 }, { "camera back", 0 }
@@ -75,7 +84,7 @@ namespace BeaverTown
             "sign gray", "signs left", "signs right", "button visible", "trips running", "trips duplicates", "trips resource",
             "trips remaining", "beavers free", "beavers walking", "orders count", "orders ready", "market fee", "trade preview",
             "ui hidden", "grid shown", "grid fog overlaps", "grid fog line overlaps", "whole map", "bridge", "window title gap", "market slider",
-            "trips list overlaps", "map texts hidden", "map texts under window", "hud under window", "locked signs without padlock", "empty signs visible", "empty bubbles visible",
+            "trips list overlaps", "map texts hidden", "map texts under window", "hud under window", "locked signs without padlock", "empty signs visible", "empty bubbles visible", "plots overlap", "beaver houses", "construction window",
             "coming soon texts", "market preview overlaps bar"
         };
 

@@ -43,5 +43,5 @@ expect button visible Storage
 expect button visible Quests
 tap tree
 expect window open
-close window
+close all windows
 screenshot ui_back

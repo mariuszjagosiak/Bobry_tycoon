@@ -8,7 +8,7 @@ expect map texts under window == 0
 expect hud under window == 0
 expect empty signs visible == 0
 screenshot quests_window
-close window
+close all windows
 expect not window open
 
 # After the first bridge quest 1 is done and quest 2 is the active one.
@@ -26,5 +26,5 @@ expect map texts under window == 0
 expect hud under window == 0
 expect empty signs visible == 0
 screenshot quests_after_bridge
-close window
+close all windows
 expect not window open

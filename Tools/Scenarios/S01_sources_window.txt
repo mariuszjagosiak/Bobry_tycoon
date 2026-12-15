@@ -9,7 +9,7 @@ expect not window body contains "Fetch"
 remember forest_load = window load
 expect window buttons inside frame == yes
 screenshot forest_window
-close window
+close all windows
 expect not window open
 
 # Before bridge 1 the clay pit and the flint field are grey and give no window of beavers.
@@ -21,7 +21,7 @@ expect window open
 expect source panel contains "bridge"
 expect window buttons inside frame == yes
 screenshot clay_pit_locked
-close window
+close all windows
 
 # After bridge 1 each place has its own window, with a smaller load than the forest.
 add resource wood 100
@@ -38,18 +38,18 @@ expect window load < $forest_load
 remember clay_load = window load
 expect window buttons inside frame == yes
 screenshot clay_window
-close window
+close all windows
 tap flintfield
 expect window title contains "flint field"
 expect window icon == Flint
 expect window load < $clay_load
 screenshot flint_window
-close window
+close all windows
 tap tree
 expect window title contains "forest"
 expect window icon == Wood
 screenshot forest_again
-close window
+close all windows
 tap foresterlodge
 expect window title contains "forest"
-close window
+close all windows
