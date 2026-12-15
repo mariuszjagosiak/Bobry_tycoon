@@ -8,6 +8,8 @@ namespace BeaverTown
     {
         public List<Trip> Arrived;
         public double Stored;
+        /// <summary>The stored amounts by ResourceType.</summary>
+        public double[] StoredBy;
         /// <summary>Something changed (save it).</summary>
         public bool Changed;
     }
@@ -55,6 +57,8 @@ namespace BeaverTown
                         startUtc = t.startUtc,
                         endUtc = t.endUtc,
                         load = t.load,
+                        resource = t.resource,
+                        share = t.share,
                         boosted = t.boosted
                     });
                     maxId = Math.Max(maxId, t.id);
@@ -80,6 +84,8 @@ namespace BeaverTown
                     startUtc = t.startUtc,
                     endUtc = t.endUtc,
                     load = t.load,
+                    resource = t.resource,
+                    share = t.share,
                     boosted = t.boosted
                 });
             }
@@ -209,7 +215,8 @@ namespace BeaverTown
         /// freeSlots = free task slots (0 = error "No free task slot"). On an error nothing changes.
         /// </summary>
         public bool TrySend(int count, long nowUtc, long durationSeconds, out Trip trip, out string error,
-                            int maxBeavers = 0, int freeSlots = int.MaxValue)
+                            int maxBeavers = 0, int freeSlots = int.MaxValue,
+                            ResourceType resource = ResourceType.Wood, double share = 1.0)
         {
             trip = null;
             error = null;
@@ -222,14 +229,15 @@ namespace BeaverTown
             if (free < 1) { error = "all beavers are busy"; return false; }
             if (count > free) { error = "only " + free + " beavers are free"; return false; }
 
-            var newTrip = new Trip { id = NextTripId++, startUtc = nowUtc, endUtc = nowUtc + durationSeconds };
+            if (!(share > 0.0)) share = 1.0;
+            var newTrip = new Trip { id = NextTripId++, startUtc = nowUtc, endUtc = nowUtc + durationSeconds, resource = resource, share = share };
             foreach (Beaver b in Beavers)
             {
                 if (!b.IsFree) continue;
                 if (newTrip.beaverIds.Count >= count) break;
                 b.onTrip = true;
                 newTrip.beaverIds.Add(b.id);
-                newTrip.load += b.capacity;
+                newTrip.load += b.capacity * share;
             }
 
             Trips.Add(newTrip);
@@ -307,9 +315,18 @@ namespace BeaverTown
         /// what does not fit stays with the trip, and the beavers that still hold wood stay busy (the others are
         /// free again). Arrived = the trips that came back now, Stored = the wood to put into the store.
         /// </summary>
+        /// <summary>All trips bring the same resource: room is how much of it fits.</summary>
         public TripDelivery Deliver(double nowUtc, double room, Predicate<Trip> mayCollect = null)
         {
-            var result = new TripDelivery { Arrived = new List<Trip>() };
+            var rooms = new double[ResourceWallet.TypeCount];
+            for (int i = 0; i < rooms.Length; i++) rooms[i] = room;
+            return Deliver(nowUtc, rooms, mayCollect);
+        }
+
+        /// <summary>rooms = how much of each resource (by ResourceType) still fits.</summary>
+        public TripDelivery Deliver(double nowUtc, double[] rooms, Predicate<Trip> mayCollect = null)
+        {
+            var result = new TripDelivery { Arrived = new List<Trip>(), StoredBy = new double[ResourceWallet.TypeCount] };
             var due = Trips.FindAll(t => IsWaiting(t, nowUtc));
             due.Sort((a, b) => a.endUtc != b.endUtc ? a.endUtc.CompareTo(b.endUtc) : a.id.CompareTo(b.id));
             foreach (Trip trip in due)
@@ -322,11 +339,13 @@ namespace BeaverTown
                     result.Arrived.Add(trip);
                     result.Changed = true;
                 }
-                double take = Math.Max(0.0, Math.Min(trip.load, room));
+                int goods = (int)trip.resource;
+                double take = Math.Max(0.0, Math.Min(trip.load, rooms[goods]));
                 if (take > 0.0)
                 {
                     trip.load -= take;
-                    room -= take;
+                    rooms[goods] -= take;
+                    result.StoredBy[goods] += take;
                     result.Stored += take;
                     result.Changed = true;
                 }
@@ -344,7 +363,7 @@ namespace BeaverTown
                     for (int i = 0; i < trip.beaverIds.Count - 1; i++)
                     {
                         Beaver b = FindBeaver(trip.beaverIds[i]);
-                        if (b != null) others += b.capacity;
+                        if (b != null) others += b.capacity * trip.share;
                     }
                     if (others < trip.load - 1e-6) break;
                     Release(trip.beaverIds[trip.beaverIds.Count - 1]);

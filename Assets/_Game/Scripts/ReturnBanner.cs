@@ -15,7 +15,7 @@ namespace BeaverTown
         {
             trips = tripManager;
             hud = screen;
-            trips.WoodReturned += OnWoodReturned;
+            trips.GoodsReturned += OnGoodsReturned;
             trips.StorageWaiting += OnStorageWaiting;
         }
 
@@ -24,9 +24,9 @@ namespace BeaverTown
             if (hud != null) hud.Show(text);
         }
 
-        void OnWoodReturned(double wood, bool animate)
+        void OnGoodsReturned(ResourceType type, double amount, bool animate)
         {
-            Show("Beavers returned: +" + NumberFormatter.Format(wood) + " wood");
+            Show(Texts.Get("trip.returned", NumberFormatter.Format(amount), ResourceNames.Word(type, amount).ToLowerInvariant()));
         }
 
         void OnStorageWaiting() => Show(Texts.Get("trip.waiting"));
@@ -34,7 +34,7 @@ namespace BeaverTown
         void OnDestroy()
         {
             if (trips == null) return;
-            trips.WoodReturned -= OnWoodReturned;
+            trips.GoodsReturned -= OnGoodsReturned;
             trips.StorageWaiting -= OnStorageWaiting;
         }
     }

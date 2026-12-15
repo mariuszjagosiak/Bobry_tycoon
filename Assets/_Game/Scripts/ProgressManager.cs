@@ -189,13 +189,24 @@ namespace BeaverTown
         }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        /// <summary>Debug: adds xp through the normal path (banners, save).</summary>
+        /// <summary>Debug: adds xp through the normal path (the editor menu uses it).</summary>
         public void AddXpDebug(double amount)
         {
             GainXp(amount);
             Debug.Log("Debug: added " + amount + " XP. Level " + Level + ", xp " + xp);
         }
+
+        /// <summary>Debug: one level more, through the normal path (banners, rewards, save).</summary>
+        public void LevelUpDebug()
+        {
+            double amount = DevView.XpToNextLevel(xp, balance.GetXpThresholds(), balance.xpGrowthAfterTable);
+            if (amount > 0.0) GainXp(amount);
+            Debug.Log("Debug: added " + amount + " XP. Level " + Level + ", xp " + xp);
+        }
 #endif
+
+        /// <summary>Experience from outside the orders and bridges (quests).</summary>
+        public void AddXp(double amount) => GainXp(amount);
 
         void GainXp(double amount)
         {

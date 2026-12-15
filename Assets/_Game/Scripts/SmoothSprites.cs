@@ -68,6 +68,35 @@ namespace BeaverTown
             return i >= 0 && i < icons.Length ? icons[i] : null;
         }
 
+        /// <summary>The place of each resource in resource_icons.png (the second picture, the acorn, is not used); -1 = own picture.</summary>
+        public static readonly int[] SheetPlace = { 0, -1, -1, 2, 3, 4, 5 };
+        const int SheetIcons = 6;
+
+        // Art/Smooth/icon_clay.png and icon_flint.png are used if they are there; else a drawn lump or stone.
+        static Sprite OwnIcon(ResourceType type)
+        {
+            Texture2D file = SmoothSprites.Load("icon_" + type.ToString().ToLowerInvariant());
+            if (file != null)
+                return SmoothSprites.Cut(file, new Rect(0, 0, file.width, file.height), new Vector2(0.5f, 0.5f), Mathf.Max(file.width, file.height));
+
+            const int size = 64;
+            bool clay = type == ResourceType.Clay;
+            Color body = clay ? new Color(0.72f, 0.38f, 0.22f) : new Color(0.36f, 0.39f, 0.45f);
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float u = (x + 0.5f) / size * 2f - 1f, v = (y + 0.5f) / size * 2f - 1f;
+                    // A round lump of clay, a sharp stone of flint.
+                    float d = clay ? Mathf.Sqrt(u * u * 0.85f + v * v * 1.6f) : Mathf.Abs(u + v * 0.3f) * 1.25f + Mathf.Abs(v) * 0.85f;
+                    Color c = d > 0.95f ? Color.clear : d > 0.82f ? body * 0.55f : u + 0.3f < v ? Color.Lerp(body, Color.white, 0.3f) : body;
+                    if (d <= 0.95f) c.a = 1f;
+                    texture.SetPixel(x, y, c);
+                }
+            texture.Apply();
+            return SmoothSprites.Cut(texture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
+        }
+
         static void Build()
         {
             icons = new Sprite[0];
@@ -75,15 +104,20 @@ namespace BeaverTown
             byte[] alpha = SmoothSprites.Alpha(texture);
             if (alpha == null) return;
             List<PixelBox> boxes = SpriteCuts.Figures(alpha, texture.width, texture.height, 40, 32);
-            if (boxes.Count != ResourceWallet.TypeCount)
+            if (boxes.Count != SheetIcons)
             {
-                Debug.LogWarning("Smooth art: resource_icons has " + boxes.Count + " icons, expected " + ResourceWallet.TypeCount + ".");
+                Debug.LogWarning("Smooth art: resource_icons has " + boxes.Count + " icons, expected " + SheetIcons + ".");
                 return;
             }
-            icons = new Sprite[boxes.Count];
-            for (int i = 0; i < boxes.Count; i++)
+            icons = new Sprite[ResourceWallet.TypeCount];
+            for (int i = 0; i < icons.Length; i++)
             {
-                PixelBox b = boxes[i];
+                if (SheetPlace[i] < 0)
+                {
+                    icons[i] = OwnIcon((ResourceType)i);
+                    continue;
+                }
+                PixelBox b = boxes[SheetPlace[i]];
                 icons[i] = SmoothSprites.Cut(texture, new Rect(b.X, b.Y, b.Width, b.Height), new Vector2(0.5f, 0.5f),
                                              Mathf.Max(b.Width, b.Height));
             }

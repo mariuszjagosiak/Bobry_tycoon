@@ -1,0 +1,70 @@
+# The signs: sources and the Great Lodge on the left bank, six plots on the right, no old signs.
+reset save
+expect signs left count == 4
+expect signs left contains "Great Lodge"
+expect signs left contains "Forester's Lodge"
+expect signs left contains "Clay Pit"
+expect signs left contains "Flint Field"
+expect not signs left contains "Market"
+expect not signs left contains "Storage"
+expect not signs left contains "Empty plot"
+expect not signs left contains "Academy"
+expect not signs left contains "Workshop"
+add resource wood 100
+build bridge 1 2
+advance time 1h
+wait 2
+expect bridge 1 level >= 1
+expect signs right count == 6
+expect signs right contains "Squirrel's House"
+expect signs right contains "Beaver Burrow"
+expect signs right contains "Mouse House"
+expect signs right contains "Hedgehog House"
+expect signs right contains "Hare House"
+expect signs right contains "Great Willow Dam"
+expect not signs right contains "Market"
+expect not signs right contains "Storage"
+expect not signs right contains "Empty plot"
+expect not signs right contains "Academy"
+expect not signs right contains "Workshop"
+expect not signs right contains "Brickworks"
+
+tap lodge
+expect lodge screen
+expect lodge chambers == 4
+screenshot lodge_screen
+close window
+expect not window open
+
+# The links of a plot lead to the same screen.
+tap plot:mouse_house
+expect window open
+screenshot mouse_house_panel
+tap button:Workshop
+expect lodge screen
+close window
+tap plot:mouse_house
+tap button:Academy
+expect lodge screen
+close window
+expect not window open
+
+# The signs of the sources stay; the sign of a plot goes when its building stands.
+tap claypit
+send beavers 2
+advance time 10m
+wait 1
+expect sign visible clay_pit
+expect sign visible flint_field
+expect sign visible foresters_lodge
+add resource wood 200
+expect sign visible squirrel_house
+build plot squirrel_house
+advance time 10m
+wait 1
+expect plot built squirrel_house
+expect not sign visible squirrel_house
+grid on
+zoom out
+wait 1
+screenshot whole_map_with_grid

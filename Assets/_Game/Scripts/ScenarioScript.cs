@@ -1,0 +1,177 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+
+namespace BeaverTown
+{
+    public enum StepKind { Command, Expect, Remember, Unknown }
+
+    /// <summary>One line of a scenario file.</summary>
+    public class ScenarioStep
+    {
+        public int Line;
+        /// <summary>The line as written (without the comment).</summary>
+        public string Text;
+        public StepKind Kind;
+        /// <summary>Command: the words that name it ("reset save"), lower case.</summary>
+        public string Key;
+        /// <summary>Command: what follows the name. Remember: the query.</summary>
+        public string[] Args = new string[0];
+        /// <summary>Expect: "not" in front.</summary>
+        public bool Not;
+        /// <summary>Expect and remember: the question, as words.</summary>
+        public string[] Query = new string[0];
+        /// <summary>Expect: the comparison ("==", "!=", "&lt;", ... "contains"); empty = the answer must be "true".</summary>
+        public string Op = "";
+        /// <summary>Expect: what to compare with; "$name" is a remembered value.</summary>
+        public string Value = "";
+        /// <summary>Remember: the name. </summary>
+        public string Name = "";
+        /// <summary>Unknown: why the line cannot be run.</summary>
+        public string Error;
+    }
+
+    /// <summary>
+    /// Turns the text of a scenario into steps. One command on a line, "#" starts a comment, "double quotes" keep
+    /// words together. A line that cannot be understood is a step of the kind Unknown (it fails when it is run).
+    /// No Unity code.
+    /// </summary>
+    public static class ScenarioParser
+    {
+        /// <summary>The commands and how many words must follow them at least.</summary>
+        public static readonly Dictionary<string, int> Commands = new Dictionary<string, int>
+        {
+            { "reset save", 0 }, { "restart session", 0 }, { "install save", 1 },
+            { "set level", 1 }, { "level up", 0 }, { "add resource", 2 },
+            { "tap", 1 }, { "send beavers", 1 }, { "close window", 0 }, { "advance time", 1 },
+            { "hide ui", 0 }, { "show ui", 0 }, { "toggle grid", 0 }, { "zoom out", 0 }, { "zoom in", 0 },
+            { "screenshot", 1 }, { "build bridge", 2 }, { "build plot", 1 }, { "deliver order", 1 },
+            { "trade", 3 }, { "clear banners", 0 }, { "wait", 1 }, { "grid on", 0 }, { "grid off", 0 }, { "show scenarios", 0 }, { "hide scenarios", 0 }, { "mark resources", 0 }
+        };
+
+        /// <summary>What a scenario may ask: the beginning of every question the game answers.</summary>
+        public static readonly string[] Questions =
+        {
+            "level", "xp", "resource", "capacity", "traded", "banners", "window open", "window title", "window body", "window icon",
+            "window load", "lodge screen", "lodge chambers", "source panel", "gained", "plot built", "plots built", "plot building", "quest active", "quest done", "sign visible",
+            "sign gray", "signs left", "signs right", "button visible", "trips running", "trips duplicates", "trips resource",
+            "trips remaining", "beavers free", "beavers walking", "orders count", "orders ready", "market fee", "trade preview",
+            "ui hidden", "grid shown", "whole map", "bridge"
+        };
+
+        static readonly string[] Operators = { "==", "!=", "<=", ">=", "<", ">", "contains" };
+
+        public static List<ScenarioStep> Parse(string text)
+        {
+            var steps = new List<ScenarioStep>();
+            string[] lines = (text ?? "").Replace("\r\n", "\n").Split('\n');
+            for (int i = 0; i < lines.Length; i++)
+            {
+                List<string> words = Words(lines[i], out string error);
+                if (words.Count == 0 && error == null) continue;
+                var step = new ScenarioStep { Line = i + 1, Text = string.Join(" ", words) };
+                if (error != null) Fail(step, error);
+                else Fill(step, words);
+                steps.Add(step);
+            }
+            return steps;
+        }
+
+        static void Fail(ScenarioStep step, string why)
+        {
+            step.Kind = StepKind.Unknown;
+            step.Error = why;
+        }
+
+        static void Fill(ScenarioStep step, List<string> words)
+        {
+            string first = words[0].ToLowerInvariant();
+            if (first == "expect") { Expect(step, words); return; }
+            if (first == "remember") { Remember(step, words); return; }
+
+            string key = null;
+            int used = 0;
+            if (words.Count >= 2 && Commands.ContainsKey(first + " " + words[1].ToLowerInvariant())) { key = first + " " + words[1].ToLowerInvariant(); used = 2; }
+            else if (Commands.ContainsKey(first)) { key = first; used = 1; }
+            if (key == null) { Fail(step, "unknown command: " + words[0]); return; }
+            if (words.Count - used < Commands[key]) { Fail(step, "'" + key + "' needs " + Commands[key] + " more word(s)"); return; }
+            step.Kind = StepKind.Command;
+            step.Key = key;
+            step.Args = words.GetRange(used, words.Count - used).ToArray();
+        }
+
+        static void Expect(ScenarioStep step, List<string> words)
+        {
+            int at = 1;
+            if (words.Count > at && words[at].ToLowerInvariant() == "not") { step.Not = true; at++; }
+            int op = -1;
+            for (int i = at; i < words.Count && op < 0; i++)
+                if (Array.IndexOf(Operators, words[i].ToLowerInvariant()) >= 0) op = i;
+            int end = op < 0 ? words.Count : op;
+            if (end <= at) { Fail(step, "expect: what is asked?"); return; }
+            step.Query = words.GetRange(at, end - at).ToArray();
+            if (op >= 0)
+            {
+                if (op + 1 >= words.Count) { Fail(step, "expect: nothing after '" + words[op] + "'"); return; }
+                step.Op = words[op].ToLowerInvariant();
+                step.Value = string.Join(" ", words.GetRange(op + 1, words.Count - op - 1));
+            }
+            step.Kind = StepKind.Expect;
+        }
+
+        static void Remember(ScenarioStep step, List<string> words)
+        {
+            if (words.Count < 4 || words[2] != "=") { Fail(step, "remember: write 'remember NAME = question'"); return; }
+            step.Kind = StepKind.Remember;
+            step.Name = words[1].TrimStart('$').ToLowerInvariant();
+            step.Query = words.GetRange(3, words.Count - 3).ToArray();
+        }
+
+        /// <summary>The words of a line: split at spaces, "quoted words" together, the comment cut off.</summary>
+        public static List<string> Words(string line, out string error)
+        {
+            error = null;
+            var words = new List<string>();
+            var word = new StringBuilder();
+            bool quoted = false, any = false;
+            foreach (char c in line ?? "")
+            {
+                if (c == '"') { quoted = !quoted; any = true; continue; }
+                if (c == '#' && !quoted) break;
+                if (char.IsWhiteSpace(c) && !quoted)
+                {
+                    if (any) words.Add(word.ToString());
+                    word.Clear();
+                    any = false;
+                    continue;
+                }
+                word.Append(c);
+                any = true;
+            }
+            if (quoted) error = "a quote is not closed";
+            if (any) words.Add(word.ToString());
+            return words;
+        }
+
+        /// <summary>"90", "30s", "5m", "2h" in seconds.</summary>
+        public static bool TryParseSeconds(string text, out double seconds)
+        {
+            seconds = 0.0;
+            if (string.IsNullOrEmpty(text)) return false;
+            double factor = 1.0;
+            string number = text;
+            char last = char.ToLowerInvariant(text[text.Length - 1]);
+            if (last == 's' || last == 'm' || last == 'h')
+            {
+                factor = last == 'h' ? 3600.0 : last == 'm' ? 60.0 : 1.0;
+                number = text.Substring(0, text.Length - 1);
+            }
+            if (!double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) || double.IsNaN(value) || value < 0.0) return false;
+            seconds = value * factor;
+            return true;
+        }
+    }
+}
+#endif

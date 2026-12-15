@@ -120,8 +120,8 @@ static class AnimalOrderTests
         AnimalOrderRules rules = B.GetOrderRules();
         // Unity may write a packed list with an "i" after it.
         string text = Regex.Replace(File.ReadAllText(asset).Replace("\r\n", "\n"), "([0-9a-f]{8})i\n", "$1\n");
-        foreach (string line in new[] { "  orderSlots: 3", "  - animal: mouse\n    bridgeLevel: 1\n    gives: 01000000", "  - animal: squirrel\n    bridgeLevel: 1\n    gives: 02000000",
-                                        "  - animal: hedgehog\n    bridgeLevel: 3\n    gives: 030000000400000005000000", "  orderPayments:\n  - resource: 0\n    baseAmount: 20",
+        foreach (string line in new[] { "  orderSlots: 3", "  - animal: mouse\n    bridgeLevel: 1\n    gives: 03000000", "  - animal: squirrel\n    bridgeLevel: 1\n    gives: 03000000",
+                                        "  - animal: hedgehog\n    bridgeLevel: 3\n    gives: 040000000500000006000000", "  orderPayments:\n  - resource: 0\n    baseAmount: 20",
                                         "  orderRewardFactor: 0.85", "  orderAmountPerLevel: 0.08", "  orderXpBase: 10", "  orderXpPerLevel: 0.05",
                                         "  orderCooldownBaseSeconds: 1200", "  orderCooldownPerLevelSeconds: 1200", "  orderCooldownMaxSeconds: 14400",
                                         "  dailyOrderWood: 120", "  dailyOrderXpFactor: 3" })
@@ -145,7 +145,7 @@ static class AnimalOrderTests
             Check(seen.SetEquals(pair.kinds) && twice, "bridge " + pair.bridge + ": only unlocked animals, the same one may come twice");
         }
         var alone = B.GetOrderRules();
-        alone.Species = new List<OrderSpecies> { new OrderSpecies("mouse", 1, ResourceType.Acorns), new OrderSpecies("squirrel", 2, ResourceType.Nuts) };
+        alone.Species = new List<OrderSpecies> { new OrderSpecies("mouse", 1, ResourceType.Nuts), new OrderSpecies("squirrel", 2, ResourceType.Nuts) };
         var mice = OrderBoard.FromSave((IList<OrderSlot>)null, 3);
         mice.RefillAnimals(0, alone, 1, 1, t => 200, new Random(3));
         Check(mice.Slots.All(s => s.animal == "mouse"), "one kind unlocked: all three are mice");
@@ -167,7 +167,7 @@ static class AnimalOrderTests
                 Check(0.85 > 1 - B.marketFee && get.amount >= market.Received(pay.resource, get.resource, pay.amount), "not worse than the market, level " + level);
                 Check(pay.amount <= limit && get.amount <= B.StorageCapacity(get.resource, level), "inside the store");
                 Check(o.xpReward == Math.Round(10 * (1 + 0.05 * (level - 1)) + 1e-9, MidpointRounding.AwayFromZero), "xp at level " + level + ": " + o.xpReward);
-                if (o.animal == "mouse") Check(get.resource == ResourceType.Acorns, "mouse gives acorns");
+                if (o.animal == "mouse") Check(get.resource == ResourceType.Nuts, "mouse gives nuts");
                 if (o.animal == "squirrel") Check(get.resource == ResourceType.Nuts, "squirrel gives nuts");
                 if (o.animal == "hedgehog") hedgehog.Add(get.resource);
             }
@@ -239,7 +239,7 @@ static class AnimalOrderTests
         board.TryBoost(1, 1000, 0.5);
         var data = new SaveData { beavers = new List<Beaver>(), orders = board.ToSave(), xp = 900 };
         string json = SaveCodec.ToJson(data);
-        Check(json.Contains("\"version\": 12") && SaveCodec.TryParse(json, out SaveData back, out _) && SaveCodec.ToJson(back) == json, "orders saved");
+        Check(json.Contains("\"version\": 13") && SaveCodec.TryParse(json, out SaveData back, out _) && SaveCodec.ToJson(back) == json, "orders saved");
         SaveCodec.TryParse(json, out back, out _);
         var loaded = OrderBoard.FromData(back, 3);
         Check(loaded.Slots[0].animal == board.Slots[0].animal && loaded.Slots[0].rewards[0].amount == board.Slots[0].rewards[0].amount && loaded.Slots[2].animal == board.Slots[2].animal, "same orders");
@@ -279,7 +279,7 @@ static class AnimalOrderTests
         var none = Full(1, 1);
         Check(!RefillDaily(none, Noon, 1, 0) && none.DailyDay == 0 && DailyOf(none) == null, "no bridge, no daily order");
         var alone = B.GetOrderRules();
-        alone.Species = new List<OrderSpecies> { new OrderSpecies("mouse", 1, ResourceType.Acorns) };
+        alone.Species = new List<OrderSpecies> { new OrderSpecies("mouse", 1, ResourceType.Nuts) };
         Check(!none.RefillDaily(Noon, alone, 1, 5, t => 200, new Random(1)) && none.Slots.Count == 3 && DailyOf(none) == null, "one kind: the slots stay usual");
 
         // amounts, rewards and xp at many levels, with two and three kinds
@@ -295,9 +295,15 @@ static class AnimalOrderTests
                 Check(animals.Length >= 2 && animals.Distinct().Count() == animals.Length && (bridge >= 3 || !animals.Contains("hedgehog")), "two or more different animals");
                 double want = Math.Min(Math.Round(120 * (1 + 0.08 * (level - 1)) + 1e-9, MidpointRounding.AwayFromZero), B.StorageCapacity(ResourceType.Wood, level));
                 Check(o.requirements.Single().resource == ResourceType.Wood && o.requirements[0].amount == want, "wood at level " + level);
-                Check(o.rewards.Count == animals.Length, "a reward of each animal");
+                // Animals with the same gift (mouse and squirrel: nuts) share one line.
+                Check(o.rewards.Count >= 1 && o.rewards.Count <= animals.Length && o.rewards.Select(r => r.resource).Distinct().Count() == o.rewards.Count,
+                      "one line for each gift");
                 foreach (var r in o.rewards)
-                    Check(r.amount == Math.Max(1, Math.Min(Math.Floor(0.85 * want / animals.Length / market.Value(r.resource) + 1e-9), B.StorageCapacity(r.resource, level))), "equal share, rounded down");
+                {
+                    double cap = B.StorageCapacity(r.resource, level);
+                    double share = Math.Max(1, Math.Min(Math.Floor(0.85 * want / animals.Length / market.Value(r.resource) + 1e-9), cap));
+                    Check(Enumerable.Range(1, animals.Length).Any(k => r.amount == Math.Max(1, Math.Min(k * share, Math.Floor(cap)))), "equal shares, rounded down");
+                }
                 Check(o.rewards.Sum(r => r.amount * market.Value(r.resource)) <= 0.85 * want + 1e-9, "worth at most 0.85 of the wood");
                 Check(o.xpReward == 3 * rules.Xp(level), "three times the usual xp");
             }
@@ -309,7 +315,7 @@ static class AnimalOrderTests
         Check(DailyOf(small).requirements[0].amount == 60 && DailyOf(small).rewards.All(r => r.amount >= 1 && r.amount <= 2), "cut to the limit");
         var tiny = Full(1, 1);
         RefillDaily(tiny, Noon, 1, 1, 1, t => t == ResourceType.Wood ? 1 : 200);
-        Check(DailyOf(tiny).rewards.All(r => r.amount == 1), "at least one of each");
+        Check(DailyOf(tiny).rewards.All(r => r.amount >= 1 && r.amount <= 2), "at least one of each gift");
 
         // a waiting slot is taken first: the one that would wait longest
         var waiting = Full(1, 1);
@@ -404,7 +410,7 @@ static class AnimalOrderTests
         Check(RefillDaily(board, Noon, 1, 1) && board.Slots.Count(s => s.daily) == 1, "and a new daily one today");
         var data = new SaveData { beavers = new List<Beaver>() };
         board.WriteTo(data);
-        Check(SaveCodec.TryParse(SaveCodec.ToJson(data), out SaveData again, out _) && again.version == 12 && again.orders.Count == 3 && again.daily == null, "written with three");
+        Check(SaveCodec.TryParse(SaveCodec.ToJson(data), out SaveData again, out _) && again.version == 13 && again.orders.Count == 3 && again.daily == null, "written with three");
         Check(OrderBoard.FromData(new SaveData { version = 12, orders = a.orders.Concat(a.orders).ToList() }, 3).Slots.Count == 3, "never more than three");
     }
 
@@ -488,10 +494,10 @@ static class AnimalOrderTests
             double limit = B.StorageCapacity(ResourceType.Wood, level);
             double amount = rules.Amount(rules.Payments[0], level, limit), daily = rules.DailyWood(level, limit);
             Console.WriteLine("TABLE level " + level + " cooldown " + rules.Cooldown(level) + " wood " + amount
-                              + " acorns " + rules.Reward(ResourceType.Wood, amount, ResourceType.Acorns, limit) + " xp " + rules.Xp(level)
+                              + " acorns " + rules.Reward(ResourceType.Wood, amount, ResourceType.Nuts, limit) + " xp " + rules.Xp(level)
                               + " | daily wood " + daily + " nuts " + rules.DailyReward(daily, 2, ResourceType.Nuts, limit)
                               + " apples " + rules.DailyReward(daily, 2, ResourceType.Apples, limit)
-                              + " | three " + rules.DailyReward(daily, 3, ResourceType.Acorns, limit) + "/" + rules.DailyReward(daily, 3, ResourceType.Nuts, limit) + "/" + rules.DailyReward(daily, 3, ResourceType.Apples, limit)
+                              + " | three " + rules.DailyReward(daily, 3, ResourceType.Nuts, limit) + "/" + rules.DailyReward(daily, 3, ResourceType.Nuts, limit) + "/" + rules.DailyReward(daily, 3, ResourceType.Apples, limit)
                               + " xp " + rules.DailyXp(level));
         }
     }
@@ -567,7 +573,7 @@ static class AnimalOrderTests
         Check(same[3] < 300, "three kinds: three alike " + same[3]);
 
         var alone = B.GetOrderRules();
-        alone.Species = new List<OrderSpecies> { new OrderSpecies("mouse", 1, ResourceType.Acorns) };
+        alone.Species = new List<OrderSpecies> { new OrderSpecies("mouse", 1, ResourceType.Nuts) };
         alone.RepeatWeight = 0;
         var mouse = OrderBoard.FromSave((IList<OrderSlot>)null, 3);
         mouse.RefillAnimals(0, alone, 1, 1, t => 200, random);

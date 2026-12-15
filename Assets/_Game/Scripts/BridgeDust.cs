@@ -9,7 +9,7 @@ namespace BeaverTown
     /// </summary>
     public class BridgeDust : MonoBehaviour
     {
-        const int Order = 6; // over the bridge and the animals, under the beavers
+        const int Order = 9; // over the bridge, the walkers and the front rail
 
         class Puff
         {
@@ -40,6 +40,13 @@ namespace BeaverTown
         }
 
         /// <summary>Call every frame while there is building dust (DustGate).</summary>
+        /// <summary>Where the puffs start: the picture of the bridge.</summary>
+        public void Area(Rect area)
+        {
+            min = area.min;
+            max = area.max;
+        }
+
         public void Build(float buildProgress)
         {
             if (!building)

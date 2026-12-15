@@ -1,0 +1,382 @@
+using System.Collections;
+using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+
+namespace BeaverTown
+{
+    /// <summary>
+    /// The plots on the map: a sign on each, the finished building, the beaver that walks over to build it, the
+    /// Great Lodge, and
+    /// the fog over the far bank until the first bridge stands. All created by code; nothing is in the scene.
+    /// </summary>
+    public class VillageVisuals : MonoBehaviour
+    {
+        /// <summary>What a tap on a plot gives (TapCandidate.Target).</summary>
+        public class PlotSpot
+        {
+            public PlotDef def;
+            public Transform root;
+            public Transform sign;
+            public SpriteRenderer board;
+            public TMP_Text label;
+            public SpriteRenderer building;
+            public GameObject builder;
+            public NavObstacle post;
+        }
+
+        /// <summary>What a tap on the Great Lodge gives (TapCandidate.Target).</summary>
+        public class LodgeSpot
+        {
+            public SpriteRenderer picture;
+        }
+
+        static LodgeSpot lodge;
+
+        /// <summary>What a tap on the sign of a source gives (TapCandidate.Target).</summary>
+        public class SourceSpot
+        {
+            public SourceDef def;
+            public Transform root;
+            public SpriteRenderer board;
+            public TMP_Text label;
+        }
+
+        static readonly List<SourceSpot> sources = new List<SourceSpot>();
+        static TripManager trips; // says which resources can be fetched now
+
+        /// <summary>Trips can fetch the resource of this source now (after bridge 1 for clay and flint).</summary>
+        public static bool Fetches(SourceDef def) => trips != null && trips.CanFetch(def.goods);
+
+        const float BasicSignHeight = 1.3f;
+        const float FieldWidth = 0.85f * 1220f / 1230f, FieldHeight = 0.70f * 475f / 1100f, FieldMiddle = 0.651f;
+        const int FogOrder = 28500;
+        const float FogSoft = 1.2f;   // the soft left edge of the fog, world units
+        const float FogSeconds = 1.5f;
+        const float RefreshSeconds = 0.25f;
+
+        static readonly Color FogColor = new Color(0.86f, 0.92f, 0.95f, 1f);
+        static readonly List<PlotSpot> spots = new List<PlotSpot>();
+
+        public static IEnumerable<PlotSpot> Plots => spots;
+        public static IEnumerable<SourceSpot> Sources => sources;
+        public static LodgeSpot Lodge => lodge;
+        public static PlotSpot FindPlot(string id) => spots.Find(s => s.def.id == id);
+        public static SourceSpot FindSource(string id) => sources.Find(s => s.def.id == id);
+
+        VillageManager village;
+        SmoothWorld art;
+        float signHeight, signWidth;
+        float nextRefresh;
+
+        Transform fog;
+        SpriteRenderer fogEdge, fogBody;
+        TMP_Text fogLabel;
+        float fogAlpha = 1f;
+        bool firstLook = true;
+
+        public void Init(VillageManager manager, Transform world)
+        {
+            village = manager;
+            art = SmoothWorld.Instance;
+            spots.Clear();
+            sources.Clear();
+            lodge = null;
+            trips = FindAnyObjectByType<TripManager>();
+            if (art == null) return;
+            signHeight = BasicSignHeight * art.Config.signScale;
+            signWidth = signHeight * 1230f / 1100f;
+            foreach (PlotDef def in village.State.Plots) Build(def, world);
+            foreach (SourceDef def in VillageDefaults.Sources()) Build(def, world);
+            BuildLodge(world);
+            BuildFog(world);
+            Refresh();
+        }
+
+        void OnDestroy()
+        {
+            spots.Clear();
+            sources.Clear();
+            lodge = null;
+        }
+
+        // A building of its own, not a plot: for now the picture of the house, bigger, with its name.
+        void BuildLodge(Transform world)
+        {
+            Sprite sprite = HousePicture((float)(art.Config.houseHeightInBeavers * SpriteSheetMath.BeaverHeight) * art.Config.greatLodgeScale);
+            if (sprite == null) return;
+            var root = new GameObject("GreatLodge").transform;
+            root.SetParent(world, false);
+            Vector2 spot = art.Config.greatLodgeSpot;
+            root.position = art.WorldPoint(spot.x, spot.y);
+            lodge = new LodgeSpot { picture = ShapeFactory.Create("Picture", root, sprite, Color.white, Vector2.zero, Vector2.one, 4) };
+            DepthSorted.Add(root.gameObject);
+
+            TMP_Text name = WorldText.Create(world, "GreatLodgeName", Vector2.zero, new Vector2(300f, 40f),
+                new Vector2(0.5f, 0f), TextAnchor.LowerCenter, 16, Texts.Get("lodge.title"), false);
+            name.transform.position = root.position + new Vector3(0f, sprite.bounds.size.y + 0.05f, 0f);
+
+            if (art.Nav != null)
+            {
+                float wide = sprite.bounds.size.x * art.Config.mapPixelsPerUnit;
+                art.Nav.Obstacles.Add(new NavObstacle
+                {
+                    Name = "the Great Lodge", X = spot.x, Y = spot.y - art.Config.houseFootprintDepth * 0.5f,
+                    HalfWidth = wide * 0.4f, HalfHeight = art.Config.houseFootprintDepth * 0.5f
+                });
+            }
+        }
+
+        static Sprite HousePicture(float height)
+        {
+            Texture2D texture = SmoothSprites.Load("house_closed");
+            byte[] alpha = SmoothSprites.Alpha(texture);
+            if (alpha == null || !SpriteCuts.TryBox(alpha, texture.width, texture.height, 0, texture.width, 40, out PixelBox box)) return null;
+            return SmoothSprites.Cut(texture, new Rect(box.X, box.Y, box.Width, box.Height), new Vector2(0.5f, 0f), box.Height / height);
+        }
+
+        void Build(PlotDef def, Transform world)
+        {
+            var spot = new PlotSpot { def = def };
+            spot.root = Signpost("Plot", def.id, def.x, def.row, world, out spot.sign, out spot.board, out spot.label, out spot.post);
+            spots.Add(spot);
+        }
+
+        void Build(SourceDef def, Transform world)
+        {
+            var spot = new SourceSpot { def = def };
+            spot.root = Signpost("Source", def.id, def.x, def.row, world, out _, out spot.board, out spot.label, out _);
+            sources.Add(spot);
+        }
+
+        // A board on a post with its writing, and the ground the post takes from the ways.
+        Transform Signpost(string kind, string id, float x, float row, Transform world, out Transform sign,
+                           out SpriteRenderer picture, out TMP_Text label, out NavObstacle post)
+        {
+            Transform root = new GameObject(kind + "_" + id).transform;
+            root.SetParent(world, false);
+            root.position = art.WorldPoint(x, row);
+
+            sign = new GameObject(kind + "Sign").transform;
+            sign.SetParent(root, false);
+            picture = null;
+            Sprite board = UiSkin.Sign;
+            if (board != null)
+            {
+                float scale = signHeight / board.bounds.size.y;
+                picture = ShapeFactory.Create("SignPicture", sign, board, Color.white, Vector2.zero, new Vector2(scale, scale), 4);
+            }
+            DepthSorted.Add(root.gameObject);
+
+            Vector3 at = root.position + new Vector3(0f, signHeight * FieldMiddle, 0f);
+            var box = new Vector2(signWidth * FieldWidth, signHeight * FieldHeight) * 48f;
+            label = WorldText.Create(world, kind + "Label_" + id, new Vector2(at.x, at.y), box,
+                new Vector2(0.5f, 0.5f), TextAnchor.MiddleCenter, 10, "", false);
+            label.color = UiKit.Ink;
+            UiSkin.Outline(label, true);
+            label.alignment = TextAlignmentOptions.Midline;
+            TMP_FontAsset font = label.font; // the lines stand as close as on the bridge signs
+            if (font != null && font.faceInfo.pointSize > 0)
+                label.lineSpacing = (Readability.SignLine - font.faceInfo.lineHeight / font.faceInfo.pointSize) * 100f;
+
+            post = null;
+            if (art.Nav != null)
+            {
+                post = new NavObstacle
+                {
+                    Name = "a plot sign", X = x, Y = row - art.Config.signPostDepth * 0.5f,
+                    HalfWidth = art.Config.signPostWidth * 0.5f, HalfHeight = art.Config.signPostDepth * 0.5f
+                };
+                art.Nav.Obstacles.Add(post);
+            }
+            return root;
+        }
+
+        // The signs of the sources stay for good: the name and what is dug there; greyed until the place is open.
+        void RefreshSources()
+        {
+            foreach (SourceSpot spot in sources)
+            {
+                string key = "source." + spot.def.id;
+                spot.label.text = Texts.Get(key) + "\n" + Texts.Get(key + ".about");
+                if (spot.board != null) spot.board.color = Fetches(spot.def) ? Color.white : new Color(0.65f, 0.65f, 0.65f, 0.8f);
+                Fit(spot.label);
+            }
+        }
+
+        // ---- fog over the far bank ----
+
+        void BuildFog(Transform world)
+        {
+            // The fog starts right of where the bridges land, so a bridge under construction is seen whole.
+            float left = 0f;
+            int count = art.Config.bridgeRows != null ? art.Config.bridgeRows.Length : 0;
+            for (int i = 0; i < count; i++) left = Mathf.Max(left, art.Bridge(i, BridgeDeck.LayoutAspect).Right);
+            left += 0.2f;
+
+            fog = new GameObject("FarBankFog").transform;
+            fog.SetParent(world, false);
+
+            var ramp = new Texture2D(32, 1, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            for (int x = 0; x < 32; x++) ramp.SetPixel(x, 0, new Color(1f, 1f, 1f, Mathf.SmoothStep(0f, 1f, x / 31f)));
+            ramp.Apply();
+            Sprite edge = Sprite.Create(ramp, new Rect(0, 0, 32, 1), new Vector2(0f, 0.5f), 32f);
+            var white = new Texture2D(4, 4, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            var pixels = new Color32[16];
+            for (int i = 0; i < pixels.Length; i++) pixels[i] = new Color32(255, 255, 255, 255);
+            white.SetPixels32(pixels);
+            white.Apply();
+            Sprite body = Sprite.Create(white, new Rect(0, 0, 4, 4), new Vector2(0f, 0.5f), 4f);
+
+            float ppu = art.Config.mapPixelsPerUnit;
+            float height = art.MapRows / ppu + 4f;
+            float wide = art.WorldBounds.xMax - left + 4f;
+            float middle = art.WorldPoint(0f, art.MapRows * 0.5f).y;
+            fogEdge = ShapeFactory.Create("Edge", fog, edge, FogColor, Vector2.zero, new Vector2(FogSoft, height * 32f), FogOrder);
+            fogEdge.transform.position = new Vector3(left, middle, 0f);
+            fogBody = ShapeFactory.Create("Body", fog, body, FogColor, Vector2.zero, new Vector2(wide, height), FogOrder);
+            fogBody.transform.position = new Vector3(left + FogSoft, middle, 0f);
+
+            fogLabel = WorldText.Create(fog, "FogLabel", Vector2.zero, new Vector2(400f, 80f),
+                new Vector2(0.5f, 0.5f), TextAnchor.MiddleCenter, 16, Texts.Get("village.fog"), false);
+            fogLabel.transform.position = new Vector3(left + FogSoft + 4f, art.WorldPoint(0f, 520f).y, 0f);
+        }
+
+        void UpdateFog()
+        {
+            if (fog == null) return;
+            bool open = village.State.FarBankOpen(village.BridgeLevel);
+            if (firstLook && open) fogAlpha = 0f; // loaded with a bridge: no fading
+            firstLook = false;
+            fogAlpha = Mathf.MoveTowards(fogAlpha, open ? 0f : 1f, Time.deltaTime / FogSeconds);
+            if (fog.gameObject.activeSelf != fogAlpha > 0f) fog.gameObject.SetActive(fogAlpha > 0f);
+            if (fogAlpha <= 0f) return;
+            var color = FogColor;
+            color.a = fogAlpha;
+            fogEdge.color = color;
+            fogBody.color = color;
+            fogLabel.color = new Color(UiKit.Ink.r, UiKit.Ink.g, UiKit.Ink.b, fogAlpha);
+        }
+
+        // ---- the plots ----
+
+        void Update()
+        {
+            if (village == null || art == null) return;
+            UpdateFog();
+            if (Time.unscaledTime < nextRefresh) return;
+            nextRefresh = Time.unscaledTime + RefreshSeconds;
+            Refresh();
+        }
+
+        void Refresh()
+        {
+            RefreshSources();
+            bool farOpen = village.State.FarBankOpen(village.BridgeLevel);
+            foreach (PlotSpot spot in spots)
+            {
+                PlotDef def = spot.def;
+                PlotData plot = village.State.Plot(def.id);
+                bool seen = def.bridgeLevel == 0 || farOpen;
+                if (spot.root.gameObject.activeSelf != seen) spot.root.gameObject.SetActive(seen);
+                spot.label.gameObject.SetActive(seen);
+                if (!seen) continue;
+
+                bool built = plot.level > 0;
+                if (built && spot.building == null) ShowBuilding(spot);
+                if (spot.sign.gameObject.activeSelf == built) spot.sign.gameObject.SetActive(!built);
+                spot.label.enabled = !built;
+                if (spot.board != null) spot.board.color = plot.unlocked ? Color.white : new Color(0.65f, 0.65f, 0.65f, 0.8f);
+
+                string name = Texts.Get("building." + def.id);
+                if (plot.Building) spot.label.text = name + "\n" + TimeFormatter.Format(village.Remaining(plot));
+                else if (def.comingSoon) spot.label.text = name + "\n" + Texts.Get("common.comingSoon");
+                else if (plot.unlocked) spot.label.text = name;
+                else spot.label.text = name + "\n" + Texts.Get("village.lockedSign", def.bridgeLevel);
+                Fit(spot.label);
+
+                if (plot.Building && spot.builder == null) SendBuilder(spot);
+                else if (!plot.Building && spot.builder != null) Destroy(spot.builder);
+            }
+        }
+
+        // The letters as big as on the bridge signs, smaller only if a line is wider than the board; no wrapping.
+        static void Fit(TMP_Text label)
+        {
+            Vector2 box = label.rectTransform.sizeDelta;
+            float perSize = label.GetPreferredValues(label.text).x / Mathf.Max(0.01f, label.fontSize);
+            float min = Readability.MinWorldSize(UiSkin.MinTextPixels, Readability.SignTextZoom);
+            float size = Readability.SignFontSize(box.x, box.y, perSize, min);
+            if (Mathf.Abs(label.fontSize - size) > 0.01f) label.fontSize = size;
+        }
+
+        // For now every building is drawn with the picture of the house; the others are smaller and tinted.
+        void ShowBuilding(PlotSpot spot)
+        {
+            bool burrow = spot.def.id == "burrow";
+            float height = (float)(art.Config.houseHeightInBeavers * SpriteSheetMath.BeaverHeight) * (burrow ? 0.65f : 0.9f);
+            Sprite sprite = HousePicture(height);
+            if (sprite == null) return;
+            Color tint = burrow ? new Color(0.72f, 0.62f, 0.5f, 1f) : Color.white;
+            spot.building = ShapeFactory.Create("Building", spot.root, sprite, tint, Vector2.zero, Vector2.one, 4);
+        }
+
+        // One beaver walks from the house (over the bridge to the far bank) and works beside the sign.
+        void SendBuilder(PlotSpot spot)
+        {
+            var go = new GameObject("PlotBuilder_" + spot.def.id);
+            go.transform.SetParent(spot.root.parent, false);
+            BeaverSpriteAnimator smooth = BeaverSpriteAnimator.Create(go.transform, 7);
+            Sprite old = TripVisuals.Instance != null ? TripVisuals.Instance.BeaverSprite : null;
+            if (smooth == null && old != null) ShapeFactory.Create("Sprite", go.transform, old, Color.white, Vector2.zero, Vector2.one, 7);
+            DepthSorted.Add(go);
+            spot.builder = go;
+
+            Vector3 goal = spot.root.position + new Vector3(-signWidth * 0.5f - 0.3f, -0.15f, 0f);
+            var plot = village.State.Plot(spot.def.id);
+            bool justStarted = plot.buildTotalSeconds - village.Remaining(plot) < 5.0;
+            go.transform.position = justStarted ? art.HousePosition + new Vector3(0f, -0.1f, 0f) : goal;
+            StartCoroutine(Work(go, smooth, goal, justStarted));
+        }
+
+        static IEnumerator Work(GameObject beaver, BeaverSpriteAnimator smooth, Vector3 goal, bool walk)
+        {
+            if (walk)
+            {
+                float seconds = Mathf.Max(1.5f, Vector3.Distance(beaver.transform.position, goal) / 4f);
+                yield return BeaverWalk.Run(beaver.transform, smooth, BeaverState.Walk, beaver.transform.position, goal, true, seconds);
+            }
+            if (beaver != null && smooth != null) smooth.Play(BeaverState.Chop, Vector2.right);
+        }
+
+        public static void AddTapCandidates(Vector2 point, float reach, List<TapCandidate> candidates)
+        {
+            foreach (SourceSpot spot in sources)
+            {
+                Vector3 at = spot.root.position;
+                bool on = Mathf.Abs(point.x - at.x) <= 0.9f + reach * 0.5f && point.y >= at.y - reach && point.y <= at.y + 1.6f + reach;
+                candidates.Add(new TapCandidate(DepthOrder.Of(at.y, 4), on, spot));
+            }
+            if (lodge != null)
+            {
+                Bounds b = lodge.picture.bounds;
+                bool on = Mathf.Abs(point.x - b.center.x) <= b.extents.x + reach * 0.5f && point.y >= b.min.y - reach && point.y <= b.max.y + reach;
+                candidates.Add(new TapCandidate(DepthOrder.Of(b.min.y, 4), on, lodge));
+            }
+            foreach (PlotSpot spot in spots)
+            {
+                if (!spot.root.gameObject.activeSelf) continue;
+                Vector3 foot = spot.root.position;
+                float width = 0.9f, height = 1.6f; // half width and height of a sign
+                if (spot.building != null)
+                {
+                    width = spot.building.bounds.extents.x;
+                    height = spot.building.bounds.size.y;
+                }
+                bool hit = Mathf.Abs(point.x - foot.x) <= width + reach * 0.5f
+                           && point.y >= foot.y - reach && point.y <= foot.y + height + reach;
+                candidates.Add(new TapCandidate(DepthOrder.Of(foot.y, 4), hit, spot));
+            }
+        }
+    }
+}

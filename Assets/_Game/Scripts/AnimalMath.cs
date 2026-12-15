@@ -106,7 +106,7 @@ namespace BeaverTown
         public const int Cells = 4;
         public const int StandCell = 1;
         public const int PayCell = 3;
-        public const int MaxPerBridge = 3;
+        public const int MaxPerBridge = 4;
         public const float WalkFps = 8f;
         static readonly int[] WalkCells = { 0, 1, 2, 1 };
 
@@ -137,7 +137,7 @@ namespace BeaverTown
 
         /// <summary>
         /// Slower animals stay longer, so more of them may be there at once: every toll that had an animal at
-        /// full speed still has one. 3 on a bridge at speed 0.6 become 5.
+        /// full speed still has one. 4 on a bridge at speed 0.6 become 7.
         /// </summary>
         public static int Places(int atFullSpeed, float speedFactor) =>
             (int)Math.Ceiling(atFullSpeed / Math.Max(0.1f, Math.Min(1f, speedFactor)) - 0.001f);

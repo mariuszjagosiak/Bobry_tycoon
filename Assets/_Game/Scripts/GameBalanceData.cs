@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -22,6 +23,16 @@ namespace BeaverTown
 
         [Tooltip("A boost multiplies the remaining time by this number (0.5 = half of the time is left). One boost per trip.")]
         [Range(0f, 1f)] public float boostRemainingFactor = 0.5f;
+
+        [Tooltip("What a trip to the forest can fetch, and how much of its capacity a beaver carries of it (wood 1). A resource also needs a source (resourceUnlockRules). A resource not listed cannot be fetched.")]
+        public List<ExpeditionGood> expeditionGoods = ExpeditionGood.Defaults();
+
+        public double ExpeditionShare(ResourceType type)
+        {
+            foreach (ExpeditionGood g in expeditionGoods != null && expeditionGoods.Count > 0 ? expeditionGoods : ExpeditionGood.Defaults())
+                if (g != null && g.resource == type) return Math.Max(0.0, g.share);
+            return 0.0;
+        }
 
         /// <summary>
         /// The ONE place that tells how many beavers the village may have.
@@ -125,6 +136,16 @@ namespace BeaverTown
         {
             return bridgeLevels != null && bridgeLevels.Count > 0 ? bridgeLevels : BridgeDefaults.Levels();
         }
+
+        [Header("Willow Bend: plots and quests")]
+        [Tooltip("The building plots on their fixed places (x and row in map pixels: the foot of the sign).")]
+        public List<PlotDef> plots = VillageDefaults.Plots();
+
+        [Tooltip("The quests of the land, in order.")]
+        public List<QuestDef> quests = VillageDefaults.Quests();
+
+        public IList<PlotDef> GetPlots() => VillageDefaults.Current(plots);
+        public IList<QuestDef> GetQuests() => VillageDefaults.Current(quests);
 
         [Header("Experience and levels")]
         [Tooltip("TOTAL xp for the levels: the first number is the xp for level 2, the next for level 3 and so on.")]

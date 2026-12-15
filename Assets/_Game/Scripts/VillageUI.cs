@@ -1,0 +1,359 @@
+using System.Collections.Generic;
+using System.Text;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace BeaverTown
+{
+    /// <summary>The chambers the links of a requirement lead to; all are on the Great Lodge screen.</summary>
+    public enum VillageScreen { Workshop, Academy }
+
+    /// <summary>
+    /// The window of a plot (what will stand there and what it needs), the Great Lodge screen with its
+    /// chambers, and the Quests window with its button.
+    /// </summary>
+    public class VillageUI : MonoBehaviour
+    {
+        class Line
+        {
+            public GameObject root;
+            public TMP_Text text;
+            public Button link;
+            public TMP_Text linkLabel;
+            public VillageScreen screen;
+        }
+
+        const int Lines = 7;
+        const string Green = "#1F7A1F";
+
+        public static bool IsOpen { get; private set; }
+
+        VillageManager village;
+
+        GameObject plotPanel, questPanel, lodgePanel, sourcePanel;
+        TMP_Text sourceText;
+        TMP_Text plotTitle, plotAbout, plotStatus;
+        readonly List<TMP_Text> chamberStates = new List<TMP_Text>();
+        Button buildButton;
+        readonly List<Line> lines = new List<Line>();
+        readonly List<TMP_Text> questTitles = new List<TMP_Text>();
+        readonly List<TMP_Text> questTexts = new List<TMP_Text>();
+        PlotDef shown;
+
+        void Awake()
+        {
+            IsOpen = false; // static values can survive between Play sessions
+        }
+
+        void OnDestroy()
+        {
+            IsOpen = false;
+        }
+
+        public void Init(VillageManager manager)
+        {
+            village = manager;
+            UiKit.EnsureEventSystem();
+
+            // Like the storage button: under the order panel, the window above it.
+            Transform buttonCanvas = UiKit.MakeCanvas("QuestsButtonCanvas", transform, 890);
+            Button button = UiKit.MakeButton("QuestsButton", buttonCanvas, Texts.Get("quests.button"), ButtonSkin.Brown,
+                new Vector2(280f, 110f), Vector2.zero, new Vector2(990f, 45f), 46, out _);
+            button.onClick.AddListener(ShowQuests);
+
+            Transform canvas = UiKit.MakeCanvas("VillagePanelCanvas", transform, 960);
+            BuildPlotPanel(canvas);
+            BuildQuestPanel(canvas);
+            BuildSourcePanel(canvas);
+            BuildLodgePanel(canvas); // over the plot window: its links open it
+        }
+
+        static GameObject Dim(string name, Transform canvas)
+        {
+            var center = new Vector2(0.5f, 0.5f);
+            RectTransform dim = UiKit.MakeImage(name, canvas, new Color(0f, 0f, 0f, 0.65f), Vector2.zero, center, Vector2.zero, true);
+            UiKit.Stretch(dim);
+            dim.gameObject.SetActive(false);
+            return dim.gameObject;
+        }
+
+        static TMP_Text Text(Transform parent, string name, int size, Vector2 box, Vector2 position, TextAnchor anchor = TextAnchor.MiddleCenter)
+        {
+            TMP_Text text = UiKit.MakeText(name, parent, "", size, UiKit.Ink, box, new Vector2(0.5f, 0.5f), position, anchor);
+            UiKit.Shrink(text, 18f);
+            return text;
+        }
+
+        static Button Btn(Transform parent, string name, string label, ButtonSkin skin, Vector2 size, Vector2 position, int font, out TMP_Text text)
+        {
+            return UiKit.MakeButton(name, parent, label, skin, size, new Vector2(0.5f, 0.5f), position, font, out text);
+        }
+
+        // ---- the window of a plot ----
+
+        void BuildPlotPanel(Transform canvas)
+        {
+            plotPanel = Dim("PlotDim", canvas);
+            Transform box = UiKit.MakePicture("PlotPanel", plotPanel.transform, UiSkin.PlainWindow, new Vector2(1100f, 880f), Vector2.zero, 80f, true).transform;
+            plotTitle = Text(box, "Title", 56, new Vector2(900f, 70f), new Vector2(0f, 330f));
+            plotAbout = Text(box, "About", 34, new Vector2(900f, 90f), new Vector2(0f, 250f));
+            for (int i = 0; i < Lines; i++)
+            {
+                var line = new Line();
+                RectTransform row = UiKit.MakeImage("Requirement" + i, box, Color.clear, new Vector2(900f, 64f),
+                                                    new Vector2(0.5f, 0.5f), new Vector2(0f, 165f - i * 66f), false);
+                line.root = row.gameObject;
+                line.text = Text(row, "Text", 36, new Vector2(620f, 60f), new Vector2(-130f, 0f), TextAnchor.MiddleLeft);
+                line.link = Btn(row, "Link", "", ButtonSkin.Green, new Vector2(240f, 60f), new Vector2(320f, 0f), 30, out line.linkLabel);
+                Line captured = line;
+                line.link.onClick.AddListener(() => OpenScreen(captured.screen));
+                lines.Add(line);
+            }
+            plotStatus = Text(box, "Status", 34, new Vector2(900f, 50f), new Vector2(0f, -265f));
+            buildButton = Btn(box, "BuildButton", Texts.Get("village.build"), ButtonSkin.Green, new Vector2(340f, WindowGaps.PlotButtonsHeight), new Vector2(-190f, WindowGaps.PlotButtonsY), 44, out _);
+            buildButton.onClick.AddListener(() =>
+            {
+                if (shown != null && village.TryBuild(shown.id)) Close();
+            });
+            Btn(box, "CloseButton", Texts.Get("common.close"), ButtonSkin.Brown, new Vector2(340f, WindowGaps.PlotButtonsHeight), new Vector2(190f, WindowGaps.PlotButtonsY), 44, out _)
+                .onClick.AddListener(Close);
+        }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        public bool DevLodgeOpen => lodgePanel != null && lodgePanel.activeInHierarchy;
+        public int DevChambers => chamberStates.Count;
+        public string DevSourcePanel => sourcePanel != null && sourcePanel.activeInHierarchy && sourceText != null ? sourceText.text : "";
+#endif
+
+        public void ShowPlot(PlotDef def)
+        {
+            if (def == null || AnotherOpen()) return;
+            shown = def;
+            IsOpen = true;
+            plotPanel.SetActive(true);
+            RefreshPlot();
+        }
+
+        string RequirementText(Requirement r)
+        {
+            switch (r.kind)
+            {
+                case RequirementKind.BridgeLevel: return Texts.Get("need.bridge", r.level);
+                case RequirementKind.Building: return Texts.Get("need.building", Texts.Get("building." + r.name), r.level);
+                case RequirementKind.Profession: return Texts.Get("need.profession", Texts.Get("profession." + r.name));
+                case RequirementKind.Invention: return Texts.Get("need.invention", Texts.Get("invention." + r.name));
+                default: return Texts.Get("event." + r.name);
+            }
+        }
+
+        static string Paint(bool met, string text) => "<color=" + (met ? Green : CostText.Red) + ">" + text + "</color>";
+
+        void RefreshPlot()
+        {
+            PlotDef def = shown;
+            PlotData plot = village.State.Plot(def.id);
+            int bridge = village.BridgeLevel;
+            plotTitle.text = Texts.Get("building." + def.id);
+            plotAbout.text = Texts.Get("building." + def.id + ".about");
+
+            int used = 0;
+            if (def.bridgeLevel > 0) Set(used++, Paint(bridge >= def.bridgeLevel, Texts.Get("need.bridge", def.bridgeLevel)), null);
+            foreach (OrderRequirement c in def.cost)
+            {
+                double have = village.Store.Get(c.resource);
+                Set(used++, Paint(plot.Building || plot.level > 0 || have >= c.amount,
+                    c.resource + ": " + NumberFormatter.Format(have) + " / " + NumberFormatter.Format(c.amount)), null);
+            }
+            foreach (Requirement r in def.requirements)
+            {
+                VillageScreen? link = r.kind == RequirementKind.Invention ? VillageScreen.Workshop
+                                    : r.kind == RequirementKind.Profession ? VillageScreen.Academy : (VillageScreen?)null;
+                Set(used++, Paint(village.State.Met(r, bridge), RequirementText(r)), link);
+            }
+            for (int i = used; i < lines.Count; i++) lines[i].root.SetActive(false);
+
+            string why = village.State.WhyNotBuild(def, village.Store, bridge);
+            plotStatus.text = plot.Building ? Texts.Get("village.building", TimeFormatter.Format(village.Remaining(plot)))
+                : plot.level > 0 ? Texts.Get("village.built")
+                : !plot.unlocked ? Texts.Get("village.locked", def.bridgeLevel)
+                : def.comingSoon ? Texts.Get("common.comingSoon") : "";
+            bool nothingToBuild = def.comingSoon && def.cost.Count == 0;
+            buildButton.gameObject.SetActive(plot.level == 0 && !plot.Building && !nothingToBuild);
+            buildButton.interactable = why == null;
+        }
+
+        void Set(int i, string text, VillageScreen? link)
+        {
+            if (i >= lines.Count) return;
+            Line line = lines[i];
+            line.root.SetActive(true);
+            line.text.text = text;
+            line.link.gameObject.SetActive(link != null);
+            if (link == null) return;
+            line.screen = link.Value;
+            line.linkLabel.text = Texts.Get("screen." + link.Value);
+        }
+
+        // ---- the Great Lodge ----
+
+        /// <summary>A tap on the Great Lodge on the map.</summary>
+        public void ShowLodge()
+        {
+            if (IsOpen || AnotherOpen()) return;
+            OpenScreen(VillageScreen.Academy);
+        }
+
+        /// <summary>
+        /// The ONE place the "Workshop" and "Academy" links (and the lodge itself) lead through. All chambers
+        /// are on one screen for now. Change the target here.
+        /// </summary>
+        public void OpenScreen(VillageScreen screen)
+        {
+            IsOpen = true;
+            lodgePanel.SetActive(true);
+            RefreshLodge();
+        }
+
+        // Back to the plot window if the screen was opened over it.
+        void CloseLodge()
+        {
+            lodgePanel.SetActive(false);
+            if (!plotPanel.activeSelf) Close();
+        }
+
+        void BuildLodgePanel(Transform canvas)
+        {
+            lodgePanel = Dim("LodgeDim", canvas);
+            Transform box = UiKit.MakePicture("LodgePanel", lodgePanel.transform, UiSkin.PlainWindow, new Vector2(1300f, 940f), Vector2.zero, 80f, true).transform;
+            Text(box, "Title", 56, new Vector2(900f, 70f), new Vector2(0f, 375f)).text = Texts.Get("lodge.title");
+            List<ChamberDef> chambers = VillageDefaults.Chambers();
+            for (int i = 0; i < chambers.Count; i++)
+            {
+                float y = 265f - i * 150f;
+                string key = "chamber." + chambers[i].id;
+                Text(box, "Name" + i, 40, new Vector2(560f, 50f), new Vector2(-270f, y + 30f), TextAnchor.MiddleLeft).text = Texts.Get(key);
+                chamberStates.Add(Text(box, "State" + i, 32, new Vector2(520f, 50f), new Vector2(290f, y + 30f), TextAnchor.MiddleRight));
+                Text(box, "About" + i, 30, new Vector2(820f, 46f), new Vector2(-140f, y - 25f), TextAnchor.MiddleLeft).text = Texts.Get(key + ".about");
+                Text(box, "Soon" + i, 30, new Vector2(250f, 46f), new Vector2(425f, y - 25f), TextAnchor.MiddleRight).text = Texts.Get("common.comingSoon");
+            }
+            Btn(box, "CloseButton", Texts.Get("common.close"), ButtonSkin.Brown, new Vector2(300f, 84f), new Vector2(0f, -375f), 42, out _)
+                .onClick.AddListener(CloseLodge);
+        }
+
+        void RefreshLodge()
+        {
+            List<ChamberDef> chambers = VillageDefaults.Chambers();
+            int level = village.PlayerLevel, land = village.LandPercent;
+            for (int i = 0; i < chambers.Count; i++)
+            {
+                ChamberDef c = chambers[i];
+                bool open = c.Open(level, land);
+                chamberStates[i].text = Paint(open, open ? Texts.Get("lodge.unlocked")
+                    : c.landPercent > 0 ? Texts.Get("lodge.lockedLand", c.landPercent) : Texts.Get("lodge.lockedLevel", c.playerLevel));
+            }
+        }
+
+        // ---- a source that is not open yet ----
+
+        void BuildSourcePanel(Transform canvas)
+        {
+            sourcePanel = Dim("SourceDim", canvas);
+            Transform box = UiKit.MakePicture("SourcePanel", sourcePanel.transform, UiSkin.PlainWindow, new Vector2(760f, 440f), Vector2.zero, 80f, true).transform;
+            sourceText = Text(box, "Text", 52, new Vector2(620f, 180f), new Vector2(0f, 50f));
+            Btn(box, "CloseButton", Texts.Get("common.close"), ButtonSkin.Brown, new Vector2(300f, 90f), new Vector2(0f, -120f), 42, out _)
+                .onClick.AddListener(Close);
+        }
+
+        /// <summary>A tap on a source that trips cannot fetch from yet: the bridge it needs.</summary>
+        public void ShowSource(SourceDef def)
+        {
+            if (def == null || IsOpen || AnotherOpen()) return;
+            IsOpen = true;
+            sourceText.text = Texts.Get("source." + def.id) + "\n" + Texts.Get("village.locked", 1);
+            sourcePanel.SetActive(true);
+        }
+
+        // ---- quests ----
+
+        void BuildQuestPanel(Transform canvas)
+        {
+            questPanel = Dim("QuestDim", canvas);
+            Transform box = UiKit.MakePicture("QuestPanel", questPanel.transform, UiSkin.PlainWindow, new Vector2(1500f, 1000f), Vector2.zero, 80f, true).transform;
+            Text(box, "Title", 52, new Vector2(900f, 64f), new Vector2(0f, 420f)).text = Texts.Get("quests.title");
+            for (int i = 0; i < village.State.Quests.Count; i++)
+            {
+                float y = 340f - i * 92f;
+                questTitles.Add(Text(box, "QuestTitle" + i, 34, new Vector2(1280f, 40f), new Vector2(0f, y + 20f), TextAnchor.MiddleLeft));
+                questTexts.Add(Text(box, "QuestText" + i, 27, new Vector2(1280f, 48f), new Vector2(0f, y - 22f), TextAnchor.MiddleLeft));
+            }
+            Btn(box, "CloseButton", Texts.Get("common.close"), ButtonSkin.Brown, new Vector2(300f, WindowGaps.QuestCloseHeight), new Vector2(0f, WindowGaps.QuestCloseY), 42, out _)
+                .onClick.AddListener(Close);
+        }
+
+        void ShowQuests()
+        {
+            if (IsOpen || AnotherOpen()) return;
+            IsOpen = true;
+            questPanel.SetActive(true);
+            RefreshQuests();
+        }
+
+        void RefreshQuests()
+        {
+            IList<QuestDef> quests = village.State.Quests;
+            int bridge = village.BridgeLevel;
+            for (int i = 0; i < questTitles.Count; i++)
+            {
+                QuestDef q = quests[i];
+                QuestStatus status = village.State.Status(q);
+                string state = status == QuestStatus.Done ? "<color=" + Green + ">" + Texts.Get("quests.done") + "</color>"
+                    : status == QuestStatus.Active ? Texts.Get("quests.progress", q.goals.FindAll(g => village.State.Met(g, bridge)).Count, q.goals.Count)
+                    : q.comingSoon ? Texts.Get("quests.lockedSoon") : Texts.Get("quests.locked");
+                questTitles[i].text = (i + 1) + ". " + Texts.Get("quest." + q.id + ".title") + "  -  " + state;
+
+                var detail = new StringBuilder(Texts.Get("quest." + q.id + ".text"));
+                if (status == QuestStatus.Active)
+                {
+                    detail.Append("  ");
+                    foreach (Requirement g in q.goals) detail.Append("  ").Append(Paint(village.State.Met(g, bridge), RequirementText(g)));
+                }
+                if (status != QuestStatus.Done) detail.Append("  ").Append(Reward(q));
+                questTexts[i].text = detail.ToString();
+                float alpha = status == QuestStatus.Locked ? 0.55f : 1f;
+                questTitles[i].alpha = alpha;
+                questTexts[i].alpha = alpha;
+            }
+        }
+
+        static string Reward(QuestDef q)
+        {
+            var text = new StringBuilder("(+").Append(NumberFormatter.Format(q.xpReward)).Append(" XP");
+            foreach (OrderRequirement r in q.rewards)
+                text.Append(", +").Append(NumberFormatter.Format(r.amount)).Append(' ').Append(r.resource);
+            return text.Append(')').ToString();
+        }
+
+        // ---- shared ----
+
+        static bool AnotherOpen() => TripWindows.IsOpen || ProgressUI.IsOpen || MarketUI.IsOpen || StorageUI.IsOpen;
+
+        void Close()
+        {
+            plotPanel.SetActive(false);
+            questPanel.SetActive(false);
+            lodgePanel.SetActive(false);
+            sourcePanel.SetActive(false);
+            shown = null;
+            IsOpen = false;
+        }
+
+        void Update()
+        {
+            if (!IsOpen) return;
+            if (plotPanel.activeSelf && shown != null) RefreshPlot(); // timers and amounts change
+            if (questPanel.activeSelf) RefreshQuests();
+            if (lodgePanel.activeSelf) RefreshLodge();
+        }
+    }
+}

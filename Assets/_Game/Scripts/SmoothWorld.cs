@@ -53,6 +53,7 @@ namespace BeaverTown
             Instance = this;
             Config = Resources.Load<WorldConfig>("WorldConfig");
             if (Config == null) Config = ScriptableObject.CreateInstance<WorldConfig>();
+            WorldMapMath.SetSize(Config.worldRows, Config.worldColumns);
             float ppu = Config.mapPixelsPerUnit;
 
             Transform world = null;
@@ -233,8 +234,18 @@ namespace BeaverTown
             return new Vector2(edge - gap, row);
         }
 
-        /// <summary>The height of the world in map pixels (two maps).</summary>
+        /// <summary>The height of the world in map pixels (all its maps).</summary>
         public float MapRows => WorldMapMath.Rows * mapHeight;
+
+        /// <summary>The borders of the world (world units).</summary>
+        public Rect WorldBounds
+        {
+            get
+            {
+                WorldMapMath.Bounds(mapWidth, mapHeight, Config.mapPixelsPerUnit, out float minX, out float maxX, out float minY, out float maxY);
+                return Rect.MinMaxRect(minX, minY, maxX, maxY);
+            }
+        }
 
         /// <summary>
         /// Where the animals walk: the obstacles of the beavers (also the sign posts there are now), and at least

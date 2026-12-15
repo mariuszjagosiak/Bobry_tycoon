@@ -29,6 +29,7 @@ namespace BeaverTown
             if (fromHouse) BeaverHouse.Pass(); // out of the door
             bool knocked = fromHouse;
 
+            DepthSorted sorted = beaver.GetComponent<DepthSorted>();
             float time = 0f;
             while (beaver != null)
             {
@@ -36,6 +37,13 @@ namespace BeaverTown
                 if (facing.Turn(direction.x, direction.y, time, hysteresis) && smooth != null)
                     smooth.Play(state, new Vector2(facing.X, facing.Y));
                 float hop = smooth != null ? 0f : Mathf.Abs(Mathf.Sin(time * 4f * Mathf.PI)) * 0.06f; // little steps of the old picture
+                float? sortY = null;
+                if (BridgeVisuals.OnDeck(at, out float deckY, out float bridgeY)) // over a bridge: up its ramp
+                {
+                    at.y = deckY;
+                    sortY = bridgeY;
+                }
+                if (sorted != null) sorted.SortY = sortY;
                 beaver.position = at + new Vector3(0f, hop, 0f);
 
                 if (time >= seconds) yield break;

@@ -136,7 +136,7 @@ namespace BeaverTown
         // True if a window is open or the point is on a clickable part of the screen interface.
         static bool OnInterface(Vector2 screen)
         {
-            if (Connection.Stopped || TripWindows.IsOpen || ProgressUI.IsOpen || MarketUI.IsOpen || StorageUI.IsOpen) return true;
+            if (Connection.Stopped || TripWindows.IsOpen || ProgressUI.IsOpen || MarketUI.IsOpen || StorageUI.IsOpen || VillageUI.IsOpen) return true;
             EventSystem events = EventSystem.current;
             if (events == null) return false;
             var data = new PointerEventData(events) { position = screen };

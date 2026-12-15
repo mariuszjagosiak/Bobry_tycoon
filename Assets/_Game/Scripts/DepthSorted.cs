@@ -14,7 +14,10 @@ namespace BeaverTown
         /// <summary>The feet relative to the position of the object (world units).</summary>
         public float FeetOffset;
 
-        public float FeetY => transform.position.y + FeetOffset;
+        /// <summary>Set while the object stands on a bridge: it is sorted with the bridge, not by its feet.</summary>
+        public float? SortY;
+
+        public float FeetY => SortY ?? transform.position.y + FeetOffset;
 
         public static DepthSorted Add(GameObject target, float feetOffset = 0f)
         {

@@ -319,33 +319,66 @@ namespace BeaverTown
     {
         /// <summary>Length of each ramp, as a part of the bridge width.</summary>
         public float rampLength = 0.15f;
-        /// <summary>How much lower the ramp ends, as a part of the bridge picture height.</summary>
-        public float rampDrop = 0.3f;
 
         public BridgeRamp() { }
 
-        public BridgeRamp(float length, float drop)
-        {
-            rampLength = length;
-            rampDrop = drop;
-        }
+        public BridgeRamp(float length) => rampLength = length;
     }
 
-    /// <summary>The height profile of the way over a bridge: ramp up, deck, ramp down (no Unity code).</summary>
-    public static class DeckProfile
+    /// <summary>
+    /// Where the walkers are on a bridge and how its picture lies on the banks (no Unity code). "Above" and
+    /// "below" are picture pixels over or under the ground line: the row where the ramps meet the land.
+    /// </summary>
+    public static class BridgeDeck
     {
-        /// <summary>
-        /// Height of the walking surface as a part of the picture height, at the place u (0 = left end, 1 = right end).
-        /// Beyond the ends it stays at the foot of the ramp (the land).
-        /// </summary>
-        public static float Height(float walkLine, BridgeRamp ramp, float u)
+        /// <summary>Height / width of the strip a bridge takes on the map (banks, signs, ways), whatever its picture.</summary>
+        public const float LayoutAspect = 240f / 1441f;
+        /// <summary>How far from each end the picture goes under the ground, as a part of its width.</summary>
+        public const float Buried = 0.06f;
+        const float TipFade = 0.006f;
+        const float Soft = 4f;
+
+        /// <summary>0 at the ends of the bridge (on land) .. 1 on the flat deck. u: 0 = left end, 1 = right end.</summary>
+        public static float Rise(BridgeRamp ramp, float u)
         {
-            if (ramp == null || ramp.rampLength <= 0f) return walkLine;
             float fromEnd = Math.Max(0f, Math.Min(u, 1f - u));
-            float part = Math.Max(0f, 1f - fromEnd / ramp.rampLength);
-            return walkLine - Math.Max(0f, ramp.rampDrop) * part;
+            if (ramp == null || ramp.rampLength <= 0f) return 1f;
+            return Math.Min(1f, fromEnd / ramp.rampLength);
         }
 
+        /// <summary>The walking surface over the ground line at u.</summary>
+        public static float Above(float deckHeight, BridgeRamp ramp, float u) => deckHeight * Rise(ramp, u);
+
+        /// <summary>
+        /// How much of a pixel of the picture is seen: near the ends the bank lies over what is under the ground.
+        /// groundLine = the ground line over the bottom of the picture; above = the pixel over the ground line.
+        /// </summary>
+        public static float Cover(float u, float above, float groundLine)
+        {
+            float fromEnd = Math.Max(0f, Math.Min(u, 1f - u));
+            if (fromEnd >= Buried) return 1f;
+            float part = fromEnd / Buried;
+            part = part * part * (3f - 2f * part);
+            float cut = -(groundLine + Soft) * part + (float)Math.Sin(u * 900f) * 2f * (1f - part); // a ragged edge
+            return Clamp01((above - cut) / Soft + 0.5f) * Clamp01(fromEnd / TipFade);
+        }
+
+        /// <summary>
+        /// How much of a pixel is drawn once more over the walkers: the front rail or wall of the flat deck, up to
+        /// frontHeight over the ground line (0 = the level has none).
+        /// </summary>
+        public static float Front(float u, BridgeRamp ramp, float above, float frontHeight)
+        {
+            if (frontHeight <= 0f || Rise(ramp, u) < 1f) return 0f;
+            return Clamp01(frontHeight - above + 0.5f);
+        }
+
+        static float Clamp01(float v) => v < 0f ? 0f : v > 1f ? 1f : v;
+    }
+
+    /// <summary>The ramps of the bridge levels (no Unity code).</summary>
+    public static class DeckProfile
+    {
         /// <summary>The ramp of a bridge level (1 = first); higher levels use the last one. Null if there are none.</summary>
         public static BridgeRamp ForLevel(BridgeRamp[] ramps, int level)
         {

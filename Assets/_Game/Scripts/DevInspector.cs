@@ -31,20 +31,29 @@ namespace BeaverTown
         readonly Dictionary<Texture2D, Color32[]> pixels = new Dictionary<Texture2D, Color32[]>();
 
         DevCapture capture;
+        DevGrid grid;
         GameObject panel;
         TMP_Text counter, offlineLabel, noInternetLabel, noAdLabel;
         float nextSlow;
+        ScenarioDriver driver;
+        CameraPanner panner;
+        // The dev view that shows the whole map is farther out than a player may go: what is "on screen" or "too small" there says nothing.
+        bool wideView;
+        TMP_Text scenarioStatus, hideLabel;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Create()
         {
             var go = new GameObject("DevTools");
+            DontDestroyOnLoad(go); // the scenarios load the game again
             go.AddComponent<DevInspector>();
         }
 
         void Start()
         {
             capture = gameObject.AddComponent<DevCapture>();
+            grid = gameObject.AddComponent<DevGrid>();
+            driver = gameObject.AddComponent<ScenarioDriver>();
             BuildPanel();
         }
 
@@ -54,20 +63,22 @@ namespace BeaverTown
             Transform canvas = UiKit.MakeCanvas("DevCanvas", transform, 3100);
             panel = canvas.gameObject;
             var right = new Vector2(1f, 0.5f);
-            RectTransform back = UiKit.MakeImage("DevPanel", canvas, new Color(0f, 0f, 0f, 0.55f), new Vector2(300f, 782f), right, new Vector2(-10f, 0f), true);
+            RectTransform back = UiKit.MakeImage("DevPanel", canvas, new Color(0f, 0f, 0f, 0.55f), new Vector2(300f, 846f), right, new Vector2(-10f, 0f), true);
             var top = new Vector2(0.5f, 1f);
             Add(back, "Record (F9)", -8f, () => capture.Record(false));
             Add(back, "Zoom record (F10)", -72f, () => capture.Record(true));
             Add(back, "Open captures folder", -136f, OpenFolder);
             Add(back, "+500 each resource", -200f, GiveResources);
-            Add(back, "+300 XP", -264f, GiveXp);
+            Add(back, "+1 level up", -264f, LevelUp);
             Add(back, "+1 hour", -328f, () => GameClock.Clock.DevShift(3600.0));
-            counter = UiKit.MakeText("Violations", back, "", 22, Color.white, new Vector2(290f, 60f), top, new Vector2(0f, -716f), TextAnchor.MiddleCenter);
+            counter = UiKit.MakeText("Violations", back, "", 22, Color.white, new Vector2(290f, 60f), top, new Vector2(0f, -780f), TextAnchor.MiddleCenter);
             Add(back, "Open save folder", -392f, OpenSaveFolder);
             offlineLabel = Add(back, "", -456f, () => Toggle(TimeSync.AllowOfflineKey));
             noInternetLabel = Add(back, "", -520f, () => Toggle(TimeSync.NoInternetKey));
             Add(back, "New day (dev)", -584f, () => GameClock.Clock.DevNewDay());
             noAdLabel = Add(back, "", -648f, () => Toggle(FakeRewardedAds.SimulateNoAdKey));
+            Add(back, "Grid (F8)", -712f, () => grid.Toggle());
+            BuildScenarios(back, canvas);
             ShowToggles();
 
             // The small button in the corner folds the whole panel away.
@@ -79,6 +90,70 @@ namespace BeaverTown
                 Fold(back.gameObject);
             });
             Fold(back.gameObject);
+
+            // Beside "Dev", so it can be reached with the panel folded.
+            DevView.UiHidden = false;
+            Button hide = UiKit.MakeButton("HideUiButton", canvas, "Hide UI", ButtonSkin.Brown, new Vector2(150f, 56f), corner,
+                                           new Vector2(-108f, -10f), 24, out hideLabel);
+            hide.onClick.AddListener(() =>
+            {
+                DevView.UiHidden = !DevView.UiHidden;
+                hideLabel.text = DevView.UiHidden ? "Show UI" : "Hide UI";
+            });
+        }
+
+        // The list of the scenario files: folded, opened with "Scenarios", folded again when a run starts.
+        GameObject scenarioList;
+
+        void BuildScenarios(RectTransform back, Transform canvas)
+        {
+            List<string> names = ScenarioDriver.Names();
+            var corner = new Vector2(1f, 1f);
+            float height = 14f + (names.Count + 1) * 50f;
+            RectTransform list = UiKit.MakeImage("ScenarioPanel", canvas, new Color(0f, 0f, 0f, 0.7f), new Vector2(210f, Mathf.Max(80f, height)), corner,
+                                                 new Vector2(-322f, -76f), true);
+            scenarioList = list.gameObject;
+            if (names.Count == 0)
+                UiKit.MakeText("NoScenarios", list, "No files in Tools/Scenarios", 18, Color.white, new Vector2(200f, 60f), new Vector2(0.5f, 1f), new Vector2(0f, -8f), TextAnchor.MiddleCenter);
+            else
+            {
+                AddRun(list, "Run all", -8f, names);
+                for (int i = 0; i < names.Count; i++) AddRun(list, ShortName(names[i]), -58f - i * 50f, new List<string> { names[i] });
+            }
+            scenarioList.SetActive(false);
+            Button open = UiKit.MakeButton("ScenariosButton", canvas, "Scenarios", ButtonSkin.Brown, new Vector2(140f, 56f), corner,
+                                           new Vector2(-266f, -10f), 22, out TMP_Text openLabel);
+            openLabel.textWrappingMode = TextWrappingModes.NoWrap;
+            open.onClick.AddListener(() => scenarioList.SetActive(!scenarioList.activeSelf && !driver.Running));
+            scenarioStatus = UiKit.MakeText("ScenarioStatus", canvas, "", 30, new Color(1f, 0.93f, 0.4f), new Vector2(1000f, 44f), new Vector2(0.5f, 1f),
+                                            new Vector2(0f, -14f), TextAnchor.MiddleCenter, true); // top middle: no button is there, and the banner is off in a run
+        }
+
+        /// <summary>The scenario list opened or folded (by a scenario that shows it).</summary>
+        public void ShowScenarioList(bool open)
+        {
+            if (scenarioList != null) scenarioList.SetActive(open);
+        }
+
+        // "S05_regression_plots_and_lodge" -> "S05 plots"
+        static string ShortName(string name)
+        {
+            string[] parts = name.Split('_');
+            string word = parts.Length > 2 && parts[1] == "regression" ? parts[2] : parts.Length > 1 ? parts[1] : "";
+            return (parts[0] + " " + word).Trim();
+        }
+
+        void AddRun(Transform list, string label, float y, List<string> names)
+        {
+            Button button = UiKit.MakeButton(label, list, label, ButtonSkin.Green, new Vector2(194f, 44f), new Vector2(0.5f, 1f), new Vector2(0f, y), 20, out TMP_Text text);
+            text.textWrappingMode = TextWrappingModes.NoWrap;
+            text.overflowMode = TextOverflowModes.Ellipsis;
+            button.onClick.AddListener(() =>
+            {
+                if (driver.Running) return;
+                scenarioList.SetActive(false);
+                driver.Run(names);
+            });
         }
 
         static void Fold(GameObject back)
@@ -98,10 +173,31 @@ namespace BeaverTown
         }
 
         // The normal path: levels by the xp table, the level up message, saving.
-        static void GiveXp()
+        static void LevelUp()
         {
             var progress = FindAnyObjectByType<ProgressManager>();
-            if (progress != null && progress.HasBoard) progress.AddXpDebug(300.0);
+            if (progress != null && progress.HasBoard) progress.LevelUpDebug();
+        }
+
+        readonly List<Canvas> hiddenCanvases = new List<Canvas>();
+
+        // Every frame: windows and banners that are built later are hidden too.
+        void ApplyHideUi()
+        {
+            if (DevView.UiHidden)
+            {
+                foreach (Canvas canvas in FindObjectsByType<Canvas>())
+                {
+                    if (!canvas.enabled || !canvas.isRootCanvas || canvas.renderMode != RenderMode.ScreenSpaceOverlay
+                        || !DevView.Hides(canvas.name)) continue;
+                    canvas.enabled = false;
+                    hiddenCanvases.Add(canvas);
+                }
+                return;
+            }
+            foreach (Canvas canvas in hiddenCanvases)
+                if (canvas != null) canvas.enabled = true;
+            hiddenCanvases.Clear();
         }
 
         void Toggle(string key)
@@ -148,6 +244,10 @@ namespace BeaverTown
         void LateUpdate()
         {
             if (capture == null || panel == null) return;
+            ApplyHideUi();
+            if (scenarioStatus != null) scenarioStatus.text = driver != null ? driver.Status : "";
+
+            if (hideLabel != null) hideLabel.text = DevView.UiHidden ? "Show UI" : "Hide UI";
             // The pictures show the game as the player sees it.
             panel.SetActive(!(capture.Busy && capture.Status == "REC"));
             counter.text = "Violations (60 s): " + log.Recent(Time.unscaledTime) + "\n" + capture.Status;
@@ -156,6 +256,8 @@ namespace BeaverTown
             Camera cam = Camera.main;
             if (world == null || cam == null) return;
             VisualCheckSettings settings = world.Config.checks;
+            if (panner == null) panner = FindAnyObjectByType<CameraPanner>();
+            wideView = panner != null && panner.Zoom < world.Config.minZoom - 0.001f;
 
             CheckAnimals(world, cam, settings);
             CheckBeavers(world, cam, settings);
@@ -163,7 +265,7 @@ namespace BeaverTown
             nextSlow = Time.unscaledTime + 1f;
             CheckBridges(world, cam, settings);
             CheckTrees(world, cam, settings);
-            CheckTexts(world, cam);
+            if (!wideView) CheckTexts(world, cam);
             Flush();
         }
 
@@ -203,7 +305,7 @@ namespace BeaverTown
 
         void CheckUnseen(Camera cam, SpriteRenderer animal, string what)
         {
-            if (cam == null || animal == null || animal.sprite == null) return;
+            if (wideView || cam == null || animal == null || animal.sprite == null) return;
             Report(cam, "a animal edge", animal.transform.parent.name, animal.transform.position,
                    DevChecks.AnimalInView(OnScreen(cam, animal.bounds), new ScreenBox(0f, 0f, Screen.width, Screen.height), what), 0.0);
         }
@@ -219,14 +321,11 @@ namespace BeaverTown
             foreach (BridgeVisuals bridge in BridgeVisuals.DevAll)
             {
                 BridgeSpot spot = bridge.DevSpot;
-                float height = bridge.DevHeight;
-                float line = bridge.DevBridge.Current != null ? Mathf.Clamp01(bridge.DevBridge.Current.walkLine) : 0.7f;
-                BridgeRamp ramp = DeckProfile.ForLevel(config.ramps, bridge.DevBridge.Level);
                 foreach (Transform animal in bridge.DevAnimals())
                 {
                     Vector3 feet = animal.position;
                     float x = feet.x - spot.CenterX;
-                    float surface = spot.CenterY + height * (DeckProfile.Height(line, ramp, 0.5f + x / spot.Width) - 0.5f)
+                    float surface = spot.CenterY + bridge.DeckAbove(0.5f + x / spot.Width)
                                     + x * Mathf.Tan(spot.Tilt * Mathf.Deg2Rad) - config.animals.feetDrop;
                     Report(cam, "a animal", "bridge " + (bridge.DevBridge.Index + 1), feet,
                            DevChecks.AnimalFeet(feet.x, feet.y, spot.Left, spot.Right, surface,
@@ -348,7 +447,7 @@ namespace BeaverTown
                 Report(cam, "d bridge", who, b.center,
                        DevChecks.Bridge(b.min.x, b.max.x, world.BankX(false, spot.CenterY), world.BankX(true, spot.CenterY),
                                         picture.transform.eulerAngles.z, settings.bridgeUnevenThreshold, settings.bridgeTiltThreshold), 30.0);
-                Report(cam, "d bridge on screen", who, b.center, DevChecks.Covers(OnScreen(cam, b), counterBox, panelBox), 30.0);
+                if (!wideView) Report(cam, "d bridge on screen", who, b.center, DevChecks.Covers(OnScreen(cam, b), counterBox, panelBox), 30.0);
             }
         }
 
@@ -435,7 +534,7 @@ namespace BeaverTown
             {
                 if (!text.isActiveAndEnabled || string.IsNullOrEmpty(text.text) || text.color.a < 0.05f) continue;
                 Canvas canvas = text.canvas;
-                if (canvas == null || !canvas.enabled || canvas.transform.IsChildOf(transform)) continue;
+                if (canvas == null || !canvas.enabled || canvas.transform.IsChildOf(transform)) continue; // also the dev grid
 
                 bool inWorld = canvas.renderMode == RenderMode.WorldSpace;
                 Transform t = text.transform;

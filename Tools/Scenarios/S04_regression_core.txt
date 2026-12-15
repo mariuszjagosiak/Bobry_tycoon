@@ -1,0 +1,50 @@
+# The basics: trips, the first bridge, quest 1, the first two buildings, quest 2, a restart.
+reset save
+set level 3
+remember wood0 = resource wood
+tap tree
+send beavers 3
+advance time 10m
+wait 1
+expect resource wood > $wood0
+remember xp0 = xp
+screenshot wood_home
+
+add resource wood 100
+build bridge 1 2
+# The builders are already at the bridge after a moment: look at the state, and take the picture at once.
+expect bridge 1 phase == Building
+expect bridge 1 builders == 2
+screenshot builder_on_the_bridge
+advance time 1h
+wait 2
+expect bridge 1 level >= 1
+expect xp > $xp0
+expect quest done first_crossing
+
+add resource wood 200
+add resource clay 100
+build plot squirrel_house
+wait 3
+screenshot squirrel_house_building
+advance time 10m
+wait 1
+expect plot built squirrel_house
+build plot burrow
+advance time 10m
+wait 1
+expect plot built burrow
+expect quest done new_shore
+screenshot village_built
+
+remember wood1 = resource wood
+restart session
+wait 2
+expect plot built squirrel_house
+expect plot built burrow
+expect quest done first_crossing
+expect quest done new_shore
+expect bridge 1 level >= 1
+expect level >= 3
+expect resource wood == $wood1
+screenshot after_restart

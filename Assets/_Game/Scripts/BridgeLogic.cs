@@ -58,7 +58,6 @@ namespace BeaverTown
         public double woodCost;
         /// <summary>Build time for one beaver of power 1.0.</summary>
         public float buildSeconds;
-        public int requiredPlayerLevel = 1;
         public int maxBuilders = 5;
         /// <summary>One-time xp of each bridge for reaching this level.</summary>
         public double xpReward;
@@ -69,8 +68,12 @@ namespace BeaverTown
         /// 108, 120, 132, 141, 150 now (60 % at level 1, 40 % at level 5, and an upgrade never lowers it).
         /// </summary>
         public double tollPerCrossing = 1.0;
-        /// <summary>Where the animals walk on the picture of this level: 0 = its bottom, 1 = its top.</summary>
-        public float walkLine = 0.82f;
+        /// <summary>The walking surface of the flat deck over the ground line, in pixels of this level's picture.</summary>
+        public float deckHeight = 60f;
+        /// <summary>Where the ramps meet the land: pixels of the picture over its lowest visible row.</summary>
+        public float groundLine = 20f;
+        /// <summary>The front rail or wall, drawn over the walkers: its top over the ground line (picture pixels, 0 = none).</summary>
+        public float frontHeight;
         /// <summary>The animals cross in turns, in the order they first appear here.</summary>
         public List<BridgeGuest> guests = new List<BridgeGuest>();
         /// <summary>The resource source this level unlocks (ResourceSources), may be empty.</summary>
@@ -115,26 +118,26 @@ namespace BeaverTown
         {
             return new List<BridgeLevel>
             {
-                Level(50, 240f, 1, 5, 30, 20f, 0.6, SourceIds.TwigDam, Small(), 0.82f),
-                Level(120, 480f, 2, 5, 50, 15f, 0.5, SourceIds.TwigDam, Small(), 0.82f),
-                Level(200, 900f, 3, 8, 80, 15f, 0.44, SourceIds.LogDam, Big(), 0.58f),
-                Level(500, 1800f, 5, 5, 120, 15f, 0.47, SourceIds.LogDam, Big(), 0.58f),
-                Level(1200, 3600f, 7, 5, 200, 12f, 0.4, SourceIds.LogDam, Big(), 0.58f)
+                Level(50, 240f, 5, 30, 20f, 0.6, SourceIds.TwigDam, Small(), 96, 14, 0),
+                Level(120, 480f, 5, 50, 15f, 0.5, SourceIds.TwigDam, Small(), 84, 13, 0),
+                Level(200, 900f, 8, 80, 15f, 0.44, SourceIds.LogDam, Big(), 42, 34, 0),
+                Level(500, 1800f, 5, 120, 15f, 0.47, SourceIds.LogDam, Big(), 44, 45, 46),
+                Level(1200, 3600f, 5, 200, 12f, 0.4, SourceIds.LogDam, Big(), 72, 30, 70)
             };
         }
 
-        static BridgeLevel Level(double wood, float seconds, int playerLevel, int builders, double xp, float interval,
-                                 double toll, string source, List<BridgeGuest> guests, float walkLine)
+        static BridgeLevel Level(double wood, float seconds, int builders, double xp, float interval,
+                                 double toll, string source, List<BridgeGuest> guests, float deck, float ground, float front)
         {
-            return new BridgeLevel { woodCost = wood, buildSeconds = seconds, requiredPlayerLevel = playerLevel, maxBuilders = builders,
-                                     xpReward = xp, tollIntervalSeconds = interval, tollPerCrossing = toll, sourceId = source, guests = guests, walkLine = walkLine };
+            return new BridgeLevel { woodCost = wood, buildSeconds = seconds, maxBuilders = builders,
+                                     xpReward = xp, tollIntervalSeconds = interval, tollPerCrossing = toll, sourceId = source, guests = guests, deckHeight = deck, groundLine = ground, frontHeight = front };
         }
 
         static List<BridgeGuest> Small()
         {
             return new List<BridgeGuest>
             {
-                new BridgeGuest("mouse", ResourceType.Acorns, 1),
+                new BridgeGuest("mouse", ResourceType.Nuts, 1),
                 new BridgeGuest("squirrel", ResourceType.Nuts, 1)
             };
         }
@@ -306,23 +309,6 @@ namespace BeaverTown
             return Math.Max(1.0, baseSeconds / effective);
         }
 
-        // Player levels looked through for a store that is big enough.
-        const int MostPlayerLevels = 1000;
-
-        /// <summary>
-        /// The player level a bridge level asks for: the one from GameBalance, or higher if the store only then
-        /// holds the whole cost. limit(resource, playerLevel) = the store limit; null = no limit. A cost no
-        /// level can hold leaves the number from GameBalance (the window then says the storage is too small).
-        /// </summary>
-        public static int RequiredPlayerLevel(BridgeLevel level, Func<ResourceType, int, double> limit)
-        {
-            if (limit == null) return level.requiredPlayerLevel;
-            for (int player = Math.Max(1, level.requiredPlayerLevel); player <= MostPlayerLevels; player++)
-                if (limit(ResourceType.Wood, player) + 1e-6 >= level.woodCost) return player; // wood is the only cost
-            return level.requiredPlayerLevel;
-        }
-
-        /// <summary>The cost cannot be saved up: it is over the limit and the player does not have it already.</summary>
         public static bool StorageTooSmall(double cost, double limit, double owned) => limit + 1e-6 < cost && owned + 1e-6 < cost;
 
         /// <summary>
@@ -332,15 +318,13 @@ namespace BeaverTown
         /// "only N beavers are free", "not enough wood".
         /// </summary>
         public static bool TryStartBuild(BridgeData bridge, ResourceWallet wallet, TripLogic beavers, IList<BridgeLevel> levels,
-                                         int count, int playerLevel, long nowUtc, out string error,
-                                         double buildPowerExponent = 1.0, int freeSlots = int.MaxValue,
-                                         Func<ResourceType, int, double> storageLimit = null)
+                                         int count, long nowUtc, out string error,
+                                         double buildPowerExponent = 1.0, int freeSlots = int.MaxValue)
         {
             error = null;
             if (bridge.Phase == BridgePhase.Building) { error = "already being built"; return false; }
             BridgeLevel next = NextLevel(levels, bridge);
             if (next == null) { error = "no higher level"; return false; }
-            if (playerLevel < RequiredPlayerLevel(next, storageLimit)) { error = "player level too low"; return false; }
             if (freeSlots < 1) { error = "No free task slot"; return false; }
             if (next.buildSeconds <= 0f) { error = "the build time must be above 0"; return false; }
             int free = beavers.FreeCount;

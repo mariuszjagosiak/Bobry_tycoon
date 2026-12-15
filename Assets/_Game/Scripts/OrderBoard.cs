@@ -201,7 +201,10 @@ namespace BeaverTown
                 double reward = rules.DailyReward(wood, pool.Count, get, limit(get));
                 if (reward < 1.0) return false;
                 names.Add(species.animal);
-                order.rewards.Add(new OrderRequirement { resource = get, amount = reward });
+                // Two animals with the same gift make one line.
+                OrderRequirement same = order.rewards.Find(r => r.resource == get);
+                if (same == null) order.rewards.Add(new OrderRequirement { resource = get, amount = reward });
+                else same.amount = Math.Max(1.0, Math.Min(same.amount + reward, Math.Floor(limit(get))));
             }
             order.animal = string.Join("+", names.ToArray());
             int place = DailyPlace(rng);

@@ -45,9 +45,6 @@ namespace BeaverTown
         public event Action<double[]> TollSummary;
 
         /// <summary>Gives the player level (set by the session). Null = no requirement.</summary>
-        public Func<int> LevelProvider;
-        public int PlayerLevel => LevelProvider == null ? int.MaxValue : LevelProvider();
-
         /// <summary>Gives the number of free task slots (set by the session). Null = no limit.</summary>
         public Func<int> FreeSlotsProvider;
         public int FreeSlots => FreeSlotsProvider == null ? int.MaxValue : FreeSlotsProvider();
@@ -71,7 +68,6 @@ namespace BeaverTown
         /// <summary>The level that can be built next, or null.</summary>
         public BridgeLevel Next => BridgeLogic.NextLevel(levels, bridge);
         /// <summary>The player level the next bridge level asks for (0 if there is none).</summary>
-        public int NextRequiredLevel => Next == null ? 0 : BridgeLogic.RequiredPlayerLevel(Next, balance.StorageCapacity);
         /// <summary>The most wood the player can keep now.</summary>
         public double WoodLimit => wallet.Store.Capacity(ResourceType.Wood);
         /// <summary>The level the bridge works at, or null while not built.</summary>
@@ -155,8 +151,8 @@ namespace BeaverTown
         {
             if (started) Tick(true); // the tolls up to now are counted first
             long now = (long)Math.Floor(TripManager.NowSeconds());
-            if (!BridgeLogic.TryStartBuild(bridge, wallet.Store, trips.Logic, levels, builders, PlayerLevel, now, out error,
-                                           balance.buildPowerExponent, FreeSlots, balance.StorageCapacity))
+            if (!BridgeLogic.TryStartBuild(bridge, wallet.Store, trips.Logic, levels, builders, now, out error,
+                                           balance.buildPowerExponent, FreeSlots))
                 return false;
             // No construction is longer than the limit, whatever the numbers of a level say.
             if (bridge.buildTotalSeconds > balance.maxBuildSeconds)

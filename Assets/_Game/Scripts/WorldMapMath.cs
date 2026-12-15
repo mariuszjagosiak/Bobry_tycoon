@@ -33,23 +33,31 @@ namespace BeaverTown
 
     /// <summary>
     /// The layout of the big world (no Unity code, testable outside Unity). The main map is centered on the
-    /// world origin, a mirrored copy lies below it, and grass fills one map width on each side.
+    /// world origin, copies lie below it (every second one mirrored), and grass fills the sides.
     /// "Map pixels" count from the top left corner of the main map.
     /// </summary>
     public static class WorldMapMath
     {
-        /// <summary>How many maps there are on top of each other.</summary>
-        public const int Rows = 2;
+        /// <summary>How many maps there are on top of each other (WorldConfig.worldRows).</summary>
+        public static int Rows = 3;
+        /// <summary>The width of the world in map widths: the map in the middle, grass beside it (WorldConfig.worldColumns).</summary>
+        public static float Columns = 4.5f;
+
+        public static void SetSize(int rows, float columns)
+        {
+            Rows = Math.Max(1, rows);
+            Columns = Math.Max(1f, columns);
+        }
 
         public static float WorldX(double pixelX, int mapWidth, float ppu) => (float)((pixelX - mapWidth * 0.5) / ppu);
         public static float WorldY(double pixelY, int mapHeight, float ppu) => (float)((mapHeight * 0.5 - pixelY) / ppu);
 
-        /// <summary>The borders of the world: three map widths, two map heights.</summary>
+        /// <summary>The borders of the world: Columns map widths, Rows map heights; the top stays at the top of the map.</summary>
         public static void Bounds(int mapWidth, int mapHeight, float ppu, out float minX, out float maxX, out float minY, out float maxY)
         {
             float w = mapWidth / ppu, h = mapHeight / ppu;
-            minX = -1.5f * w;
-            maxX = 1.5f * w;
+            minX = -0.5f * Columns * w;
+            maxX = 0.5f * Columns * w;
             maxY = 0.5f * h;
             minY = maxY - Rows * h;
         }
@@ -67,7 +75,7 @@ namespace BeaverTown
             for (int row = 0; row < Rows; row++)
                 pieces.Add(new WorldPiece { Kind = WorldPieceKind.Map, X = 0f, Y = -row * h, Width = w, Height = h, FlipY = row % 2 == 1 });
 
-            int columns = (int)Math.Ceiling(w / t - 1e-4);
+            int columns = (int)Math.Ceiling((Columns - 1f) * 0.5f * w / t - 1e-4); // on each side
             int tileRows = (int)Math.Ceiling(Rows * h / t - 1e-4);
             for (int row = 0; row < tileRows; row++)
             {

@@ -1,0 +1,350 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+using Object = UnityEngine.Object;
+
+namespace BeaverTown
+{
+    /// <summary>
+    /// The game side of the scenarios: does the commands (taps, sending, time, saves) and answers the questions
+    /// (level, windows, signs, resources). Development tools only.
+    /// </summary>
+    public class ScenarioHost : IScenarioHost
+    {
+        readonly ScenarioDriver driver;
+        double traded;
+        double[] marked; // the resources at "mark resources"
+
+        public ScenarioHost(ScenarioDriver scenarioDriver) { driver = scenarioDriver; }
+
+        static T Need<T>() where T : Object
+        {
+            T found = Object.FindAnyObjectByType<T>();
+            if (found == null) throw new ScenarioError("the game has no " + typeof(T).Name + " (not started yet?)");
+            return found;
+        }
+
+        // Names are compared without case, spaces, underscores and apostrophes: "Clay Pit", "clay_pit" and "claypit" are one.
+        public static string Norm(string text) => new string((text ?? "").Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
+
+        static ResourceType Resource(string name)
+        {
+            foreach (ResourceType type in Enum.GetValues(typeof(ResourceType)))
+                if (Norm(type.ToString()) == Norm(name)) return type;
+            throw new ScenarioError("no resource called " + name);
+        }
+
+        static double Number(string text)
+        {
+            if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value)) throw new ScenarioError("'" + text + "' is not a number");
+            return value;
+        }
+
+        // ---- commands ----
+
+        public string Do(string key, string[] a)
+        {
+            switch (key)
+            {
+                case "reset save": driver.ResetSave(); return null;
+                case "restart session": driver.RestartSession(true); return null;
+                case "install save": return driver.InstallSave(a[0]);
+                case "level up": Need<ProgressManager>().LevelUpDebug(); return null;
+                case "set level":
+                    {
+                        var progress = Need<ProgressManager>();
+                        int level = (int)Number(a[0]);
+                        if (progress.Level > level) return "the level is already " + progress.Level;
+                        for (int i = 0; i < 1000 && progress.Level < level; i++) progress.LevelUpDebug();
+                        return progress.Level == level ? null : "the level is " + progress.Level;
+                    }
+                case "add resource": Need<WoodWallet>().Store.AddUpToLimit(Resource(a[0]), Number(a[1])); return null; // as far as the store holds
+                case "tap": return Tap(a[0]);
+                case "send beavers": return Need<TripWindows>().DevSend((int)Number(a[0]));
+                case "close window": return CloseWindow();
+                case "advance time":
+                    if (!ScenarioParser.TryParseSeconds(a[0], out double seconds)) return "'" + a[0] + "' is not a time";
+                    GameClock.Clock.DevShift(seconds);
+                    Need<SaveSystem>().RaiseResumed(); // the same as coming back to the game: what is due is done now
+                    return null;
+                case "hide ui": DevView.UiHidden = true; return null;
+                case "show ui": DevView.UiHidden = false; return null;
+                case "grid on": Need<DevGrid>().Set(true); return null;
+                case "grid off": Need<DevGrid>().Set(false); return null;
+                case "show scenarios": Need<DevInspector>().ShowScenarioList(true); return null;
+                case "hide scenarios": Need<DevInspector>().ShowScenarioList(false); return null;
+                case "mark resources":
+                    marked = new double[ResourceWallet.TypeCount];
+                    for (int i = 0; i < marked.Length; i++) marked[i] = Need<WoodWallet>().Store.Get((ResourceType)i);
+                    return null;
+                case "toggle grid": Need<DevGrid>().Toggle(); return null;
+                case "zoom out": Need<CameraPanner>().DevZoom(0f); return null;
+                case "zoom in": Need<CameraPanner>().DevZoom(1.5f); return null;
+                case "screenshot": return "ok: " + driver.Capture(a[0]);
+                case "build bridge":
+                    {
+                        BridgeManager bridge = Bridge(a[0]);
+                        return bridge.TryBuild((int)Number(a[1]), out string error) ? null : error;
+                    }
+                case "build plot": return Need<VillageManager>().TryBuild(Plot(a[0]).id) ? null : "the plot cannot be built now";
+                case "deliver order": return DeliverOrder(a[0]);
+                case "trade":
+                    {
+                        string result = Need<MarketUI>().DevTrade(Resource(a[0]), Resource(a[1]), Number(a[2]), out traded);
+                        return result;
+                    }
+                case "clear banners": DevView.Messages.Clear(); return null;
+                default: return "the host does not know '" + key + "'";
+            }
+        }
+
+        // "any": the first order that can be delivered now.
+        static string DeliverOrder(string which)
+        {
+            var progress = Need<ProgressManager>();
+            if (which.ToLowerInvariant() == "any")
+            {
+                for (int i = 0; i < progress.Slots.Count; i++)
+                    if (progress.CanDeliver(i)) return progress.Deliver(i) ? null : "the order cannot be delivered";
+                return "no order can be delivered now";
+            }
+            return progress.Deliver((int)Number(which) - 1) ? null : "the order cannot be delivered";
+        }
+
+        static BridgeManager Bridge(string number)
+        {
+            int index = (int)Number(number) - 1;
+            BridgeManager[] all = Object.FindObjectsByType<BridgeManager>().OrderBy(b => b.Index).ToArray();
+            if (index < 0 || index >= all.Length) throw new ScenarioError("no bridge " + number);
+            return all[index];
+        }
+
+        static PlotDef Plot(string name)
+        {
+            string n = Norm(name);
+            foreach (PlotDef p in Need<VillageManager>().State.Plots)
+                if (Norm(p.id) == n || Norm(Texts.Get("building." + p.id)) == n) return p;
+            throw new ScenarioError("no plot called " + name);
+        }
+
+        static SourceDef Source(string name)
+        {
+            string n = Norm(name);
+            foreach (SourceDef s in VillageDefaults.Sources())
+                if (Norm(s.id) == n || Norm(Texts.Get("source." + s.id)) == n) return s;
+            throw new ScenarioError("no source called " + name);
+        }
+
+        // A tap goes where a tap on the map goes, so the same rules apply (a window open, "Hide UI").
+        static string Tap(string target)
+        {
+            string kind = target, name = "";
+            int colon = target.IndexOf(':');
+            if (colon > 0) { kind = target.Substring(0, colon); name = target.Substring(colon + 1); }
+            switch (Norm(kind))
+            {
+                case "tree": WorldTapInput.Open(Need<ForestTapArea>()); return null;
+                case "map": WorldTapInput.Open(null); return null;
+                case "claypit": return TapSource("clay_pit");
+                case "flintfield": return TapSource("flint_field");
+                case "foresterlodge": case "foresterslodge": return TapSource("foresters_lodge");
+                case "source": return TapSource(Source(name).id);
+                case "plot":
+                    {
+                        VillageVisuals.PlotSpot spot = VillageVisuals.FindPlot(Plot(name).id);
+                        if (spot == null) return "there is no sign of the plot " + name;
+                        if (!spot.root.gameObject.activeInHierarchy || !spot.sign.gameObject.activeInHierarchy) return "the sign of " + name + " is not shown";
+                        WorldTapInput.Open(spot);
+                        return null;
+                    }
+                case "bridge": WorldTapInput.Open(Bridge(name)); return null;
+                case "lodge":
+                    if (VillageVisuals.Lodge == null) return "there is no Great Lodge";
+                    WorldTapInput.Open(VillageVisuals.Lodge);
+                    return null;
+                case "button": return Press(name);
+                default: return "cannot tap '" + target + "'";
+            }
+        }
+
+        static string TapSource(string id)
+        {
+            VillageVisuals.SourceSpot spot = VillageVisuals.FindSource(id);
+            if (spot == null) return "there is no sign of " + id;
+            WorldTapInput.Open(spot);
+            return null;
+        }
+
+        // The buttons that can be seen now: on a canvas that is on, not under a hidden object.
+        static IEnumerable<Button> Visible()
+        {
+            foreach (Button b in Object.FindObjectsByType<Button>())
+            {
+                if (!b.gameObject.activeInHierarchy) continue;
+                Canvas canvas = b.GetComponentInParent<Canvas>();
+                if (canvas != null && !canvas.enabled) continue;
+                yield return b;
+            }
+        }
+
+        static string LabelOf(Button b)
+        {
+            TMP_Text text = b.GetComponentInChildren<TMP_Text>();
+            return text != null ? text.text : "";
+        }
+
+        static bool Matches(Button b, string name)
+        {
+            string n = Norm(name);
+            return Norm(b.name) == n || Norm(b.name) == n + "button" || Norm(LabelOf(b)) == n;
+        }
+
+        static string Press(string name)
+        {
+            Button found = Visible().FirstOrDefault(b => Matches(b, name));
+            if (found == null) return "no button '" + name + "' can be seen";
+            if (!found.interactable) return "the button '" + name + "' is grey";
+            found.onClick.Invoke();
+            return null;
+        }
+
+        // Closes every window that is open (a window over a window too).
+        static string CloseWindow()
+        {
+            int closed = 0;
+            for (; closed < 6; closed++)
+            {
+                Button found = Visible().FirstOrDefault(b => b.interactable && (b.name == "CloseButton" || b.name == "SecondaryButton" || b.name == "CancelButton"));
+                if (found == null) break;
+                found.onClick.Invoke();
+            }
+            return closed > 0 ? null : "ok: no window was open";
+        }
+
+        // ---- questions ----
+
+        public string Ask(string[] q)
+        {
+            string key = string.Join(" ", q.Take(2)).ToLowerInvariant();
+            string one = q[0].ToLowerInvariant();
+            string rest(int n) => string.Join(" ", q.Skip(n));
+            switch (one)
+            {
+                case "level": return Need<ProgressManager>().Level.ToString(CultureInfo.InvariantCulture);
+                case "xp": return Number(Need<ProgressManager>().Xp);
+                case "resource": return Number(Need<WoodWallet>().Store.Get(Resource(rest(1))));
+                case "capacity": return Number(Need<WoodWallet>().Store.Capacity(Resource(rest(1))));
+                case "gained":
+                    if (marked == null) throw new ScenarioError("'mark resources' first");
+                    return Number(Need<WoodWallet>().Store.Get(Resource(rest(1))) - marked[(int)Resource(rest(1))]);
+                case "traded": return Number(traded);
+                case "banners": return string.Join("|", DevView.Messages);
+            }
+            switch (key)
+            {
+                case "window open": return Bool(AnyWindow());
+                case "window title": return Need<TripWindows>().DevTitle;
+                case "window body": return Need<TripWindows>().DevBody;
+                case "window icon": return Need<TripWindows>().DevIcon;
+                case "window load": return Number(Need<TripWindows>().DevLoad);
+                case "source panel": return Need<VillageUI>().DevSourcePanel;
+                case "lodge screen": return Bool(Need<VillageUI>().DevLodgeOpen);
+                case "lodge chambers": return Need<VillageUI>().DevChambers.ToString(CultureInfo.InvariantCulture);
+                case "plot built": return Bool(Need<VillageManager>().State.Plot(Plot(rest(2)).id).level > 0);
+                case "plots built": return Need<VillageManager>().State.Plots.Count(p => Need<VillageManager>().State.Plot(p.id).level > 0).ToString(CultureInfo.InvariantCulture);
+                case "quest active": return Need<VillageManager>().State.ActiveQuest?.id ?? "none";
+                case "plot building": return Bool(Need<VillageManager>().State.Plot(Plot(rest(2)).id).Building);
+                case "quest done": return Bool(Need<VillageManager>().State.IsDone(rest(2).Replace(' ', '_').ToLowerInvariant()));
+                case "sign visible": return Bool(SignVisible(rest(2)));
+                case "sign gray": return Bool(SignGray(rest(2)));
+                case "signs left": return Signs(true, q.Length > 2 && q[2].ToLowerInvariant() == "count");
+                case "signs right": return Signs(false, q.Length > 2 && q[2].ToLowerInvariant() == "count");
+                case "button visible": return Bool(Visible().Any(b => Matches(b, rest(2))));
+                case "trips running": return Need<TripManager>().Logic.Trips.Count.ToString(CultureInfo.InvariantCulture);
+                case "trips duplicates": return Duplicates().ToString(CultureInfo.InvariantCulture);
+                case "trips resource": return Need<TripManager>().Logic.Trips.Select(t => t.resource.ToString()).FirstOrDefault() ?? "none";
+                case "trips remaining": return Number(Need<TripManager>().Logic.Trips.Select(t => Need<TripManager>().RemainingSeconds(t)).DefaultIfEmpty(0).Max());
+                case "beavers free": return Need<TripManager>().FreeCount.ToString(CultureInfo.InvariantCulture);
+                case "beavers walking": return Object.FindObjectsByType<BeaverSpriteAnimator>().Count(b => b.DevVisible && (b.DevState == BeaverState.Walk || b.DevState == BeaverState.Carry)).ToString(CultureInfo.InvariantCulture);
+                case "orders count": return Need<ProgressManager>().Slots.Count(s => s != null && s.state == OrderState.Active).ToString(CultureInfo.InvariantCulture);
+                case "orders ready": return Need<ProgressManager>().ReadyCount.ToString(CultureInfo.InvariantCulture);
+                case "market fee": return Number(Need<MarketUI>().DevFee);
+                case "trade preview": return Number(Need<MarketUI>().DevPreview(Resource(q[2]), Resource(q[3]), Number(q[4])));
+                case "ui hidden": return Bool(DevView.UiHidden);
+                case "grid shown": return Bool(Need<DevGrid>().Shown);
+                case "whole map": return Bool(Need<CameraPanner>().DevWholeWorldVisible);
+            }
+            if (one == "bridge" && q.Length >= 3)
+            {
+                BridgeManager bridge = Bridge(q[1]);
+                switch (q[2].ToLowerInvariant())
+                {
+                    case "level": return bridge.Level.ToString(CultureInfo.InvariantCulture);
+                    case "phase": return bridge.Phase.ToString();
+                    case "builders": return bridge.BuilderCount.ToString(CultureInfo.InvariantCulture);
+                }
+            }
+            throw new ScenarioError("unknown question: " + string.Join(" ", q));
+        }
+
+        static string Number(double value) => value.ToString("0.###", CultureInfo.InvariantCulture);
+        static string Bool(bool value) => value ? "true" : "false";
+
+        static bool AnyWindow() => TripWindows.IsOpen || ProgressUI.IsOpen || MarketUI.IsOpen || StorageUI.IsOpen || VillageUI.IsOpen;
+
+        static bool SignVisible(string name)
+        {
+            string n = Norm(name);
+            foreach (VillageVisuals.SourceSpot s in VillageVisuals.Sources)
+                if (Norm(s.def.id) == n || Norm(Texts.Get("source." + s.def.id)) == n) return s.root.gameObject.activeInHierarchy;
+            VillageVisuals.PlotSpot plot = VillageVisuals.FindPlot(Plot(name).id);
+            return plot != null && plot.root.gameObject.activeInHierarchy && plot.sign.gameObject.activeInHierarchy;
+        }
+
+        static bool SignGray(string name)
+        {
+            string n = Norm(name);
+            foreach (VillageVisuals.SourceSpot s in VillageVisuals.Sources)
+                if (Norm(s.def.id) == n || Norm(Texts.Get("source." + s.def.id)) == n) return s.board != null && s.board.color.r < 0.9f;
+            VillageVisuals.PlotSpot plot = VillageVisuals.FindPlot(Plot(name).id);
+            return plot != null && plot.board != null && plot.board.color.r < 0.9f;
+        }
+
+        // The names of the signs on one bank (the Great Lodge counts: it stands on the left one), or how many.
+        static string Signs(bool left, bool count)
+        {
+            var names = new List<string>();
+            if (left)
+            {
+                if (VillageVisuals.Lodge != null) names.Add(Texts.Get("building.lodge"));
+                foreach (VillageVisuals.SourceSpot s in VillageVisuals.Sources)
+                    if (s.root.gameObject.activeInHierarchy) names.Add(Texts.Get("source." + s.def.id));
+            }
+            else
+            {
+                foreach (VillageVisuals.PlotSpot p in VillageVisuals.Plots)
+                    if (p.root.gameObject.activeInHierarchy && p.sign.gameObject.activeInHierarchy) names.Add(Texts.Get("building." + p.def.id));
+            }
+            return count ? names.Count.ToString(CultureInfo.InvariantCulture) : string.Join("|", names);
+        }
+
+        // Two trips with a beaver in both, or the same trip twice.
+        static int Duplicates()
+        {
+            var trips = Need<TripManager>().Logic.Trips;
+            int duplicates = trips.Count - trips.Select(t => t.id).Distinct().Count();
+            var seen = new HashSet<int>();
+            foreach (Trip t in trips)
+                foreach (int beaver in t.beaverIds)
+                    if (!seen.Add(beaver)) duplicates++;
+            return duplicates;
+        }
+    }
+}
+#endif

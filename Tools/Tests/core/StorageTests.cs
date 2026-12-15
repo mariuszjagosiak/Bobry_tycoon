@@ -28,33 +28,20 @@ static class StorageTests
     public static void BridgeLevels(IList<BridgeLevel> levels)
     {
         Func<ResourceType, int, double> limit = B.StorageCapacity;
-        int[] required = levels.Select(l => BridgeLogic.RequiredPlayerLevel(l, limit)).ToArray();
-        for (int i = 0; i < levels.Count; i++)
-        {
-            BridgeLevel l = levels[i];
-            string what = "bridge level " + (i + 1) + " at player level " + required[i];
-            Check(limit(ResourceType.Wood, required[i]) >= l.woodCost, what + " can be saved up");
-            Check(required[i] >= l.requiredPlayerLevel, what + " is not lower than set");
-            Check(required[i] == l.requiredPlayerLevel || limit(ResourceType.Wood, required[i] - 1) < l.woodCost, what + " is the lowest");
-        }
-        Check(required.SequenceEqual(new[] { 1, 2, 3, 5, 11 }), "required levels " + string.Join(" ", required));
-        Console.WriteLine("bridge levels: required player level " + string.Join(" ", required));
+        // The first player level whose store holds the wood of each bridge level.
+        int[] required = levels.Select(l => Enumerable.Range(1, 100).First(p => limit(ResourceType.Wood, p) >= l.woodCost)).ToArray();
+        Check(required.SequenceEqual(new[] { 1, 1, 1, 4, 11 }), "store needed at player level " + string.Join(" ", required));
+        Console.WriteLine("bridge levels: the store holds the wood from player level " + string.Join(" ", required));
 
-        // Level 5 is refused under level 11 and built at it.
+        // Nothing but the wood (and the time) stands in the way: level 5 is built at any player level.
         var bridge = new BridgeData { level = 4 };
         var wallet = new ResourceWallet();
         wallet.Set(ResourceType.Wood, 1200);
-        bool early = BridgeLogic.TryStartBuild(bridge, wallet, TripLogic.CreateNew(5, 10), levels, 1, 10, 1000, out string error, 1.0, 1, limit);
-        Check(!early && error == "player level too low", "level 5 not before player level 11");
-        Check(BridgeLogic.TryStartBuild(bridge, wallet, TripLogic.CreateNew(5, 10), levels, 1, 11, 1000, out error, 1.0, 1, limit), "level 5 at player level 11: " + error);
-
-        // A config that no player level can hold: the number from the config stays and the window says why.
-        var huge = new BridgeLevel { woodCost = 500, requiredPlayerLevel = 3 };
-        Func<ResourceType, int, double> small = (type, level) => 200;
-        Check(BridgeLogic.RequiredPlayerLevel(huge, small) == 3 && BridgeLogic.RequiredPlayerLevel(huge, null) == 3, "unreachable cost keeps the set level");
+        Check(BridgeLogic.TryStartBuild(bridge, wallet, TripLogic.CreateNew(5, 10), levels, 1, 1000, out string error, 1.0, 1),
+              "level 5 without a player level: " + error);
         Check(BridgeLogic.StorageTooSmall(500, 200, 100), "storage too small");
         Check(!BridgeLogic.StorageTooSmall(500, 500, 100) && !BridgeLogic.StorageTooSmall(500, 200, 600), "big enough, or saved up already");
-        Check(Texts.Get("storage.tooSmall", "500") == "Storage too small (need 500)" && Texts.Get("bridge.needLevel", 11) == "Requires level 11", "window texts");
+        Check(Texts.Get("storage.tooSmall", "500") == "Storage too small (need 500)", "window texts");
     }
 
     public static void Run()
@@ -90,16 +77,16 @@ static class StorageTests
 
         // 2e: the debug button keeps the limit
         ResourceWallet debug = Store(1);
-        debug.Set(ResourceType.Acorns, 150);
+        debug.Set(ResourceType.Apples, 150);
         debug.Set(ResourceType.Nuts, 900);
         debug.AddToAll(500);
-        Check(debug.Get(ResourceType.Acorns) == 200 && debug.Get(ResourceType.Wood) == 200 && debug.Get(ResourceType.Carrots) == 200, "+500 fills up to the limit");
+        Check(debug.Get(ResourceType.Apples) == 200 && debug.Get(ResourceType.Wood) == 200 && debug.Get(ResourceType.Carrots) == 200, "+500 fills up to the limit");
         Check(debug.Get(ResourceType.Nuts) == 900, "+500 cuts nothing");
 
         // parts of one piece add up to whole ones
         ResourceWallet parts = Store(1);
-        for (int i = 0; i < 2000; i++) parts.AddUpToLimit(ResourceType.Acorns, 0.1);
-        Check(parts.Get(ResourceType.Acorns) == 200 && parts.IsFull(ResourceType.Acorns), "0.1 two thousand times is 200");
+        for (int i = 0; i < 2000; i++) parts.AddUpToLimit(ResourceType.Apples, 0.1);
+        Check(parts.Get(ResourceType.Apples) == 200 && parts.IsFull(ResourceType.Apples), "0.1 two thousand times is 200");
     }
 
     static double[] Room(ResourceWallet w)
@@ -112,17 +99,20 @@ static class StorageTests
     // 2a
     static void Tolls()
     {
-        IList<BridgeLevel> levels = B.GetBridgeLevels();
+        IList<BridgeLevel> levels = BridgeDefaults.Levels();
+        foreach (BridgeLevel l in levels)
+            foreach (BridgeGuest g in l.guests)
+                if (g.animal == "mouse") g.resource = ResourceType.Apples;
         TollAnimal[] small = BridgeLogic.Animals(levels[0]);
         Check(small[0].Pays[0].Amount == 0.6 && BridgeLogic.Animals(levels[4])[2].Pays[1].Amount == 0.4, "tollPerCrossing multiplies every good");
 
         ResourceWallet w = Store(1);
-        w.Set(ResourceType.Acorns, 200); // full: the mouse stays away
+        w.Set(ResourceType.Apples, 200); // full: the mouse stays away
         var bridge = new BridgeData { level = 1 };
         CrossingResult r = BridgeLogic.Apply(bridge, 20 * 10, 20, 8, small, Room(w));
         Check(r.Total == 10 && bridge.crossings == 10 && bridge.lastCrossingUtc == 200, "the turns go on");
         Check(r.AnimalCounts[0] == 0 && r.AnimalCounts[1] == 5, "no mouse, the squirrel in its own turns only");
-        Check(r.Amounts[(int)ResourceType.Acorns] == 0 && r.Amounts[(int)ResourceType.Nuts] == 3, "nuts paid, no acorns");
+        Check(r.Amounts[(int)ResourceType.Apples] == 0 && r.Amounts[(int)ResourceType.Nuts] == 3, "nuts paid, no apples");
         Check(small[r.FirstAnimal].Name == "squirrel", "the first that really came");
 
         // live, one crossing: nothing comes in the mouse's turn
@@ -133,26 +123,26 @@ static class StorageTests
         Check(a.Total == 1 && a.Animal == "squirrel" && a.Amounts[(int)ResourceType.Nuts] == 0.6, "the squirrel does");
 
         // room made later: nothing is made up for the missed turns
-        w.TrySpend(ResourceType.Acorns, 100);
+        w.TrySpend(ResourceType.Apples, 100);
         a = BridgeLogic.Advance(one, 60, levels, 8, TripLogic.CreateNew(5, 10), Room(w));
-        Check(a.Total == 1 && a.Animal == "mouse" && a.Amounts[(int)ResourceType.Acorns] == 0.6, "one crossing, no catching up");
+        Check(a.Total == 1 && a.Animal == "mouse" && a.Amounts[(int)ResourceType.Apples] == 0.6, "one crossing, no catching up");
 
         // offline: up to the limit, never over it, and it ends quickly
         ResourceWallet off = Store(1);
-        off.Set(ResourceType.Acorns, 199);
+        off.Set(ResourceType.Apples, 199);
         var away = new BridgeData { level = 1 };
         double[] room = Room(off);
         a = BridgeLogic.Advance(away, 100 * 3600, levels, 8, TripLogic.CreateNew(5, 10), room);
-        Check(a.Amounts[(int)ResourceType.Acorns] == 1 && a.Amounts[(int)ResourceType.Nuts] == 200, "offline fills, no more");
+        Check(a.Amounts[(int)ResourceType.Apples] == 1 && a.Amounts[(int)ResourceType.Nuts] == 200, "offline fills, no more");
         Check(a.Total == 18000 && away.lastCrossingUtc == 100 * 3600, "offline time is used up");
-        Check(room[(int)ResourceType.Acorns] == 0 && room[(int)ResourceType.Nuts] == 0, "room used up");
+        Check(room[(int)ResourceType.Apples] == 0 && room[(int)ResourceType.Nuts] == 0, "room used up");
 
         // two bridges share the room
         double[] shared = Room(Store(1));
         var first = new BridgeData { level = 1 };
         var second = new BridgeData { level = 1 };
-        double total = BridgeLogic.Advance(first, 3600 * 8, levels, 8, TripLogic.CreateNew(5, 10), shared).Amounts[1]
-                     + BridgeLogic.Advance(second, 3600 * 8, levels, 8, TripLogic.CreateNew(5, 10), shared).Amounts[1];
+        double total = BridgeLogic.Advance(first, 3600 * 8, levels, 8, TripLogic.CreateNew(5, 10), shared).Amounts[(int)ResourceType.Apples]
+                     + BridgeLogic.Advance(second, 3600 * 8, levels, 8, TripLogic.CreateNew(5, 10), shared).Amounts[(int)ResourceType.Apples];
         Check(total == 200, "two bridges together never over the limit");
 
         // the hedgehog pays two things: one of them full keeps it away, the hare still comes
@@ -245,27 +235,27 @@ static class StorageTests
         var rates = new MarketRates();
         ResourceWallet w = Store(1);
         w.Set(ResourceType.Wood, 200);
-        w.Set(ResourceType.Acorns, 195);
+        w.Set(ResourceType.Nuts, 195);
 
-        double space = MarketLogic.Space(w, ResourceType.Acorns);
-        double max = MarketLogic.MaxFitting(w, rates, ResourceType.Wood, ResourceType.Acorns);
-        Check(space == 5 && rates.Received(ResourceType.Wood, ResourceType.Acorns, max) == 5
-              && rates.Received(ResourceType.Wood, ResourceType.Acorns, max + 1) > 5, "the slider ends where the store is full");
-        Check(MarketLogic.WhyNotTrade(w, rates, ResourceType.Wood, ResourceType.Acorns, sources, max) == TradeBlock.None, "the most that fits is fine");
-        TradeBlock block = MarketLogic.WhyNotTrade(w, rates, ResourceType.Wood, ResourceType.Acorns, sources, 100);
+        double space = MarketLogic.Space(w, ResourceType.Nuts);
+        double max = MarketLogic.MaxFitting(w, rates, ResourceType.Wood, ResourceType.Nuts);
+        Check(space == 5 && rates.Received(ResourceType.Wood, ResourceType.Nuts, max) == 5
+              && rates.Received(ResourceType.Wood, ResourceType.Nuts, max + 1) > 5, "the slider ends where the store is full");
+        Check(MarketLogic.WhyNotTrade(w, rates, ResourceType.Wood, ResourceType.Nuts, sources, max) == TradeBlock.None, "the most that fits is fine");
+        TradeBlock block = MarketLogic.WhyNotTrade(w, rates, ResourceType.Wood, ResourceType.Nuts, sources, 100);
         Check(block == TradeBlock.OnlyFit && MarketLogic.BlockText(block, ResourceType.Wood, space) == "Only 5 fit", "Only N fit");
-        Check(!MarketLogic.TryTrade(w, rates, ResourceType.Wood, ResourceType.Acorns, 100, sources, out _, out string error)
-              && error == "storage full" && w.Get(ResourceType.Wood) == 200 && w.Get(ResourceType.Acorns) == 195, "refused changes nothing");
-        Check(MarketLogic.StatusText(w, rates, ResourceType.Wood, ResourceType.Acorns, sources, max).Contains("Only 5 fit"), "the reason is shown at the limit");
-        Check(MarketLogic.TryTrade(w, rates, ResourceType.Wood, ResourceType.Acorns, max, sources, out double got, out _) && got == 5 && w.IsFull(ResourceType.Acorns), "fill up");
+        Check(!MarketLogic.TryTrade(w, rates, ResourceType.Wood, ResourceType.Nuts, 100, sources, out _, out string error)
+              && error == "storage full" && w.Get(ResourceType.Wood) == 200 && w.Get(ResourceType.Nuts) == 195, "refused changes nothing");
+        Check(MarketLogic.StatusText(w, rates, ResourceType.Wood, ResourceType.Nuts, sources, max).Contains("Only 5 fit"), "the reason is shown at the limit");
+        Check(MarketLogic.TryTrade(w, rates, ResourceType.Wood, ResourceType.Nuts, max, sources, out double got, out _) && got == 5 && w.IsFull(ResourceType.Nuts), "fill up");
 
-        block = MarketLogic.WhyNotTrade(w, rates, ResourceType.Wood, ResourceType.Acorns, sources, 10);
+        block = MarketLogic.WhyNotTrade(w, rates, ResourceType.Wood, ResourceType.Nuts, sources, 10);
         Check(block == TradeBlock.StorageFull && MarketLogic.BlockText(block, ResourceType.Wood) == "Storage full", "Storage full");
-        Check(MarketLogic.MaxFitting(w, rates, ResourceType.Wood, ResourceType.Acorns) == 0, "nothing can be given");
+        Check(MarketLogic.MaxFitting(w, rates, ResourceType.Wood, ResourceType.Nuts) == 0, "nothing can be given");
 
         var free = new ResourceWallet();
         free.Set(ResourceType.Wood, 1000);
-        Check(MarketLogic.MaxFitting(free, rates, ResourceType.Wood, ResourceType.Acorns) == 1000, "no limit, all of it");
+        Check(MarketLogic.MaxFitting(free, rates, ResourceType.Wood, ResourceType.Nuts) == 1000, "no limit, all of it");
 
         // every pair, every room: never over the limit
         for (int room = 0; room <= 40; room++)
@@ -295,21 +285,21 @@ static class StorageTests
     static void Orders()
     {
         ResourceWallet w = Store(1);
-        OrderBoard board = AnimalBoard(ResourceType.Acorns, w);
+        OrderBoard board = AnimalBoard(ResourceType.Nuts, w);
         double back = board.Slots[0].rewards[0].amount;
         w.Set(ResourceType.Wood, 100);
-        w.Set(ResourceType.Acorns, 200 - back + 1);
+        w.Set(ResourceType.Nuts, 200 - back + 1);
         Check(board.HasEnough(0, w) && !board.RewardFits(0, w) && !board.CanDeliver(0, w), "reward does not fit");
         Check(!board.TryDeliver(0, w, 0, 30, out double xp, out string error) && error == "storage full" && xp == 0
-              && w.Get(ResourceType.Wood) == 100 && w.Get(ResourceType.Acorns) == 200 - back + 1, "nothing taken");
+              && w.Get(ResourceType.Wood) == 100 && w.Get(ResourceType.Nuts) == 200 - back + 1, "nothing taken");
 
         SaveData data = TripLogic.CreateNew(1, 10).ToSave(100, 0);
         data.orders = board.ToSave();
         Check(SaveCodec.TryParse(SaveCodec.ToJson(data), out SaveData read, out error), "save with a reward " + error);
         Check(read.orders[0].rewards.Count == 1 && read.orders[0].rewards[0].amount == back, "reward saved");
 
-        w.Set(ResourceType.Acorns, 200 - back);
-        Check(board.TryDeliver(0, w, 0, 30, out xp, out _) && xp == 10 && w.Get(ResourceType.Acorns) == 200 && w.Get(ResourceType.Wood) == 80, "delivered when it fits");
+        w.Set(ResourceType.Nuts, 200 - back);
+        Check(board.TryDeliver(0, w, 0, 30, out xp, out _) && xp == 10 && w.Get(ResourceType.Nuts) == 200 && w.Get(ResourceType.Wood) == 80, "delivered when it fits");
 
         // the cost frees the room the reward needs
         w.Set(ResourceType.Wood, 200);
@@ -318,23 +308,23 @@ static class StorageTests
 
         // in a full store an order that gives another resource waits
         w.AddToAll(1000);
-        OrderBoard full = AnimalBoard(ResourceType.Acorns, w);
+        OrderBoard full = AnimalBoard(ResourceType.Nuts, w);
         Check(full.HasEnough(0, w) && !full.CanDeliver(0, w), "full store");
     }
 
     static void Saves()
     {
         SaveData data = TripLogic.CreateNew(5, 10).ToSave(5000, 100);
-        data.acorns = 731.6;
+        data.nuts = 731.6;
         Check(SaveCodec.TryParse(SaveCodec.ToJson(data), out SaveData read, out string error), "save over the limit " + error);
         ResourceWallet w = Store(1);
         w.Set(ResourceType.Wood, read.wood);
-        w.Set(ResourceType.Acorns, read.acorns);
-        Check(w.Get(ResourceType.Wood) == 5000 && w.Get(ResourceType.Acorns) == 731.6, "nothing is cut");
+        w.Set(ResourceType.Nuts, read.nuts);
+        Check(w.Get(ResourceType.Wood) == 5000 && w.Get(ResourceType.Nuts) == 731.6, "nothing is cut");
         Check(w.IsFull(ResourceType.Wood) && w.Free(ResourceType.Wood) == 0 && !StorageRules.CanStartTrip(w), "over the limit counts as full");
         Check(w.AddUpToLimit(ResourceType.Wood, 10) == 0, "nothing is added");
         CrossingResult r = BridgeLogic.Apply(new BridgeData { level = 1 }, 200, 20, 8, BridgeLogic.Animals(B.GetBridgeLevels()[0]), Room(w));
-        Check(r.Amounts[(int)ResourceType.Acorns] == 0 && r.Amounts[(int)ResourceType.Nuts] > 0, "no acorns on top");
+        Check(r.Amounts[(int)ResourceType.Nuts] == 0, "no nuts on top");
         Check(w.TrySpend(ResourceType.Wood, 4900) && w.Get(ResourceType.Wood) == 100 && w.Free(ResourceType.Wood) == 100, "it can be spent, then there is room");
     }
 }

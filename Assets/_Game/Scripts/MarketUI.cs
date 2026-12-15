@@ -25,8 +25,8 @@ namespace BeaverTown
             public TMP_Text note; // "Locked", at the bottom of the slot
         }
 
-        const int Columns = 3;
-        const float CellWidth = 170f;
+        const int Columns = 4; // seven resources: four over three
+        const float CellWidth = 132f;
         const float CellStep = 190f;
         const float FirstRow = 108f;
         const float PanelSide = 292f; // the middle of the two inner panels of the window picture
@@ -124,9 +124,9 @@ namespace BeaverTown
             previewText = UiKit.MakeText("Preview", back, "", 30, UiKit.Ink, new Vector2(540f, 96f), center, new Vector2(PanelSide, -222f), TextAnchor.MiddleCenter);
             UiKit.Shrink(previewText, 20f);
 
-            tradeButton = UiKit.MakeButton("TradeButton", back, Texts.Get("market.trade"), ButtonSkin.Green, new Vector2(300f, 84f), center, new Vector2(-170f, -309f), 42, out _);
+            tradeButton = UiKit.MakeButton("TradeButton", back, Texts.Get("market.trade"), ButtonSkin.Green, new Vector2(300f, WindowGaps.MarketButtonsHeight), center, new Vector2(-170f, WindowGaps.MarketButtonsY), 42, out _);
             tradeButton.onClick.AddListener(Ask);
-            Button close = UiKit.MakeButton("CloseButton", back, Texts.Get("common.close"), ButtonSkin.Brown, new Vector2(300f, 84f), center, new Vector2(170f, -309f), 42, out _);
+            Button close = UiKit.MakeButton("CloseButton", back, Texts.Get("common.close"), ButtonSkin.Brown, new Vector2(300f, WindowGaps.MarketButtonsHeight), center, new Vector2(170f, WindowGaps.MarketButtonsY), 42, out _);
             close.onClick.AddListener(Close);
             BuildConfirm(dim);
             panel.SetActive(false);
@@ -139,7 +139,8 @@ namespace BeaverTown
             for (int i = 0; i < ResourceWallet.TypeCount; i++)
             {
                 var type = (ResourceType)i;
-                float x = centerX + (i % Columns - (Columns - 1) * 0.5f) * (CellWidth + 2f);
+                int inRow = Math.Min(Columns, ResourceWallet.TypeCount - i / Columns * Columns);
+                float x = centerX + (i % Columns - (inRow - 1) * 0.5f) * (CellWidth + 2f);
                 float y = FirstRow - CellStep * (i / Columns);
                 RectTransform root = UiKit.MakeImage((isGive ? "Give" : "Get") + type, parent, Color.clear, new Vector2(CellWidth, CellStep - 4f), center, new Vector2(x, y), true);
 
@@ -148,14 +149,14 @@ namespace BeaverTown
                 cell.button.transition = Selectable.Transition.None; // the looks are set in Refresh
                 cell.name = UiKit.MakeText("Name", root, type.ToString(), 24, UiKit.Ink, new Vector2(CellWidth - 4f, 28f), center, new Vector2(0f, 78f), TextAnchor.MiddleCenter, true);
                 UiKit.Shrink(cell.name, 14f);
-                cell.frame = UiKit.MakePicture("Slot", root, UiSkin.Slot(SlotSkin.Normal), new Vector2(122f, 122f), new Vector2(0f, 3f), 30f);
+                cell.frame = UiKit.MakePicture("Slot", root, UiSkin.Slot(SlotSkin.Normal), new Vector2(114f, 114f), new Vector2(0f, 3f), 30f);
                 cell.icon = UiKit.MakePicture("Icon", cell.frame.transform, ResourceIcons.Get(type), new Vector2(80f, 80f), Vector2.zero);
                 cell.icon.preserveAspect = true;
                 cell.amount = UiKit.MakeText("Amount", root, "", 30, UiKit.Ink, new Vector2(CellWidth - 4f, 32f), center, new Vector2(0f, -73f), TextAnchor.MiddleCenter, true);
                 // A locked slot: the padlock over the icon, one short word under it, both inside the slot.
                 cell.padlock = UiKit.MakePicture("Padlock", cell.frame.transform, UiSkin.Padlock, new Vector2(32f, 38f), new Vector2(0f, 16f));
                 cell.note = UiKit.MakeText("Note", cell.frame.transform, "", Readability.LockedFontSize, Color.white,
-                                           new Vector2(108f, 34f), center, new Vector2(0f, -30f), TextAnchor.MiddleCenter, true);
+                                           new Vector2(102f, 34f), center, new Vector2(0f, -30f), TextAnchor.MiddleCenter, true);
                 cell.note.textWrappingMode = TextWrappingModes.NoWrap;
                 UiSkin.UseThickOutline(cell.note);
                 if (isGive) cell.button.onClick.AddListener(() => PickGive(type));
@@ -315,7 +316,7 @@ namespace BeaverTown
 
         void Open()
         {
-            if (IsOpen || TripWindows.IsOpen || ProgressUI.IsOpen || StorageUI.IsOpen) return;
+            if (IsOpen || TripWindows.IsOpen || ProgressUI.IsOpen || StorageUI.IsOpen || VillageUI.IsOpen) return;
             give = null;
             get = null;
             times = 1;
@@ -331,6 +332,20 @@ namespace BeaverTown
             panel.SetActive(false);
             IsOpen = false;
         }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        public double DevFee => rates.Fee;
+        public double DevPreview(ResourceType give, ResourceType get, double amount) => rates.Received(give, get, amount);
+
+        /// <summary>Scenarios: gives an amount of one resource for another, the way the Trade button does.</summary>
+        public string DevTrade(ResourceType give, ResourceType get, double amount, out double received)
+        {
+            double before = wallet.Store.Get(get);
+            Trade(give, get, amount);
+            received = wallet.Store.Get(get) - before;
+            return received > 0.0 ? null : "the trade did not happen";
+        }
+#endif
 
         void Trade(ResourceType from, ResourceType to, double amount)
         {

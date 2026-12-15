@@ -39,9 +39,25 @@ namespace BeaverTown
             get
             {
                 float half = SpriteSheetMath.OrthographicSize(view.pixelWidth, view.pixelHeight);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                if (DevView.ZoomOutToFit)
+                    return DevView.WholeWorldZoom(config.minZoom, half * view.aspect, half, world.width, world.height);
+#endif
                 return ZoomMath.Smallest(config.minZoom, half * view.aspect, half, world.width, world.height);
             }
         }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        /// <summary>Scenarios: the zoom at once (0 = as far out as it goes).</summary>
+        public void DevZoom(float value)
+        {
+            zoom = target = ZoomMath.Clamp(value <= 0f ? MinZoom : value, MinZoom, config.maxZoom);
+            Resize();
+        }
+
+        public bool DevWholeWorldVisible => view != null && 2f * view.orthographicSize * view.aspect >= world.width - 0.01f
+                                                          && 2f * view.orthographicSize >= world.height - 0.01f;
+#endif
 
         void Update()
         {
@@ -61,7 +77,7 @@ namespace BeaverTown
             if (TapInput.Pinching)
             {
                 pan.Stop();
-                if (!TripWindows.IsOpen && !ProgressUI.IsOpen && !MarketUI.IsOpen)
+                if (!TripWindows.IsOpen && !ProgressUI.IsOpen && !MarketUI.IsOpen && !VillageUI.IsOpen)
                 {
                     float unit = Unit();
                     pan.X -= TapInput.PinchDelta.x * unit;

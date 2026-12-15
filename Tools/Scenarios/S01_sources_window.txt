@@ -1,0 +1,52 @@
+# One window for each place: the forest, the clay pit, the flint field. No "Fetch" switch.
+reset save
+screenshot start
+tap tree
+expect window open
+expect window title contains "forest"
+expect window icon == Wood
+expect not window body contains "Fetch"
+remember forest_load = window load
+screenshot forest_window
+close window
+expect not window open
+
+# Before bridge 1 the clay pit and the flint field are grey and give no window of beavers.
+expect sign gray clay_pit
+expect sign gray flint_field
+expect not sign gray foresters_lodge
+tap claypit
+expect window open
+expect source panel contains "bridge"
+screenshot clay_pit_locked
+close window
+
+# After bridge 1 each place has its own window, with a smaller load than the forest.
+add resource wood 100
+build bridge 1 2
+advance time 1h
+wait 2
+expect bridge 1 level >= 1
+expect not sign gray clay_pit
+expect not sign gray flint_field
+tap claypit
+expect window title contains "clay pit"
+expect window icon == Clay
+expect window load < $forest_load
+remember clay_load = window load
+screenshot clay_window
+close window
+tap flintfield
+expect window title contains "flint field"
+expect window icon == Flint
+expect window load < $clay_load
+screenshot flint_window
+close window
+tap tree
+expect window title contains "forest"
+expect window icon == Wood
+screenshot forest_again
+close window
+tap foresterlodge
+expect window title contains "forest"
+close window

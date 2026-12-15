@@ -40,109 +40,114 @@ MonoBehaviour:
   bridgeLevels:
   - woodCost: 50
     buildSeconds: 240
-    requiredPlayerLevel: 1
     maxBuilders: 5
     xpReward: 30
     tollIntervalSeconds: 20
     tollPerCrossing: 0.6
-    walkLine: 0.82
+    deckHeight: 96
+    groundLine: 14
+    frontHeight: 0
     guests:
     - animal: mouse
-      resource: 1
+      resource: 3
       amount: 1
     - animal: squirrel
-      resource: 2
+      resource: 3
       amount: 1
     sourceId: dam_twig
   - woodCost: 120
     buildSeconds: 480
-    requiredPlayerLevel: 2
     maxBuilders: 5
     xpReward: 50
     tollIntervalSeconds: 15
     tollPerCrossing: 0.5
-    walkLine: 0.82
+    deckHeight: 84
+    groundLine: 13
+    frontHeight: 0
     guests:
     - animal: mouse
-      resource: 1
+      resource: 3
       amount: 1
     - animal: squirrel
-      resource: 2
+      resource: 3
       amount: 1
     sourceId: dam_twig
   - woodCost: 200
     buildSeconds: 900
-    requiredPlayerLevel: 3
     maxBuilders: 8
     xpReward: 80
     tollIntervalSeconds: 15
     tollPerCrossing: 0.44
-    walkLine: 0.58
+    deckHeight: 42
+    groundLine: 34
+    frontHeight: 0
     guests:
     - animal: mouse
-      resource: 1
+      resource: 3
       amount: 1
     - animal: squirrel
-      resource: 2
-      amount: 1
-    - animal: hedgehog
       resource: 3
       amount: 1
     - animal: hedgehog
       resource: 4
       amount: 1
-    - animal: hare
+    - animal: hedgehog
       resource: 5
+      amount: 1
+    - animal: hare
+      resource: 6
       amount: 1
     sourceId: dam_log
   - woodCost: 500
     buildSeconds: 1800
-    requiredPlayerLevel: 5
     maxBuilders: 5
     xpReward: 120
     tollIntervalSeconds: 15
     tollPerCrossing: 0.47
-    walkLine: 0.58
+    deckHeight: 44
+    groundLine: 45
+    frontHeight: 46
     guests:
     - animal: mouse
-      resource: 1
+      resource: 3
       amount: 1
     - animal: squirrel
-      resource: 2
-      amount: 1
-    - animal: hedgehog
       resource: 3
       amount: 1
     - animal: hedgehog
       resource: 4
       amount: 1
-    - animal: hare
+    - animal: hedgehog
       resource: 5
+      amount: 1
+    - animal: hare
+      resource: 6
       amount: 1
     sourceId: dam_log
   - woodCost: 1200
     buildSeconds: 3600
-    requiredPlayerLevel: 7
     maxBuilders: 5
     xpReward: 200
     tollIntervalSeconds: 12
     tollPerCrossing: 0.4
-    walkLine: 0.58
+    deckHeight: 72
+    groundLine: 30
+    frontHeight: 70
     guests:
     - animal: mouse
-      resource: 1
+      resource: 3
       amount: 1
     - animal: squirrel
-      resource: 2
-      amount: 1
-    - animal: hedgehog
       resource: 3
       amount: 1
     - animal: hedgehog
       resource: 4
       amount: 1
-    - animal: hare
+    - animal: hedgehog
       resource: 5
+      amount: 1
+    - animal: hare
+      resource: 6
       amount: 1
     sourceId: dam_log
   bridgeOfflineCapHours: 8
@@ -160,13 +165,13 @@ MonoBehaviour:
   orderSpecies:
   - animal: mouse
     bridgeLevel: 1
-    gives: 01000000i
+    gives: 03000000i
   - animal: squirrel
     bridgeLevel: 1
-    gives: 02000000i
+    gives: 03000000i
   - animal: hedgehog
     bridgeLevel: 3
-    gives: 030000000400000005000000i
+    gives: 040000000500000006000000i
   orderPayments:
   - resource: 0
     baseAmount: 20
@@ -187,14 +192,16 @@ MonoBehaviour:
   - resource: 0
     tradeValue: 1
   - resource: 1
-    tradeValue: 5
+    tradeValue: 3
   - resource: 2
-    tradeValue: 5
+    tradeValue: 4
   - resource: 3
-    tradeValue: 7.5
+    tradeValue: 5
   - resource: 4
     tradeValue: 7.5
   - resource: 5
+    tradeValue: 7.5
+  - resource: 6
     tradeValue: 7.5
   marketFee: 0.3
   resourceUnlockRules:
@@ -206,12 +213,109 @@ MonoBehaviour:
     - dam_twig
   - resource: 3
     sources:
-    - dam_log
+    - dam_twig
   - resource: 4
     sources:
     - dam_log
   - resource: 5
     sources:
     - dam_log
+  - resource: 6
+    sources:
+    - dam_log
   swayAngleDegrees: 10
   swaysPerSecond: 2
+  plots:
+  - id: squirrel_house
+    x: 1268
+    row: 292
+    bridgeLevel: 1
+    cost:
+    - resource: 0
+      amount: 60
+    requirements: []
+    buildSeconds: 120
+    comingSoon: 0
+  - id: burrow
+    x: 1268
+    row: 892
+    bridgeLevel: 1
+    cost:
+    - resource: 0
+      amount: 40
+    - resource: 1
+      amount: 20
+    requirements:
+    - kind: 1
+      name: squirrel_house
+      level: 1
+    buildSeconds: 180
+    comingSoon: 0
+  - id: mouse_house
+    x: 1668
+    row: 292
+    bridgeLevel: 3
+    cost:
+    - resource: 0
+      amount: 120
+    - resource: 1
+      amount: 180
+    requirements:
+    - kind: 3
+      name: brick_mould
+      level: 1
+    - kind: 2
+      name: mason
+      level: 1
+    buildSeconds: 900
+    comingSoon: 1
+  - id: hedgehog_house
+    x: 1668
+    row: 892
+    bridgeLevel: 3
+    cost:
+    - resource: 0
+      amount: 120
+    - resource: 1
+      amount: 180
+    requirements:
+    - kind: 3
+      name: brick_mould
+      level: 1
+    - kind: 2
+      name: mason
+      level: 1
+    buildSeconds: 900
+    comingSoon: 1
+  - id: hare_house
+    x: 2068
+    row: 292
+    bridgeLevel: 4
+    cost:
+    - resource: 0
+      amount: 200
+    - resource: 1
+      amount: 60
+    - resource: 2
+      amount: 60
+    requirements:
+    - kind: 3
+      name: wheelbarrow
+      level: 1
+    buildSeconds: 1800
+    comingSoon: 1
+  - id: willow_dam
+    x: 2068
+    row: 892
+    bridgeLevel: 4
+    cost:
+    - resource: 0
+      amount: 200
+    - resource: 2
+      amount: 120
+    requirements:
+    - kind: 3
+      name: flint_axe
+      level: 1
+    buildSeconds: 1800
+    comingSoon: 1

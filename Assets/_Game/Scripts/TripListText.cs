@@ -100,6 +100,9 @@ namespace BeaverTown
             for (int i = 0; i < lines.Count; i++)
             {
                 bool show = i < sorted.Count;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                show &= !DevView.UiHidden;
+#endif
                 shown[i] = show ? sorted[i] : null;
                 if (lines[i].enabled != show) lines[i].enabled = show;
                 if (!show) continue;

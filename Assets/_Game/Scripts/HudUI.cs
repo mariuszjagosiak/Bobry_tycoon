@@ -35,6 +35,9 @@ namespace BeaverTown
         /// <summary>Shows a message after the ones that are already waiting.</summary>
         public void Show(string text)
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            DevView.Messages.Add(text);
+#endif
             queue.Add(text);
         }
 
@@ -43,6 +46,9 @@ namespace BeaverTown
             if (message == null) return;
             float alpha = queue.Tick(Time.unscaledDeltaTime);
             message.enabled = alpha > 0f;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (DevView.HideBanner) message.enabled = false;
+#endif
             if (!message.enabled) return;
             message.text = queue.Current;
             Color color = message.color;

@@ -196,8 +196,7 @@ static class VillageTests
         Check(icons.Count == 6, "six icons " + icons.Count);
         Check(icons.All(b => b.Width > 250 && b.Width < 400 && b.Height > 250 && b.Height < 420), "icon sizes");
         Check(Enumerable.Range(1, icons.Count - 1).All(i => icons[i].X > icons[i - 1].X + icons[i - 1].Width), "in order, no overlap");
-        Check(((ResourceType)0).ToString() == "Wood" && ((ResourceType)1).ToString() == "Acorns" && ((ResourceType)2).ToString() == "Nuts" && ((ResourceType)3).ToString() == "Apples"
-              && ((ResourceType)4).ToString() == "Mushrooms" && ((ResourceType)5).ToString() == "Carrots", "order of the resources");
+        Check(string.Join(",", Enum.GetNames(typeof(ResourceType)).Take(7)) == "Wood,Clay,Flint,Nuts,Apples,Mushrooms,Carrots", "order of the resources");
     }
 
     static void Animals()
@@ -210,7 +209,7 @@ static class VillageTests
                 Check(AnimalMath.KindFor(a.Name).ToString().ToLowerInvariant() == a.Name, "every guest has its own animal " + a.Name);
         Check(AnimalMath.HeightInBeavers(s, AnimalKind.Mouse) == 0.35f && AnimalMath.HeightInBeavers(s, AnimalKind.Squirrel) == 0.55f
               && AnimalMath.HeightInBeavers(s, AnimalKind.Hedgehog) == 0.5f && AnimalMath.HeightInBeavers(s, AnimalKind.Hare) == 0.85f, "heights to the beaver");
-        Check(AnimalMath.MayAppear(0) && AnimalMath.MayAppear(2) && !AnimalMath.MayAppear(3) && !AnimalMath.MayAppear(9), "three per bridge");
+        Check(AnimalMath.MayAppear(0) && AnimalMath.MayAppear(3) && !AnimalMath.MayAppear(4) && !AnimalMath.MayAppear(9), "four per bridge");
 
         // A straight way: 2.5 units of land, the bridge from 2.55 to -2.55, 2.5 units of land.
         const float half = 2.55f;

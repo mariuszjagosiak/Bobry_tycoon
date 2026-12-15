@@ -1,0 +1,56 @@
+# Market, Storage and Orders still work; the storage limit holds.
+reset save
+add resource wood 100
+build bridge 1 2
+advance time 1h
+wait 2
+expect bridge 1 level >= 1
+tap button:Market
+expect window open
+screenshot market
+close window
+tap button:Storage
+expect window open
+screenshot storage
+close window
+expect not window open
+
+# Trading wood for clay: the market keeps 30 percent.
+expect market fee == 0.3
+add resource wood 100
+# Quest 1 paid clay with the first bridge: the trade is counted from here.
+mark resources
+remember got = trade preview wood clay 20
+trade wood clay 20
+expect traded == $got
+expect gained clay == $got
+expect gained clay == 4
+
+# Orders.
+expect orders count == 3
+add resource wood 150
+add resource clay 150
+add resource flint 150
+add resource nuts 150
+add resource apples 150
+add resource mushrooms 150
+add resource carrots 150
+expect orders ready >= 1
+remember xp0 = xp
+tap button:Orders
+expect window open
+screenshot orders
+close window
+deliver order any
+expect xp > $xp0
+
+# The limit: nothing goes over it, and a full store shows its message.
+remember cap = capacity wood
+add resource wood 100000
+expect resource wood <= $cap
+expect resource wood == $cap
+tap tree
+expect window title contains "forest"
+expect window body contains "full"
+screenshot storage_full
+close window

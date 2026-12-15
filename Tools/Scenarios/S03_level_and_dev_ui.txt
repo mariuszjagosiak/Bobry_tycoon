@@ -1,0 +1,43 @@
+# The development tools: +1 level up, Hide UI, the grid and the whole map.
+reset save
+expect level == 1
+level up
+level up
+level up
+level up
+level up
+expect level == 6
+expect banners contains "You reached level 6"
+expect button visible Orders
+expect button visible Market
+expect button visible Storage
+expect button visible Quests
+screenshot level_6
+
+hide ui
+wait 1
+expect ui hidden
+expect not button visible Orders
+expect not button visible Market
+expect not button visible Storage
+expect not button visible Quests
+tap tree
+expect not window open
+grid on
+zoom out
+wait 1
+expect grid shown
+expect whole map
+screenshot whole_map_with_grid
+
+show ui
+wait 1
+expect not ui hidden
+expect button visible Orders
+expect button visible Market
+expect button visible Storage
+expect button visible Quests
+tap tree
+expect window open
+close window
+screenshot ui_back

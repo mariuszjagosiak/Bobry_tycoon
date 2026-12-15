@@ -79,6 +79,24 @@ namespace BeaverTown
     }
 
     /// <summary>The size of the order window and where it stands, beside the panel of the development tools.</summary>
+    /// <summary>
+    /// The place of the Close button of the windows (units of the 1920x1080 canvas, from the middle of the window) and the
+    /// lowest thing above it. The gap between them is at least 3 percent of the height of the window (tested).
+    /// </summary>
+    public static class WindowGaps
+    {
+        public const float CardY = -20f, CardHeight = 560f;
+        public const float OrdersHeight = 920f, OrdersCloseY = -368f, OrdersCloseHeight = 80f;
+        public const float MarketHeight = 940f, MarketPreviewBottom = -270f, MarketButtonsY = -345f, MarketButtonsHeight = 84f;
+        public const float StorageHeight = 940f, StorageHintBottom = -227f, StorageCloseY = -309f, StorageCloseHeight = 84f;
+        public const float PlotHeight = 880f, PlotStatusBottom = -290f, PlotButtonsY = -365f, PlotButtonsHeight = 90f;
+        public const float QuestHeight = 1000f, QuestListBottom = -350f, QuestCloseY = -430f, QuestCloseHeight = 80f;
+        public const float LodgeHeight = 940f, LodgeListBottom = -233f, LodgeCloseY = -375f, LodgeCloseHeight = 84f;
+
+        public static float Gap(float windowHeight, float contentBottom, float buttonY, float buttonHeight) =>
+            (contentBottom - (buttonY + buttonHeight * 0.5f)) / windowHeight;
+    }
+
     public static class OrderLayout
     {
         public const float PanelWidth = 1240f, PanelHeight = 920f, CardGap = 20f, MaxCardWidth = 352f, CardsWidth = 1096f;

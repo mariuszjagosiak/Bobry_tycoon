@@ -35,6 +35,8 @@ namespace BeaverTown
         Button secondaryButton;
         TMP_Text primaryLabel;
         TMP_Text secondaryLabel;
+        Image goodsIcon;
+        ResourceType goods; // of the place the send window is open for // what the next trip fetches
         RectTransform primaryRect;
         RectTransform secondaryRect;
 
@@ -62,30 +64,34 @@ namespace BeaverTown
 
         // ---- opening the windows ----
 
-        /// <summary>The window for sending beavers (or "All beavers are busy." if none is free).</summary>
-        public void ShowSend()
+        /// <summary>The window of one place (forest, clay pit, flint field), or why nobody can go there.</summary>
+        public void ShowSend(ResourceType type)
         {
-            if (IsOpen || trips == null) return;
+            if (IsOpen || trips == null || !trips.CanFetch(type)) return;
             EnsureBuilt();
 
-            if (trips.StorageFull)
+            string title = Texts.Get(ExpeditionPlaces.TitleKey(type));
+            if (trips.IsFull(type))
             {
-                ShowMessage(Texts.Get("storage.full"), Texts.Get("trip.title"));
+                ShowMessage(Texts.Get("storage.full"), title);
                 return;
             }
 
             if (trips.FreeCount < 1)
             {
-                ShowMessage(Texts.Get("trip.busy"));
+                ShowMessage(Texts.Get("trip.busy"), title);
                 return;
             }
 
+            goods = type;
             mode = Mode.Send;
             count = trips.FreeCount; // the most natural start: send everybody
-            titleText.text = Texts.Get("trip.title");
+            titleText.text = title;
             SetButtons(Texts.Get("trip.send"), Texts.Get("common.cancel"));
             stepper.SetActive(true);
             OpenRoot();
+            goodsIcon.sprite = ResourceIcons.Get(type);
+            goodsIcon.gameObject.SetActive(true);
             RefreshSend();
         }
 
@@ -162,7 +168,6 @@ namespace BeaverTown
                     BridgeLevel next = bridge.Next;
                     ShowMessage(Texts.Get("bridge.levels", bridge.Level, bridge.Level + 1) + "\n" +
                                 Texts.Get("bridge.cost", CostText.HaveNeed(bridge.OwnedWood, next.woodCost)) + "\n" +
-                                Texts.Get("bridge.needLevel", bridge.NextRequiredLevel) + "\n" +
                                 Texts.Get("trip.busy"), bridge.Name);
                     return;
                 }
@@ -195,6 +200,24 @@ namespace BeaverTown
             return sb.ToString();
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        public string DevTitle => IsOpen && titleText != null ? titleText.text : "";
+        public string DevBody => IsOpen && bodyText != null ? bodyText.text : "";
+        public string DevIcon => IsOpen && goodsIcon != null && goodsIcon.gameObject.activeInHierarchy ? goods.ToString() : "none";
+        public double DevLoad => trips == null ? 0.0 : trips.PreviewLoad(count, goods);
+
+        /// <summary>Scenarios: sets the number of beavers in the send window and presses "Send".</summary>
+        public string DevSend(int beavers)
+        {
+            if (!IsOpen || mode != Mode.Send) return "no send window is open";
+            count = beavers;
+            RefreshSend();
+            if (!IsOpen || count != beavers) return "cannot send " + beavers + " beavers";
+            OnPrimary();
+            return null;
+        }
+#endif
+
         void ShowMessage(string text, string title = "")
         {
             mode = Mode.Message;
@@ -208,6 +231,7 @@ namespace BeaverTown
         void OpenRoot()
         {
             adRunning = false;
+            goodsIcon.gameObject.SetActive(false); // only the window of a place shows it
             root.SetActive(true);
             IsOpen = true;
         }
@@ -264,20 +288,16 @@ namespace BeaverTown
             count = Mathf.Clamp(count, 1, max);
             bool slot = trips.FreeSlots > 0;
             if (ApplySlotsFull(!slot)) return;
-            if (trips.StorageFull) // tolls filled the store while the window was open
-            {
-                bodyText.text = Texts.Get("storage.full");
-                primaryButton.interactable = false;
-                return;
-            }
-
             countText.text = count.ToString();
             bodyText.text = (trips.MaxBeavers > 0 ? Texts.Get("trip.freeMax", free, trips.MaxBeavers) : Texts.Get("trip.free", free)) + "\n" +
-                            Texts.Get("trip.load", NumberFormatter.Format(trips.PreviewLoad(count))) + "\n" +
+                            Texts.Get("trip.load", NumberFormatter.Format(trips.PreviewLoad(count, goods)),
+                                      ResourceNames.Word(goods, trips.PreviewLoad(count, goods)).ToLowerInvariant()) + "\n" +
                             Texts.Get("trip.time", TimeFormatter.Format(trips.TripSeconds));
+            bool noRoom = trips.IsFull(goods);
+            if (noRoom) bodyText.text += "\n" + Red(Texts.Get("storage.full"));
             minusButton.interactable = count > 1;
             plusButton.interactable = count < max;
-            primaryButton.interactable = !adRunning;
+            primaryButton.interactable = !noRoom && !adRunning;
         }
 
         void RefreshBuild()
@@ -291,18 +311,15 @@ namespace BeaverTown
             if (ApplySlotsFull(!slot)) return;
 
             countText.text = count.ToString();
-            bool levelOk = bridge.PlayerLevel >= bridge.NextRequiredLevel;
-            bool tooSmall = levelOk && BridgeLogic.StorageTooSmall(next.woodCost, bridge.WoodLimit, bridge.OwnedWood);
-            string required = Texts.Get("bridge.needLevel", bridge.NextRequiredLevel);
-            bodyText.text = Texts.Get("bridge.levels", bridge.Level, bridge.Level + 1) + "   " +
-                            (levelOk ? required : Red(required)) + "\n" +
+            bool tooSmall = BridgeLogic.StorageTooSmall(next.woodCost, bridge.WoodLimit, bridge.OwnedWood);
+            bodyText.text = Texts.Get("bridge.levels", bridge.Level, bridge.Level + 1) + "\n" +
                             Texts.Get("bridge.freeBuilders", free, next.maxBuilders) + "\n" +
                             Texts.Get("bridge.cost", CostText.HaveNeed(bridge.OwnedWood, next.woodCost)) + "\n" +
                             (tooSmall ? Red(Texts.Get("storage.tooSmall", NumberFormatter.Format(next.woodCost)))
                                       : Texts.Get("trip.time", TimeFormatter.Format(bridge.BuildSecondsFor(count))));
             minusButton.interactable = count > 1;
             plusButton.interactable = count < max;
-            primaryButton.interactable = levelOk && !tooSmall && !adRunning;
+            primaryButton.interactable = !tooSmall && !adRunning;
         }
 
         static string Red(string text) => "<color=#C0261A>" + text + "</color>";
@@ -347,7 +364,7 @@ namespace BeaverTown
                 case Mode.Send:
                     int toSend = count;
                     Close();
-                    trips.Send(toSend);
+                    trips.Send(toSend, goods);
                     break;
                 case Mode.Boost:
                     Trip tripToBoost = boostTrip;
@@ -461,6 +478,8 @@ namespace BeaverTown
             plusButton = UiKit.MakeButton("PlusButton", stepper.transform, "+", ButtonSkin.Green,
                 new Vector2(110f, 90f), center, new Vector2(170f, 0f), 60, out _);
             countText = UiKit.MakeText("Count", stepper.transform, "1", 70, UiKit.Ink, new Vector2(160f, 90f), center, Vector2.zero, TextAnchor.MiddleCenter, true);
+            goodsIcon = UiKit.MakePicture("GoodsIcon", stepper.transform, ResourceIcons.Get(ResourceType.Wood),
+                new Vector2(110f, 110f), new Vector2(340f, 0f));
             minusButton.onClick.AddListener(OnMinus);
             plusButton.onClick.AddListener(OnPlus);
 

@@ -1,0 +1,20 @@
+# Old saves: acorns and nuts add up to nuts; the Beaver House becomes the Squirrel's House.
+install save v12_acorns_nuts
+wait 2
+expect resource nuts == 42.5
+expect resource wood == 7
+expect level == 1
+expect plots built count == 0
+screenshot v12_loaded
+
+install save v13_beaver_house
+wait 2
+expect plot built squirrel_house
+expect quest done first_crossing
+expect plots built count == 1
+expect not plot built burrow
+# The save also has plots that are gone (market, brickworks): they are left out, without an error.
+expect not plot built mouse_house
+expect plots built count == 1
+expect not sign visible squirrel_house
+screenshot v13_loaded

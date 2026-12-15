@@ -1,0 +1,38 @@
+# A trip survives a restart of the game and brings its clay home once.
+reset save
+add resource wood 100
+build bridge 1 2
+advance time 1h
+wait 2
+expect bridge 1 level >= 1
+# The first bridge also finished quest 1, which pays clay: everything below is counted from here.
+mark resources
+tap claypit
+expect window title contains "clay pit"
+send beavers 2
+expect trips running == 1
+expect trips resource == Clay
+screenshot trip_started
+advance time 150
+restart session
+wait 2
+expect trips running == 1
+expect trips resource == Clay
+expect gained clay == 0
+# The clock of the trip went through the restart: about 150 s are left, not the whole 300.
+expect trips remaining < 200
+expect trips remaining > 100
+screenshot trip_after_restart
+advance time 200
+wait 1
+expect trips running == 0
+expect gained clay > 0
+expect trips duplicates == 0
+# The clay is counted once: 2 beavers x 10 x 0.5, and a later check does not add it again.
+expect gained clay == 10
+remember clay_once = gained clay
+advance time 10m
+wait 1
+expect gained clay == $clay_once
+expect trips running == 0
+screenshot clay_home

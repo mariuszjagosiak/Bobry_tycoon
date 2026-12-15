@@ -46,9 +46,9 @@ static class WalkTests
         Check(!AnimalMath.At(s, path, toPay - 0.01f, factor).Paying && AnimalMath.At(s, path, toPay + 0.01f, factor).Paying, "pays in the middle");
         float total = path.Length / slow + s.paySeconds;
         Check(!AnimalMath.At(s, path, total - 0.01f, factor).Done && AnimalMath.At(s, path, total + 0.01f, factor).Done, "goes to the end of its way");
-        Check(AnimalMath.Places(3, factor) == 5 && AnimalMath.Places(6, factor) == 10 && AnimalMath.Places(3, 1f) == 3 && AnimalMath.Places(6, 0.5f) == 12, "more places when slower");
-        Check(AnimalMath.MayAppear(4, 9, 6, factor) && !AnimalMath.MayAppear(5, 9, 6, factor) && !AnimalMath.MayAppear(4, 10, 6, factor), "5 on a bridge, 10 on the map");
-        Check(AnimalMath.MayAppear(2, 5, 6) && !AnimalMath.MayAppear(3, 5, 6), "full speed: 3 on a bridge");
+        Check(AnimalMath.Places(4, factor) == 7 && AnimalMath.Places(6, factor) == 10 && AnimalMath.Places(4, 1f) == 4 && AnimalMath.Places(6, 0.5f) == 12, "more places when slower");
+        Check(AnimalMath.MayAppear(6, 9, 6, factor) && !AnimalMath.MayAppear(7, 9, 6, factor) && !AnimalMath.MayAppear(6, 10, 6, factor), "7 on a bridge, 10 on the map at the speed of the game");
+        Check(AnimalMath.MayAppear(3, 5, 6) && !AnimalMath.MayAppear(4, 5, 6), "full speed: 4 on a bridge");
     }
 
     // A sign is a thing of the map like the house: nothing scales it, so its size against the map is the same at

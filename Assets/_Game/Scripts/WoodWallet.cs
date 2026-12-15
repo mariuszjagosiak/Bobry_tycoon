@@ -4,7 +4,7 @@ using UnityEngine;
 namespace BeaverTown
 {
     /// <summary>
-    /// The resource store of the game (wood, acorns, nuts) as a component. It is built on ResourceWallet.
+    /// The resource store of the game (wood, clay, nuts, ...) as a component. It is built on ResourceWallet.
     /// The old wood members (Wood, Changed, SetWood, Add) still work as before.
     /// </summary>
     public class WoodWallet : MonoBehaviour

@@ -1,0 +1,34 @@
+{
+  "version": 13,
+  "wood": 50,
+  "lastSavedUtc": 100,
+  "nuts": 0,
+  "clay": 0,
+  "flint": 0,
+  "plots": [
+    { "id": "market", "unlocked": true, "level": 0, "buildTotalSeconds": 0, "buildEndUtc": 0 },
+    { "id": "beaver_house", "unlocked": true, "level": 1, "buildTotalSeconds": 0, "buildEndUtc": 0 },
+    { "id": "brickworks", "unlocked": true, "level": 0, "buildTotalSeconds": 0, "buildEndUtc": 0 }
+  ],
+  "questsDone": ["first_crossing"],
+  "bridges": [
+    { "level": 1, "targetLevel": 1, "xpLevel": 0, "builderIds": [], "buildStartUtc": 0, "buildTotalSeconds": 0, "buildEndUtc": 0, "boosted": false, "builtAtUtc": 0, "lastCrossingUtc": 0, "crossings": 0, "tasks": [] },
+    { "level": 0, "targetLevel": 0, "xpLevel": 0, "builderIds": [], "buildStartUtc": 0, "buildTotalSeconds": 0, "buildEndUtc": 0, "boosted": false, "builtAtUtc": 0, "lastCrossingUtc": 0, "crossings": 0, "tasks": [] }
+  ],
+  "apples": 0,
+  "mushrooms": 0,
+  "carrots": 0,
+  "sources": [],
+  "xp": 0,
+  "orders": [],
+  "dailyDay": 0,
+  "nextTripId": 1,
+  "beavers": [
+    { "id": 1, "capacity": 10, "buildPower": 1 },
+    { "id": 2, "capacity": 10, "buildPower": 1 },
+    { "id": 3, "capacity": 10, "buildPower": 1 },
+    { "id": 4, "capacity": 10, "buildPower": 1 },
+    { "id": 5, "capacity": 10, "buildPower": 1 }
+  ],
+  "trips": []
+}

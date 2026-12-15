@@ -53,13 +53,13 @@ namespace BeaverTown
 
             // A save that cannot be used must not be written over: the player decides first.
             var warnings = new System.Collections.Generic.List<string>();
-            SaveReadResult save = SaveFile.ReadState(Application.persistentDataPath, warnings);
+            SaveReadResult save = SaveFile.ReadState(SaveSystem.Folder, warnings);
             if (save.Status == SaveStatus.Newer)
                 SaveProblemWindow.Show(transform, Texts.Get("save.newer"), null);
             else if (save.Status == SaveStatus.Unreadable)
                 SaveProblemWindow.Show(transform, Texts.Get("save.unreadable"), () =>
                 {
-                    SaveFile.SetAside(Application.persistentDataPath);
+                    SaveFile.SetAside(SaveSystem.Folder);
                     Connect(wallet, null);
                 });
             else Connect(wallet, save.Data);

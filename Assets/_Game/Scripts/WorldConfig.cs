@@ -35,6 +35,21 @@ namespace BeaverTown
         [Min(10f)] public float mapPixelsPerUnit = 100f;
         [Tooltip("Width of the soft edge between the map and the grass on the sides (map pixels).")]
         [Min(0)] public int grassBlendPixels = 160;
+        [Tooltip("The height of the world in map heights (the copies go downwards).")]
+        [Range(1, 6)] public int worldRows = 3;
+        [Tooltip("The width of the world in map widths: the map in the middle, grass on both sides.")]
+        [Range(3f, 8f)] public float worldColumns = 4.5f;
+
+        [Header("Great Lodge (feet, map pixels; left of the map is negative)")]
+        public Vector2 greatLodgeSpot = new Vector2(-700f, 610f);
+        [Tooltip("Its height as a multiple of the height of the house.")]
+        [Range(1f, 3f)] public float greatLodgeScale = 1.5f;
+
+        [Header("Dev grid (F8; only the editor and development builds)")]
+        [Tooltip("The side of one square (world units).")]
+        [Range(0.5f, 10f)] public float devGridCell = 2f;
+        [Tooltip("Every this many squares the line is a main one.")]
+        [Range(1, 20)] public int devGridMajorEvery = 5;
 
         [Header("Bridges")]
         [Tooltip("The map row (from the top) of the middle of each bridge. Rows below 1024 are in the lower map. Choose rows where the river is about as wide and both banks run alike.")]
@@ -121,11 +136,11 @@ namespace BeaverTown
         [Tooltip("The walking beaver turns from side view to front or back only if that way is this much stronger.")]
         [Range(1f, 2f)] public float turnHysteresis = 1.3f;
 
-        [Header("Ramps of the bridge levels 1-5 (parts of the width and height of the bridge)")]
+        [Header("Ramps of the bridge levels 1-5 (part of the bridge width; the heights are in GameBalance)")]
         public BridgeRamp[] ramps =
         {
-            new BridgeRamp(0.2f, 0.6f), new BridgeRamp(0.2f, 0.6f), new BridgeRamp(0.15f, 0.28f),
-            new BridgeRamp(0.15f, 0.25f), new BridgeRamp(0.13f, 0.36f)
+            new BridgeRamp(0.27f), new BridgeRamp(0.25f), new BridgeRamp(0.15f),
+            new BridgeRamp(0.18f), new BridgeRamp(0.16f)
         };
 
         [Header("Camera")]

@@ -30,8 +30,12 @@ namespace BeaverTown
         public long startUtc;
         /// <summary>UTC seconds since 1970 when the beavers come back.</summary>
         public long endUtc;
-        /// <summary>Wood that comes back (the sum of the capacities of the beavers).</summary>
+        /// <summary>What comes back (the sum of the capacities of the beavers, times share).</summary>
         public double load;
+        /// <summary>What the beavers fetch.</summary>
+        public ResourceType resource = ResourceType.Wood;
+        /// <summary>How much of its capacity each beaver carries of it (wood: 1).</summary>
+        public double share = 1.0;
         /// <summary>True after the trip was boosted (one boost per trip).</summary>
         public bool boosted;
         /// <summary>The beavers are back (the return was announced). Not saved.</summary>

@@ -46,7 +46,8 @@ namespace BeaverTown
             return new List<ResourceTradeValue>
             {
                 new ResourceTradeValue(ResourceType.Wood, 1),
-                new ResourceTradeValue(ResourceType.Acorns, 5),
+                new ResourceTradeValue(ResourceType.Clay, 3),
+                new ResourceTradeValue(ResourceType.Flint, 4),
                 new ResourceTradeValue(ResourceType.Nuts, 5),
                 new ResourceTradeValue(ResourceType.Apples, 7.5),
                 new ResourceTradeValue(ResourceType.Mushrooms, 7.5),

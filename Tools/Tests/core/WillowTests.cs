@@ -1,0 +1,442 @@
+using System.IO;
+using System.Text.RegularExpressions;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using BeaverTown;
+
+/// <summary>Willow Bend, step A: the one resource Nuts and its migration, clay and flint, plots and quests.</summary>
+static class WillowTests
+{
+    public static int checks, failed;
+
+    static void Check(bool ok, string what)
+    {
+        checks++;
+        if (ok) return;
+        failed++;
+        Console.WriteLine("FAIL: " + what);
+    }
+
+    public static void Run(string asset, string config)
+    {
+        MapSigns(asset, config);
+        TwoQuests();
+        Migration();
+        Places(asset);
+        DevTools();
+        NutsMigration();
+        NewSave();
+        ClayAndFlint();
+        Plots();
+        Lodge();
+        NoPlayerLevel();
+        Quests();
+    }
+
+    static void NutsMigration()
+    {
+        // A save as version 12 wrote it: acorns apart, an order that gives acorns.
+        var before = TripLogic.CreateNew(5, 10).ToSave(7, 100);
+        before.nuts = 30;
+        before.apples = 1;
+        before.mushrooms = 2;
+        before.carrots = 3;
+        var order = new OrderSlot { slot = 0, state = OrderState.Active, animal = "mouse", xpReward = 10 };
+        order.requirements.Add(new OrderRequirement { resource = ResourceType.Wood, amount = 20 });
+        order.rewards.Add(new OrderRequirement { resource = ResourceType.Nuts, amount = 3 });
+        before.orders = new List<OrderSlot> { order };
+        string old = SaveCodec.ToJson(before).Replace("\"version\": 13", "\"version\": 12")
+            .Replace("\"nuts\": 30", "\"acorns\": 12.5, \"nuts\": 30").Replace("\"resource\": \"Nuts\"", "\"resource\": \"Acorns\"");
+        Check(old.Contains("\"acorns\": 12.5") && old.Contains("\"Acorns\""), "the old save is built");
+        bool read = SaveCodec.TryParse(old, out SaveData data, out string error);
+        Check(read, "a version 12 save is read: " + error);
+        if (!read) return;
+        Check(data.nuts == 42.5 && data.clay == 0 && data.flint == 0, "acorns and nuts are added up: " + data.nuts);
+        Check(data.wood == 7 && data.apples == 1 && data.mushrooms == 2 && data.carrots == 3, "the rest stays");
+        Check(data.orders.Count == 1 && data.orders[0].rewards[0].resource == ResourceType.Nuts, "an order that gave acorns gives nuts");
+        Check(data.plots.Count == 0 && data.questsDone.Count == 0, "no plots and quests yet");
+        string json = SaveCodec.ToJson(data);
+        Check(SaveData.CurrentVersion == 13 && json.Contains("\"version\": 13") && !json.Contains("acorns") && !json.Contains("Acorns"),
+              "written as version 13 without acorns");
+        Check(SaveCodec.TryParse(json, out SaveData again, out error) && again.nuts == 42.5, "no second adding up: " + error);
+    }
+
+    static void NewSave()
+    {
+        TripLogic trips = TripLogic.CreateNew(5, 10);
+        trips.TrySend(2, 100, 300, out _, out _, 0, int.MaxValue, ResourceType.Clay, 0.5);
+        SaveData data = trips.ToSave(5, 100);
+        data.clay = 11;
+        data.flint = 4.5;
+        data.plots = new List<PlotData> { new PlotData { id = "burrow", unlocked = true, level = 1 },
+                                          new PlotData { id = "squirrel_house", unlocked = true, buildEndUtc = 500, buildTotalSeconds = 120 } };
+        data.questsDone = new List<string> { "first_crossing" };
+        bool ok = SaveCodec.TryParse(SaveCodec.ToJson(data), out SaveData read, out string error);
+        Check(ok, "round trip: " + error);
+        if (!ok) return;
+        Check(read.clay == 11 && read.flint == 4.5, "clay and flint are saved");
+        Check(read.plots.Count == 2 && read.plots[0].level == 1 && read.plots[0].unlocked && read.plots[1].buildEndUtc == 500
+              && read.plots[1].buildTotalSeconds == 120, "plots are saved");
+        Check(read.questsDone.SequenceEqual(new[] { "first_crossing" }), "quests are saved");
+        Check(read.trips.Count == 1 && read.trips[0].resource == ResourceType.Clay && read.trips[0].share == 0.5 && read.trips[0].load == 10,
+              "what a trip fetches is saved");
+    }
+
+    static void ClayAndFlint()
+    {
+        var balance = new GameBalanceData();
+        Check(balance.ExpeditionShare(ResourceType.Wood) == 1 && balance.ExpeditionShare(ResourceType.Clay) == 0.5
+              && balance.ExpeditionShare(ResourceType.Flint) == 0.4 && balance.ExpeditionShare(ResourceType.Nuts) == 0, "what trips can fetch");
+        var sources = new ResourceSources(balance.resourceUnlockRules);
+        Check(!sources.IsResourceAvailable(ResourceType.Clay) && !sources.IsResourceAvailable(ResourceType.Flint), "no clay or flint at the start");
+        sources.Unlock(SourceIds.TwigDam);
+        Check(sources.IsResourceAvailable(ResourceType.Clay) && sources.IsResourceAvailable(ResourceType.Flint), "the first bridge opens them");
+        var rates = new MarketRates(balance.tradeValues, balance.marketFee);
+        Check(rates.Value(ResourceType.Clay) == 3 && rates.Value(ResourceType.Flint) == 4 && rates.Fee == 0.3, "traded with the same fee");
+
+        TripLogic trips = TripLogic.CreateNew(5, 10);
+        Check(trips.TrySend(2, 0, 300, out Trip trip, out _, 0, int.MaxValue, ResourceType.Flint, 0.4) && trip.load == 8, "a flint trip carries less");
+        var rooms = new double[ResourceWallet.TypeCount]; // no room for wood, some for flint
+        rooms[(int)ResourceType.Flint] = 5;
+        TripDelivery delivery = trips.Deliver(300, rooms);
+        Check(delivery.StoredBy[(int)ResourceType.Flint] == 5 && delivery.StoredBy[(int)ResourceType.Wood] == 0 && trip.load == 3,
+              "flint goes into the flint store, the rest waits");
+        rooms = new double[ResourceWallet.TypeCount];
+        rooms[(int)ResourceType.Flint] = 100;
+        delivery = trips.Deliver(301, rooms);
+        Check(delivery.StoredBy[(int)ResourceType.Flint] == 3 && trips.Trips.Count == 0 && trips.FreeCount == 5, "all in");
+    }
+
+    static VillageState Village(SaveData save = null) => new VillageState(VillageDefaults.Plots(), VillageDefaults.Quests(), save);
+
+    static void Plots()
+    {
+        var plots = VillageDefaults.Plots();
+        Check(plots.Count == 6 && plots.All(p => p.bridgeLevel > 0), "six plots, none on the start bank");
+        Check(plots.Count(p => p.bridgeLevel == 1) == 2 && plots.Count(p => p.bridgeLevel == 3) == 2 && plots.Count(p => p.bridgeLevel == 4) == 2,
+              "six on the far bank, two by two");
+        Check(plots.Select(p => p.id).Distinct().Count() == 6, "ids differ");
+        foreach (var (bridge, open, far) in new[] { (0, 0, false), (1, 2, true), (2, 2, true), (3, 4, true), (4, 6, true), (5, 6, true) })
+        {
+            VillageState s = Village();
+            s.Unlock(bridge);
+            Check(plots.Count(p => s.Plot(p.id).unlocked) == open && s.FarBankOpen(bridge) == far, "bridge level " + bridge + ": " + open + " plots");
+        }
+
+        VillageState state = Village();
+        Check(state.Unlock(0).Count == 0 && state.Unlock(1).Count == 2 && state.Unlock(1).Count == 0, "told once");
+        state = Village();
+        var wallet = new ResourceWallet();
+        wallet.Set(ResourceType.Wood, 60);
+        Check(!state.TryBuild("squirrel_house", wallet, 0, 100, out string error) && error == "locked", "not before the bridge");
+        state.Unlock(1);
+        Check(!state.TryBuild("burrow", wallet, 1, 100, out error) && error == "requirement", "the burrow needs the house");
+        Check(!state.TryBuild("mouse_house", wallet, 1, 100, out error) && error == "locked", "the mouse house needs bridge 3");
+        state.Unlock(4);
+        foreach (PlotDef p in plots)
+            Check(p.comingSoon == (p.id != "squirrel_house" && p.id != "burrow"), "only the house and the burrow can be built: " + p.id);
+        Check(!state.TryBuild("hare_house", wallet, 4, 100, out error) && error == "coming soon", "later buildings are not built yet");
+        Check(state.TryBuild("squirrel_house", wallet, 4, 100, out error) && wallet.Get(ResourceType.Wood) == 0, "the house starts: " + error);
+        Check(state.Finish(219).Count == 0 && state.Finish(220).Count == 1 && state.Plot("squirrel_house").level == 1, "it takes its time");
+        Check(!state.TryBuild("squirrel_house", wallet, 4, 300, out error) && error == "built", "built once");
+        Check(!state.TryBuild("burrow", wallet, 4, 300, out error) && error == "resources", "the burrow costs wood and clay");
+        wallet.Set(ResourceType.Wood, 40);
+        wallet.Set(ResourceType.Clay, 20);
+        Check(state.TryBuild("burrow", wallet, 4, 1000, out error), "the burrow starts: " + error);
+        state.Finish(500); // the clock went back
+        Check(state.Plot("burrow").buildEndUtc == 680, "never longer than the whole building");
+
+        var save = new SaveData();
+        state.WriteTo(save);
+        VillageState loaded = Village(save);
+        Check(loaded.Plot("squirrel_house").level == 1 && loaded.Plot("burrow").Building && loaded.Plot("mouse_house").unlocked,
+              "the state comes back from the save");
+        Check(loaded.FarBankOpen(0), "an opened far bank stays open");
+    }
+
+    static void Lodge()
+    {
+        var plots = VillageDefaults.Plots();
+        Check(plots.Select(p => p.id).SequenceEqual(new[] { "squirrel_house", "burrow", "mouse_house", "hedgehog_house", "hare_house",
+              "willow_dam" }), "the plots");
+        Check(plots.Select(p => p.bridgeLevel).SequenceEqual(new[] { 1, 1, 3, 3, 4, 4 }), "what opens them");
+        Check(!plots.Any(p => VillageDefaults.InLodge(p.id) || VillageDefaults.Retired(p.id)), "no plot for the lodge or a gone building");
+        var chambers = VillageDefaults.Chambers();
+        Check(chambers.Select(c => c.id).SequenceEqual(new[] { "academy", "workshop", "laboratory", "factory" }), "four chambers");
+        Check(chambers.Select(c => c.playerLevel).SequenceEqual(new[] { 3, 5, 7, 0 }) && chambers[3].landPercent == 100, "what opens them");
+        Check(!chambers[0].Open(2, 0) && chambers[0].Open(3, 0) && !chambers[1].Open(4, 0) && chambers[1].Open(5, 0)
+              && !chambers[2].Open(6, 0) && chambers[2].Open(7, 0) && !chambers[3].Open(99, 99) && chambers[3].Open(1, 100), "chamber rules");
+        foreach (ChamberDef c in chambers)
+            Check(Texts.Get("chamber." + c.id) != "chamber." + c.id && Texts.Get("chamber." + c.id + ".about") != "chamber." + c.id + ".about", c.id + " has texts");
+
+        // Quests still ask for buildings without a plot; asking makes none, and old plots of a save are dropped.
+        var old = new SaveData();
+        old.plots = new List<PlotData> { new PlotData { id = "lodge", unlocked = true } };
+        VillageState state = Village(old);
+        Check(!state.Met(new Requirement(RequirementKind.Building, "academy"), 5), "not built");
+        var save = new SaveData();
+        state.WriteTo(save);
+        Check(save.plots.Count == 0, "no plot from a question");
+    }
+
+    static string Show(PlotDef p) => p.id + " " + p.x + " " + p.row + " " + p.bridgeLevel + " " + p.buildSeconds + " " + p.comingSoon + " "
+        + string.Join(",", p.cost.Select(c => c.resource + ":" + c.amount)) + " "
+        + string.Join(",", p.requirements.Select(r => r.kind + ":" + r.name + ":" + r.level));
+
+    // The signs on the map come from the plot list: the asset has the new one, and an old one is not used.
+    static void MapSigns(string asset, string config)
+    {
+        string text = File.ReadAllText(asset).Replace("\r\n", "\n");
+        var parsed = new List<PlotDef>();
+        foreach (string part in text.Substring(text.IndexOf("\n  plots:\n")).Split(new[] { "\n  - id: " }, StringSplitOptions.None).Skip(1))
+        {
+            Func<string, string> get = key => Regex.Match(part, "\n    " + key + @": (\S+)").Groups[1].Value;
+            var p = new PlotDef { id = part.Substring(0, part.IndexOf('\n')), x = int.Parse(get("x")), row = int.Parse(get("row")),
+                bridgeLevel = int.Parse(get("bridgeLevel")), buildSeconds = int.Parse(get("buildSeconds")), comingSoon = get("comingSoon") == "1" };
+            foreach (Match m in Regex.Matches(part, @"- resource: (\d+)\n\s+amount: (\d+)"))
+                p.cost.Add(new OrderRequirement { resource = (ResourceType)int.Parse(m.Groups[1].Value), amount = int.Parse(m.Groups[2].Value) });
+            foreach (Match m in Regex.Matches(part, @"- kind: (\d+)\n\s+name: (\w+)\n\s+level: (\d+)"))
+                p.requirements.Add(new Requirement((RequirementKind)int.Parse(m.Groups[1].Value), m.Groups[2].Value, int.Parse(m.Groups[3].Value)));
+            parsed.Add(p);
+        }
+        Check(parsed.Select(Show).SequenceEqual(VillageDefaults.Plots().Select(Show)), "asset plots = built-in");
+        Check(parsed.Select(p => Texts.Get("building." + p.id)).SequenceEqual(new[] { "Squirrel's House", "Beaver Burrow", "Mouse House",
+              "Hedgehog House", "Hare House", "Great Willow Dam" }), "six signs and their names");
+        Check(!parsed.Any(p => VillageDefaults.InLodge(p.id)), "no sign of the lodge, academy or workshop");
+        Sides(config);
+
+        // The list the editor still had in memory: the lodge, the academy and the workshop on plots.
+        var stale = new List<PlotDef> { new PlotDef { id = "lodge" }, new PlotDef { id = "academy" }, new PlotDef { id = "workshop" },
+                                        new PlotDef { id = "squirrel_house" } };
+        Check(VillageDefaults.Current(stale).Select(Show).SequenceEqual(VillageDefaults.Plots().Select(Show)), "an old list is not used");
+        Check(VillageDefaults.Current((List<PlotDef>)null).Count == 6 && VillageDefaults.Current(new List<PlotDef>()).Count == 6, "no list: the built-in one");
+        Check(VillageDefaults.Current(parsed) == parsed, "the tuned list of the asset is used");
+        var balance = new GameBalanceData { plots = stale };
+        Check(balance.GetPlots().Count == 6 && !balance.GetPlots().Any(p => VillageDefaults.InLodge(p.id)), "the game gets no old signs");
+
+        // Every name fits the board in the letters of the bridge signs (no wrapping).
+        float scale = float.Parse(Regex.Match(File.ReadAllText(config), @"signScale: ([\d.]+)").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        float high = 1.3f * scale, wide = high * 1230f / 1100f;
+        float fieldWide = wide * 0.85f * 1220f / 1230f * 48f, fieldHigh = high * 0.70f * 475f / 1100f * 48f;
+        foreach (string name in parsed.Select(p => Texts.Get("building." + p.id))
+                     .Concat(VillageDefaults.Sources().Select(s => Texts.Get("source." + s.id))))
+            foreach (string line in new[] { name, Texts.Get("common.comingSoon") })
+            {
+                float perSize = line.Length * WorldLabel.Letter;
+                float size = Readability.SignFontSize(fieldWide, fieldHigh, perSize, 0f);
+                Check(size >= 6f && size * perSize <= fieldWide + 0.01f && size * Readability.SignBlock <= fieldHigh + 0.01f, "fits the board: " + line + " " + size);
+            }
+    }
+
+    // First Crossing and A New Shore, played through, with an old save that has the old plots.
+    static void TwoQuests()
+    {
+        var old = new SaveData();
+        old.plots = new List<PlotData> { new PlotData { id = "lodge", unlocked = true }, new PlotData { id = "academy", unlocked = true },
+                                         new PlotData { id = "workshop", unlocked = true } };
+        bool read = SaveCodec.TryParse(SaveCodec.ToJson(TripLogic.CreateNew(5, 10).ToSave(0, 100)), out SaveData data, out string error);
+        Check(read, "a save: " + error);
+        VillageState s = Village(old);
+        var wallet = new ResourceWallet();
+        wallet.Set(ResourceType.Wood, 100);
+        wallet.Set(ResourceType.Clay, 20);
+        Check(s.Plots.All(p => !VillageDefaults.InLodge(p.id)), "an old save brings no old signs");
+        s.Unlock(0);
+        Check(s.CompleteQuests(0).Count == 0 && s.ActiveQuest.id == "first_crossing", "quest 1 is open");
+        s.Unlock(1);
+        Check(s.CompleteQuests(1).Single().id == "first_crossing", "quest 1: First Crossing");
+        Check(s.TryBuild("squirrel_house", wallet, 1, 100, out error), "house: " + error);
+        s.Finish(220);
+        Check(s.CompleteQuests(1).Count == 0 && s.TryBuild("burrow", wallet, 1, 300, out error), "burrow: " + error);
+        s.Finish(480);
+        Check(s.CompleteQuests(1).Single().id == "new_shore" && s.ActiveQuest.id == "great_lodge", "quest 2: A New Shore");
+    }
+
+    // Sources on the left bank, buildings on the right one, each sign in its own square of the dev grid.
+    static void Sides(string config)
+    {
+        string c = File.ReadAllText(config);
+        float cell = float.Parse(Regex.Match(c, @"devGridCell: ([\d.]+)").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        float scale = float.Parse(Regex.Match(c, @"signScale: ([\d.]+)").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        WorldMapMath.Bounds(1536, 1024, 100f, out float minX, out _, out _, out float maxY);
+        Func<float, float, string> square = (x, row) => DevGridMath.Cell(
+            DevGridMath.First((x - 768) / 100f, cell) - DevGridMath.First(minX, cell),
+            DevGridMath.Last(maxY, cell) - DevGridMath.First((512 - row) / 100f, cell) - 1);
+
+        var plots = VillageDefaults.Plots();
+        var sources = VillageDefaults.Sources();
+        Check(sources.Select(s => Texts.Get("source." + s.id)).SequenceEqual(new[] { "Forester's Lodge", "Clay Pit", "Flint Field" }), "three sources");
+        Check(sources.Select(s => s.goods).SequenceEqual(new[] { ResourceType.Wood, ResourceType.Clay, ResourceType.Flint }),
+              "one resource for each place");
+        Check(plots.Select(p => square(p.x, p.row)).SequenceEqual(new[] { "U2", "U5", "W2", "W5", "Y2", "Y5" }),
+              "squares of the buildings " + string.Join(" ", plots.Select(p => square(p.x, p.row))));
+        Check(sources.Select(s => square(s.x, s.row)).SequenceEqual(new[] { "K5", "M5", "M2" }),
+              "squares of the sources " + string.Join(" ", sources.Select(s => square(s.x, s.row))));
+        Check(square(-700, 610) == "K4", "square of the lodge " + square(-700, 610));
+
+        float half = 1.3f * scale * 1230f / 1100f * 50f, tall = 1.3f * scale * 100f; // of a sign, map pixels
+        Check(plots.All(p => p.x - half > 1000) && sources.All(s => s.x + half < 540), "buildings right of the river, sources left of it");
+        var all = plots.Select(p => (p.x, p.row)).Concat(sources.Select(s => (s.x, s.row))).ToList();
+        for (int i = 0; i < all.Count; i++)
+        {
+            for (int k = i + 1; k < all.Count; k++)
+                Check(Math.Abs(all[i].x - all[k].x) >= 2 * half || Math.Abs(all[i].row - all[k].row) >= tall, "signs apart " + i + " " + k);
+            // The lodge is about 340 x 320 pixels over its feet.
+            Check(Math.Abs(all[i].x + 700) >= 170 + half || all[i].row - tall > 610 || all[i].row < 290, "clear of the lodge " + i);
+        }
+    }
+
+    // A save with the plots of the version before: the house becomes the Squirrel's House, the rest goes.
+    static void Migration()
+    {
+        foreach (string house in new[] { "house", "beaver_house" })
+        {
+            var data = TripLogic.CreateNew(5, 10).ToSave(0, 100);
+            data.plots = new[] { "market", "storage", house, "brickworks", "sawmill", "watchtower", "empty", "spare_far", "burrow" }
+                .Select(id => new PlotData { id = id, unlocked = true, level = id == house ? 1 : 0 }).ToList();
+            data.questsDone = new List<string> { "first_crossing" };
+            bool ok = SaveCodec.TryParse(SaveCodec.ToJson(data), out SaveData read, out string error);
+            Check(ok, "the old ids are read: " + error);
+            if (!ok) continue;
+            VillageState state = Village(read);
+            Check(state.Plot("squirrel_house").level == 1 && state.Plot("squirrel_house").unlocked, "the built house moves: " + house);
+            var after = new SaveData();
+            state.WriteTo(after);
+            Check(after.plots.Select(p => p.id).OrderBy(i => i).SequenceEqual(new[] { "burrow", "squirrel_house" }), "the rest is dropped");
+            state.Plot("burrow").level = 1;
+            Check(state.CompleteQuests(1).Single().id == "new_shore", "quest 2 counts the moved house");
+        }
+        var building = new SaveData { plots = new List<PlotData> { new PlotData { id = "beaver_house", unlocked = true, buildEndUtc = 500, buildTotalSeconds = 120 } } };
+        Check(Village(building).Plot("squirrel_house").buildEndUtc == 500, "a house under construction goes on");
+        Check(SaveData.CurrentVersion == 13, "no new save version is needed");
+
+        var dam = VillageDefaults.Quests()[7];
+        Check(dam.id == "willow_dam" && dam.goals.Single().kind == RequirementKind.Building && dam.goals[0].name == "willow_dam"
+              && Texts.Get("building.willow_dam") == "Great Willow Dam", "quest 8 asks for the dam plot");
+        var stale = VillageDefaults.Quests();
+        stale[1].goals[0].name = "beaver_house";
+        Check(VillageDefaults.Current(stale)[1].goals[0].name == "squirrel_house", "an old quest list is not used");
+    }
+
+    // One window for each place, no switch and no memory; the signs of the sources stay.
+    static void Places(string asset)
+    {
+        string scripts = Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(asset)), "Scripts");
+        Func<string, string> read = name => File.ReadAllText(Path.Combine(scripts, name + ".cs"));
+        Check(new[] { ResourceType.Wood, ResourceType.Clay, ResourceType.Flint }.Select(t => Texts.Get(ExpeditionPlaces.TitleKey(t)))
+              .SequenceEqual(new[] { "Send beavers to the forest", "Send beavers to the clay pit", "Send beavers to the flint field" }), "three titles");
+        var balance = new GameBalanceData();
+        Check(balance.ExpeditionShare(ResourceType.Wood) == 1.0 && Math.Abs(balance.ExpeditionShare(ResourceType.Clay) - 0.5) < 1e-6
+              && Math.Abs(balance.ExpeditionShare(ResourceType.Flint) - 0.4) < 1e-6, "the loads");
+
+        foreach (ResourceType goods in new[] { ResourceType.Wood, ResourceType.Clay, ResourceType.Flint })
+        {
+            TripLogic logic = TripLogic.CreateNew(5, 10);
+            Check(logic.TrySend(2, 100, 60, out Trip trip, out string error, 5, 3, goods, balance.ExpeditionShare(goods)), "sent: " + error);
+            Check(SaveCodec.TryParse(SaveCodec.ToJson(logic.ToSave(0, 110)), out SaveData data, out error), "read: " + error);
+            Trip back = TripLogic.FromSave(data, 5, 10, 1f).Trips.Single();
+            Check(back.resource == goods && back.load == trip.load, "a running trip keeps its resource " + goods);
+        }
+
+        string window = read("TripWindows"), manager = read("TripManager"), tap = read("WorldTapInput"), map = read("VillageVisuals");
+        Check(!window.Contains("NextGoods") && !window.Contains("goodsButton") && !window.Contains("trip.goods")
+              && window.Contains("ShowSend(ResourceType type)") && window.Contains("ResourceIcons.Get(type)"), "no switch in the window");
+        Check(!manager.Contains("Goods {") && !manager.Contains("ChooseGoods") && !manager.Contains("ResourceType Goods"), "no last resource is kept");
+        Check(tap.Contains("windows.ShowSend(ResourceType.Wood)") && !tap.Contains("ShowSend()"), "the forest always means wood");
+
+        int from = map.IndexOf("void RefreshSources()"), to = map.IndexOf("// ---- fog", from);
+        Check(from > 0 && to > from && !map.Substring(from, to - from).Contains("SetActive"), "the signs of the sources are never hidden");
+        Check(VillageDefaults.Sources().Select(s => Texts.Get("source." + s.id + ".about")).SequenceEqual(new[] { "Wood", "Clay", "Flint" }),
+              "what is dug there");
+        foreach (SourceDef s in VillageDefaults.Sources())
+            Check(Texts.Get("source." + s.id + ".about").Length <= Texts.Get("source." + s.id).Length, "the second line is the short one");
+    }
+
+    static void DevTools()
+    {
+        var table = new List<double> { 100, 250, 450 };
+        double xp = 0;
+        for (int level = 2; level <= 150; level++)
+        {
+            xp = XpLogic.AddXp(xp, DevView.XpToNextLevel(xp, table, 1.35));
+            Check(XpLogic.LevelFromXp(xp, table, 1.35) == level, "one click, one level: " + level);
+        }
+        Check(XpLogic.LevelFromXp(30 + DevView.XpToNextLevel(30, table, 1.35), table, 1.35) == 2, "from the middle of a level");
+
+        foreach (string name in new[] { "ProgressCanvas", "HudCanvas", "MarketButtonCanvas", "StorageButtonCanvas", "QuestsButtonCanvas",
+                                        "WindowsCanvas", "VillagePanelCanvas", "MarketPanelCanvas", "StoragePanelCanvas" })
+            Check(DevView.Hides(name), "hidden: " + name);
+        Check(!DevView.Hides("DevCanvas") && !DevView.Hides("ConnectionCanvas"), "the dev panel and the connection screen stay");
+
+        WorldMapMath.Bounds(1536, 1024, 100f, out float minX, out float maxX, out float minY, out float maxY);
+        float width = maxX - minX, height = maxY - minY;
+        foreach (var (w, h) in new[] { (10f, 5.6f), (12.2f, 5.6f), (7.5f, 5.6f) })
+        {
+            float zoom = DevView.WholeWorldZoom(0.3f, w / 2, h / 2, width, height);
+            Check(w / zoom >= width - 0.001f && h / zoom >= height - 0.001f, "all of the world in view");
+            Check(zoom < 0.3f, "farther than the player may go");
+        }
+    }
+
+    static void NoPlayerLevel()
+    {
+        var levels = new GameBalanceData().GetBridgeLevels();
+        var wallet = new ResourceWallet();
+        for (int level = 0; level < 5; level++)
+        {
+            wallet.Set(ResourceType.Wood, levels[level].woodCost);
+            var bridge = new BridgeData { level = level };
+            Check(BridgeLogic.TryStartBuild(bridge, wallet, TripLogic.CreateNew(5, 10), levels, 1, 1000, out string error)
+                  && bridge.buildTotalSeconds > 0 && wallet.Get(ResourceType.Wood) == 0, "bridge level " + (level + 1) + " needs wood and time only: " + error);
+        }
+        Check(typeof(BridgeLevel).GetField("requiredPlayerLevel") == null, "no player level in the config");
+    }
+
+    static void Quests()
+    {
+        var quests = VillageDefaults.Quests();
+        Check(quests.Select(q => q.id).SequenceEqual(new[] { "first_crossing", "new_shore", "great_lodge", "tools", "planks_bricks",
+              "brick_bridge", "hornets", "willow_dam" }), "eight quests in order");
+        Check(!quests[0].comingSoon && !quests[1].comingSoon && quests.Skip(2).All(q => q.comingSoon), "the first two work");
+        foreach (QuestDef q in quests)
+        {
+            Check(q.goals.Count > 0 && q.xpReward > 0 && q.rewards.Count > 0, q.id + " has goals and rewards");
+            Check(Texts.Get("quest." + q.id + ".title") != "quest." + q.id + ".title"
+                  && Texts.Get("quest." + q.id + ".text") != "quest." + q.id + ".text", q.id + " has texts");
+        }
+        foreach (PlotDef p in VillageDefaults.Plots())
+            Check(Texts.Get("building." + p.id) != "building." + p.id && Texts.Get("building." + p.id + ".about") != "building." + p.id + ".about",
+                  p.id + " has texts");
+        foreach (Requirement r in VillageDefaults.Plots().SelectMany(p => p.requirements).Concat(quests.SelectMany(q => q.goals)))
+        {
+            if (r.kind == RequirementKind.BridgeLevel) continue;
+            string key = (r.kind == RequirementKind.Building ? "building." : r.kind == RequirementKind.Profession ? "profession."
+                          : r.kind == RequirementKind.Invention ? "invention." : "event.") + r.name;
+            Check(Texts.Get(key) != key, "text " + key);
+        }
+
+        VillageState s = Village();
+        s.Unlock(0);
+        Check(s.CompleteQuests(0).Count == 0 && s.ActiveQuest.id == "first_crossing" && s.Status(quests[0]) == QuestStatus.Active
+              && s.Status(quests[1]) == QuestStatus.Locked, "the first quest is the only open one");
+        // Houses alone do not jump over the first quest.
+        s.Plot("squirrel_house").level = 1;
+        s.Plot("burrow").level = 1;
+        Check(s.CompleteQuests(0).Count == 0 && s.ActiveQuest.id == "first_crossing", "in order");
+        s.Plot("burrow").level = 0;
+        var done = s.CompleteQuests(1);
+        Check(done.Count == 1 && done[0].id == "first_crossing" && s.ActiveQuest.id == "new_shore"
+              && s.Status(quests[1]) == QuestStatus.Active, "the bridge completes quest 1 and opens quest 2");
+        s.Plot("burrow").level = 1;
+        done = s.CompleteQuests(1);
+        Check(done.Count == 1 && done[0].id == "new_shore" && s.ActiveQuest.id == "great_lodge"
+              && s.Status(quests[2]) == QuestStatus.Locked, "quest 2 done, quest 3 waits");
+        Check(s.CompleteQuests(5).Count == 0, "nothing is paid twice, later quests cannot be completed");
+
+        var save = new SaveData();
+        s.WriteTo(save);
+        VillageState loaded = Village(save);
+        Check(loaded.IsDone("new_shore") && loaded.CompleteQuests(1).Count == 0, "done quests stay done after loading");
+    }
+}

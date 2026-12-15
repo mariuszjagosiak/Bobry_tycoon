@@ -35,7 +35,7 @@ static class UpgradeTests
         beavers = TripLogic.CreateNew(5, 10);
         wallet = new ResourceWallet();
         wallet.Set(ResourceType.Wood, 150);
-        Check(BridgeLogic.TryStartBuild(bridge, wallet, beavers, L, 1, 2, Start, out string error), "upgrade starts " + error);
+        Check(BridgeLogic.TryStartBuild(bridge, wallet, beavers, L, 1, Start, out string error), "upgrade starts " + error);
         return bridge;
     }
 

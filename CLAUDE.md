@@ -10,6 +10,9 @@
 - Odpowiedź w jednym bloku do skopiowania, z „Czas rozpoczęcia”, „Czas zakończenia” i „Czas pracy”
   (z zegara komputera, z sekundami).
 
+- Testy manualne = scenariusze w `Tools/Scenarios` uruchamiane z panelu Dev; po każdym kroku dopisz lub zaktualizuj
+  scenariusz dla zmienionej funkcji i zaktualizuj scenariusze regresji (S00_reset_check pilnuje czystego resetu).
+
 # Przed premierą
 
 - Zastąpić `FakeRewardedAds` prawdziwymi reklamami (AdMob).

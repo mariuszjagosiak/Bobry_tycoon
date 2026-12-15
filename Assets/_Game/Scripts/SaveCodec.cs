@@ -7,7 +7,7 @@ namespace BeaverTown
 {
     /// <summary>
     /// Turns SaveData into JSON text and back (no Unity code, testable outside Unity).
-    /// Reads version 1 (wood and time only), 2 (also beavers and trips) 3 (also acorns, nuts and the dam) 4 (also the builders), 5 (also xp and orders) and 6 (also apples, mushrooms, carrots and the Log Dam) and 7 (two upgradable bridges instead of the dams) and 8 (also the tasks of the buildings, paused or running). 9 has the animal of an order. 10 adds the game clock and the start of a task (SaveFile adds the check sum). 11 has orders of any animal in every slot and the daily order. 12 has the daily order in one of the slots. Writes version 12.
+    /// Reads version 1 (wood and time only), 2 (also beavers and trips) 3 (also acorns, nuts and the dam) 4 (also the builders), 5 (also xp and orders) and 6 (also apples, mushrooms, carrots and the Log Dam) and 7 (two upgradable bridges instead of the dams) and 8 (also the tasks of the buildings, paused or running). 9 has the animal of an order. 10 adds the game clock and the start of a task (SaveFile adds the check sum). 11 has orders of any animal in every slot and the daily order. 12 has the daily order in one of the slots. 13 has one resource "nuts" for the acorns and nuts, clay, flint, the plots, the quests and the resource of a trip. Writes version 13.
     /// TryParse never throws: a bad text just returns false.
     /// </summary>
     public static class SaveCodec
@@ -50,8 +50,10 @@ namespace BeaverTown
             sb.Append("  \"version\": ").Append(Int(SaveData.CurrentVersion)).Append(",\n");
             sb.Append("  \"wood\": ").Append(Num(data.wood)).Append(",\n");
             sb.Append("  \"lastSavedUtc\": ").Append(Int(data.lastSavedUtc)).Append(",\n");
-            sb.Append("  \"acorns\": ").Append(Num(data.acorns)).Append(",\n");
             sb.Append("  \"nuts\": ").Append(Num(data.nuts)).Append(",\n");
+            sb.Append("  \"clay\": ").Append(Num(data.clay)).Append(",\n");
+            sb.Append("  \"flint\": ").Append(Num(data.flint)).Append(",\n");
+            AppendVillage(sb, data);
             sb.Append("  \"bridges\": [");
             bool firstBridge = true;
             foreach (BridgeData bridge in data.bridges ?? new List<BridgeData>())
@@ -112,11 +114,55 @@ namespace BeaverTown
                 sb.Append("], \"startUtc\": ").Append(Int(t.startUtc));
                 sb.Append(", \"endUtc\": ").Append(Int(t.endUtc));
                 sb.Append(", \"load\": ").Append(Num(t.load));
+                if (t.resource != ResourceType.Wood) sb.Append(", \"resource\": \"").Append(t.resource.ToString()).Append('"');
+                if (t.share != 1.0) sb.Append(", \"share\": ").Append(Num(t.share));
                 sb.Append(", \"boosted\": ").Append(t.boosted ? "true" : "false").Append(" }");
             }
             sb.Append(first ? "]\n" : "\n  ]\n");
             sb.Append("}\n");
             return sb.ToString();
+        }
+
+        static void AppendVillage(StringBuilder sb, SaveData data)
+        {
+            sb.Append("  \"plots\": [");
+            bool first = true;
+            foreach (PlotData p in data.plots ?? new List<PlotData>())
+            {
+                sb.Append(first ? "\n" : ",\n");
+                first = false;
+                sb.Append("    { \"id\": ").Append(Str(p.id)).Append(", \"unlocked\": ").Append(p.unlocked ? "true" : "false");
+                sb.Append(", \"level\": ").Append(Int(p.level));
+                sb.Append(", \"buildTotalSeconds\": ").Append(Int(p.buildTotalSeconds)).Append(", \"buildEndUtc\": ").Append(Int(p.buildEndUtc)).Append(" }");
+            }
+            sb.Append(first ? "],\n" : "\n  ],\n");
+            sb.Append("  \"questsDone\": [").Append(string.Join(", ", (data.questsDone ?? new List<string>()).ConvertAll(x => Str(x)))).Append("],\n");
+        }
+
+        // Version 13: the plots and the finished quests.
+        static bool ReadVillage(Dictionary<string, object> root, SaveData result, out string error)
+        {
+            error = null;
+            if (!(Get(root, "plots") is List<object> plots)) { error = "missing plots list"; return false; }
+            if (!(Get(root, "questsDone") is List<object> done)) { error = "missing quest list"; return false; }
+            foreach (object item in plots)
+            {
+                var d = item as Dictionary<string, object>;
+                if (d == null || !(Get(d, "id") is string id) || id.Length == 0
+                    || !(Get(d, "unlocked") is bool unlocked)
+                    || !GetLong(d, "level", out long level) || level < 0 || level > MaxBridgeLevel
+                    || !GetLong(d, "buildTotalSeconds", out long total) || total < 0
+                    || !GetLong(d, "buildEndUtc", out long end) || end < 0)
+                { error = "bad plot"; return false; }
+                var plot = new PlotData { id = id, unlocked = unlocked, level = (int)level, buildTotalSeconds = total, buildEndUtc = end };
+                result.plots.Add(plot);
+            }
+            foreach (object item in done)
+            {
+                if (!(item is string id) || id.Length == 0) { error = "bad quest id"; return false; }
+                result.questsDone.Add(id);
+            }
+            return true;
         }
 
         static void AppendBridge(StringBuilder sb, BridgeData d)
@@ -189,7 +235,8 @@ namespace BeaverTown
                 var result = new SaveData { version = (int)version, wood = wood, lastSavedUtc = saved };
 
                 if (version >= 2 && !ReadVersion2(root, result, (int)version, out error)) return false;
-                if (version >= 3 && !ReadVersion3(root, result, out error)) return false;
+                if (version >= 3 && !ReadVersion3(root, result, (int)version, out error)) return false;
+                if (version >= 13 && !ReadVillage(root, result, out error)) return false;
                 if (version >= 5 && !ReadVersion5(root, result, out error)) return false;
                 if (version >= 6 && !ReadVersion6(root, result, out error)) return false;
                 if (version >= 7)
@@ -403,8 +450,7 @@ namespace BeaverTown
             foreach (object item in list)
             {
                 var r = item as Dictionary<string, object>;
-                if (r == null || !(Get(r, "resource") is string resName) || !Enum.TryParse(resName, false, out ResourceType resource)
-                    || !Enum.IsDefined(typeof(ResourceType), resource)
+                if (r == null || !(Get(r, "resource") is string resName) || !TryResource(resName, out ResourceType resource)
                     || !GetNumber(r, "amount", out double amount) || amount <= 0.0)
                     return false;
                 into.Add(new OrderRequirement { resource = resource, amount = amount });
@@ -412,13 +458,25 @@ namespace BeaverTown
             return true;
         }
 
-        static bool ReadVersion3(Dictionary<string, object> root, SaveData result, out string error)
+        // A resource by its name. "Acorns" of an older save are nuts now.
+        static bool TryResource(string name, out ResourceType resource)
+        {
+            if (name == "Acorns") name = "Nuts";
+            return Enum.TryParse(name, false, out resource) && Enum.IsDefined(typeof(ResourceType), resource) && resource.ToString() == name;
+        }
+
+        static bool ReadVersion3(Dictionary<string, object> root, SaveData result, int version, out string error)
         {
             error = null;
-            if (!GetNumber(root, "acorns", out double acorns) || acorns < 0.0) { error = "missing or bad acorns value"; return false; }
+            double acorns = 0.0, clay = 0.0, flint = 0.0;
+            if (version < 13 && (!GetNumber(root, "acorns", out acorns) || acorns < 0.0)) { error = "missing or bad acorns value"; return false; }
             if (!GetNumber(root, "nuts", out double nuts) || nuts < 0.0) { error = "missing or bad nuts value"; return false; }
-            result.acorns = acorns;
-            result.nuts = nuts;
+            if (version >= 13 && (!GetNumber(root, "clay", out clay) || clay < 0.0)) { error = "missing or bad clay value"; return false; }
+            if (version >= 13 && (!GetNumber(root, "flint", out flint) || flint < 0.0)) { error = "missing or bad flint value"; return false; }
+            // Acorns and nuts are one resource now: an old save gets the sum.
+            result.nuts = Math.Min(double.MaxValue, acorns + nuts);
+            result.clay = clay;
+            result.flint = flint;
             return true;
         }
 
@@ -503,6 +561,16 @@ namespace BeaverTown
                 { error = "bad trip entry"; return false; }
 
                 var trip = new Trip { id = (int)id, startUtc = start, endUtc = end, load = load, boosted = boosted };
+                if (d.ContainsKey("resource"))
+                {
+                    if (!(Get(d, "resource") is string goods) || !TryResource(goods, out ResourceType resource)) { error = "bad trip resource"; return false; }
+                    trip.resource = resource;
+                }
+                if (d.ContainsKey("share"))
+                {
+                    if (!GetNumber(d, "share", out double share) || share <= 0.0) { error = "bad trip share"; return false; }
+                    trip.share = share;
+                }
                 foreach (object idItem in ids)
                 {
                     if (!(idItem is long beaverId) || beaverId < 1 || beaverId > int.MaxValue) { error = "bad beaver id in a trip"; return false; }

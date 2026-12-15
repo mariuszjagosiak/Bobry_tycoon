@@ -20,6 +20,18 @@ namespace BeaverTown
         float lastSaveTime;
         bool dirty;
 
+        /// <summary>The folder of the save: the one of the scenario run while there is one (development tools only).</summary>
+        public static string Folder
+        {
+            get
+            {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                if (!string.IsNullOrEmpty(DevDirectory)) return DevDirectory;
+#endif
+                return Application.persistentDataPath;
+            }
+        }
+
         /// <summary>UTC time (seconds since 1970) of the last save.</summary>
         public long LastSavedUtc { get; private set; }
 
@@ -31,10 +43,16 @@ namespace BeaverTown
         {
             wallet = woodWallet;
             snapshot = snapshotProvider;
-            directory = Application.persistentDataPath;
+            directory = Folder;
             lastSaveTime = Time.unscaledTime;
             wallet.ResourceChanged += OnResourceChanged;
         }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        /// <summary>Scenarios: a save folder of their own, and a stop of the writing while the game is loaded again.</summary>
+        public static string DevDirectory;
+        public static bool DevFrozen;
+#endif
 
         /// <summary>Loads the save. Returns null (and warns) if there is no usable save.</summary>
         public SaveData Load()
@@ -48,6 +66,9 @@ namespace BeaverTown
 
         public void SaveNow()
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (DevFrozen) return;
+#endif
             SaveData data = snapshot?.Invoke();
             if (data == null) return;
             data.clock = GameClock.Clock.Save();

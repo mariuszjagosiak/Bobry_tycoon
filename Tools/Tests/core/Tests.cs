@@ -86,22 +86,28 @@ static class Tests
         BankTests.Run(args[2], args[1], args[3]);
         checks += BankTests.checks;
         failed += BankTests.failed;
+        WillowTests.Run(args[1], args[3]);
+        checks += WillowTests.checks;
+        failed += WillowTests.failed;
+        ScenarioTests.Run(args[1]);
+        checks += ScenarioTests.checks;
+        failed += ScenarioTests.failed;
         Console.WriteLine(failed == 0 ? "ALL TESTS PASSED (" + checks + " checks)" : failed + " of " + checks + " FAILED");
         return failed == 0 ? 0 : 1;
     }
 
     static string Show(BridgeLevel l)
     {
-        return l.woodCost + " " + l.buildSeconds + " " + l.requiredPlayerLevel + " " + l.maxBuilders + " " + l.xpReward + " " + l.tollIntervalSeconds + " " + l.sourceId + " " + l.walkLine + " " + l.tollPerCrossing + " "
+        return l.woodCost + " " + l.buildSeconds + " " + l.maxBuilders + " " + l.xpReward + " " + l.tollIntervalSeconds + " " + l.sourceId + " " + l.deckHeight + " " + l.groundLine + " " + l.frontHeight + " " + l.tollPerCrossing + " "
                + string.Join(",", l.guests.Select(g => g.animal + ":" + g.resource + ":" + g.amount));
     }
 
     static void Config(string asset)
     {
         Check(B.bridgeCount == 2 && B.bridgeOfflineCapHours == 8 && L.Count == 5, "two bridges, five levels");
-        Check(L[0].woodCost == 50 && L[0].buildSeconds == 240 && L[0].requiredPlayerLevel == 1 && L[0].sourceId == "dam_twig" && L[0].tollIntervalSeconds == 20, "level 1");
-        Check(L[1].woodCost == 120 && L[1].buildSeconds == 480 && L[1].requiredPlayerLevel == 2 && L[1].tollIntervalSeconds < L[0].tollIntervalSeconds, "level 2");
-        Check(L[2].woodCost == 200 && L[2].buildSeconds == 900 && L[2].requiredPlayerLevel == 3 && L[2].sourceId == "dam_log" && L[2].maxBuilders == 8, "level 3");
+        Check(L[0].woodCost == 50 && L[0].buildSeconds == 240 && L[0].sourceId == "dam_twig" && L[0].tollIntervalSeconds == 20, "level 1");
+        Check(L[1].woodCost == 120 && L[1].buildSeconds == 480 && L[1].tollIntervalSeconds < L[0].tollIntervalSeconds, "level 2");
+        Check(L[2].woodCost == 200 && L[2].buildSeconds == 900 && L[2].sourceId == "dam_log" && L[2].maxBuilders == 8, "level 3");
         Check(BridgeLogic.Animals(L[0]).Select(a => a.Name).SequenceEqual(new[] { "mouse", "squirrel" }) && BridgeLogic.Animals(L[1]).Length == 2, "small guests");
         var big = BridgeLogic.Animals(L[2]);
         Check(big.Select(a => a.Name).SequenceEqual(new[] { "mouse", "squirrel", "hedgehog", "hare" }) && big[2].Pays.Length == 2
@@ -114,9 +120,11 @@ static class Tests
         {
             Func<string, string> get = key => Regex.Match(part, key + @": (\S+)").Groups[1].Value;
             var level = new BridgeLevel { woodCost = int.Parse(part.Substring(0, part.IndexOf('\n'))), buildSeconds = int.Parse(get("buildSeconds")),
-                requiredPlayerLevel = int.Parse(get("requiredPlayerLevel")), maxBuilders = int.Parse(get("maxBuilders")), xpReward = int.Parse(get("xpReward")),
+                maxBuilders = int.Parse(get("maxBuilders")), xpReward = int.Parse(get("xpReward")),
                 tollIntervalSeconds = int.Parse(get("tollIntervalSeconds")), sourceId = get("sourceId"),
-                walkLine = float.Parse(get("walkLine"), System.Globalization.CultureInfo.InvariantCulture),
+                deckHeight = float.Parse(get("deckHeight"), System.Globalization.CultureInfo.InvariantCulture),
+                groundLine = float.Parse(get("groundLine"), System.Globalization.CultureInfo.InvariantCulture),
+                frontHeight = float.Parse(get("frontHeight"), System.Globalization.CultureInfo.InvariantCulture),
                 tollPerCrossing = double.Parse(get("tollPerCrossing"), System.Globalization.CultureInfo.InvariantCulture) };
             foreach (Match m in Regex.Matches(part, @"- animal: (\w+)\n\s+resource: (\d+)\n\s+amount: (\d+)"))
                 level.guests.Add(new BridgeGuest(m.Groups[1].Value, (ResourceType)int.Parse(m.Groups[2].Value), int.Parse(m.Groups[3].Value)));
@@ -128,20 +136,20 @@ static class Tests
 
         // More levels by configuration only, no upper limit.
         var many = BridgeDefaults.Levels();
-        for (int i = 6; i <= 20; i++) many.Add(new BridgeLevel { woodCost = i, buildSeconds = 10, requiredPlayerLevel = i, maxBuilders = 2, xpReward = 1, tollIntervalSeconds = 5, guests = many[0].guests, sourceId = "test_source" });
+        for (int i = 6; i <= 20; i++) many.Add(new BridgeLevel { woodCost = i, buildSeconds = 10, maxBuilders = 2, xpReward = 1, tollIntervalSeconds = 5, guests = many[0].guests, sourceId = "test_source" });
         var bridge = new BridgeData(); var beavers = TripLogic.CreateNew(5, 10); var wallet = Wallet(100000); long now = 1000;
         for (int i = 1; i <= 20; i++)
         {
-            Check(BridgeLogic.TryStartBuild(bridge, wallet, beavers, many, 1, 20, now, out string e), "config level " + i + " " + e);
+            Check(BridgeLogic.TryStartBuild(bridge, wallet, beavers, many, 1, now, out string e), "config level " + i + " " + e);
             now = bridge.buildEndUtc;
             BridgeLogic.Advance(bridge, now, many, 8, beavers);
         }
-        Check(bridge.level == 20 && BridgeLogic.NextLevel(many, bridge) == null && !BridgeLogic.TryStartBuild(bridge, wallet, beavers, many, 1, 99, now, out string err) && err == "no higher level", "level 20 is the last");
+        Check(bridge.level == 20 && BridgeLogic.NextLevel(many, bridge) == null && !BridgeLogic.TryStartBuild(bridge, wallet, beavers, many, 1, now, out string err) && err == "no higher level", "level 20 is the last");
         Check(BridgeLogic.Sources(bridge, many).SequenceEqual(new[] { "dam_twig", "dam_log", "test_source" }), "sources of all levels");
         Check(BridgeLogic.ForLevel(L, 20) == L[4] && BridgeLogic.ForLevel(L, 0) == null, "a level above the list uses the last one");
     }
 
-    static Old.TollAnimal[] OldTwig => new[] { new Old.TollAnimal("mouse", new Old.TollPart(ResourceType.Acorns, 1)), new Old.TollAnimal("squirrel", new Old.TollPart(ResourceType.Nuts, 1)) };
+    static Old.TollAnimal[] OldTwig => new[] { new Old.TollAnimal("mouse", new Old.TollPart(ResourceType.Nuts, 1)), new Old.TollAnimal("squirrel", new Old.TollPart(ResourceType.Nuts, 1)) };
     static Old.TollAnimal[] OldLog => new[] { new Old.TollAnimal("hedgehog", new Old.TollPart(ResourceType.Apples, 1), new Old.TollPart(ResourceType.Mushrooms, 1)), new Old.TollAnimal("hare", new Old.TollPart(ResourceType.Carrots, 1)) };
 
     static bool Same(BridgeData a, Old.DamData b)
@@ -159,7 +167,7 @@ static class Tests
         for (int n = 1; n <= 5; n++)
         {
             var d = new BridgeData(); var t = TripLogic.CreateNew(5, 10); var w = Wallet(50);
-            Check(BridgeLogic.TryStartBuild(d, w, t, L, n, 1, 1000, out _, 0.5) && d.buildTotalSeconds == expected[n - 1] && w.Get(ResourceType.Wood) == 0 && t.FreeCount == 5 - n, "level 1 time " + n);
+            Check(BridgeLogic.TryStartBuild(d, w, t, L, n, 1000, out _, 0.5) && d.buildTotalSeconds == expected[n - 1] && w.Get(ResourceType.Wood) == 0 && t.FreeCount == 5 - n, "level 1 time " + n);
         }
 
         var rng = new Random(7);
@@ -170,7 +178,7 @@ static class Tests
             var tNew = TripLogic.CreateNew(5, 10); var tOld = TripLogic.CreateNew(5, 10);
             var wNew = Wallet(wood); var wOld = Wallet(wood);
             var dNew = new BridgeData(); var dOld = new Old.DamData();
-            bool a = BridgeLogic.TryStartBuild(dNew, wNew, tNew, L, count, 1, 1000, out string e1, 0.5, slots);
+            bool a = BridgeLogic.TryStartBuild(dNew, wNew, tNew, L, count, 1000, out string e1, 0.5, slots);
             bool b = Old.DamLogic.TryStartBuild(dOld, wOld, tOld, count, 50, 1000, 240, out string e2, 0.5, 5, slots);
             Check(a == b && e1 == e2 && wNew.Get(ResourceType.Wood) == wOld.Get(ResourceType.Wood) && Same(dNew, dOld), "start " + run + " " + e1 + "/" + e2);
             if (!a) continue;
@@ -193,52 +201,50 @@ static class Tests
 
         var cap = new BridgeData { level = 1 };
         var res = BridgeLogic.Advance(cap, 100 * 3600, L, 8, TripLogic.CreateNew(5, 10));
-        Check(res.Amounts[1] == 720 && res.Amounts[2] == 720 && res.Total == 18000, "level 1 cap 8h");
+        Check(res.Amounts[(int)ResourceType.Nuts] == 1440 && res.Total == 18000, "level 1 cap 8h");
     }
 
     static void Upgrades()
     {
         var beavers = TripLogic.CreateNew(10, 10); var wallet = Wallet(1000);
         var d = new BridgeData { level = 1, lastCrossingUtc = 1000, xpLevel = 1 };
-        Check(!BridgeLogic.TryStartBuild(d, wallet, beavers, L, 1, 1, 1000, out string err) && err == "player level too low", "level 2 needs player level 2");
-        Check(!BridgeLogic.TryStartBuild(d, Wallet(119), beavers, L, 1, 2, 1000, out err) && err == "not enough wood", "level 2 wood");
-        Check(!BridgeLogic.TryStartBuild(d, wallet, beavers, L, 1, 2, 1000, out err, 0.5, 0) && err == "No free task slot", "no slot");
-        Check(!BridgeLogic.TryStartBuild(d, wallet, beavers, L, 6, 2, 1000, out err) && err == "max 5 beavers", "max builders");
+        Check(!BridgeLogic.TryStartBuild(d, Wallet(119), beavers, L, 1, 1000, out string err) && err == "not enough wood", "level 2 wood");
+        Check(!BridgeLogic.TryStartBuild(d, wallet, beavers, L, 1, 1000, out err, 0.5, 0) && err == "No free task slot", "no slot");
+        Check(!BridgeLogic.TryStartBuild(d, wallet, beavers, L, 6, 1000, out err) && err == "max 5 beavers", "max builders");
         Check(wallet.Get(ResourceType.Wood) == 1000 && beavers.FreeCount == 10 && d.level == 1 && d.Phase == BridgePhase.Built, "refused changes nothing");
 
-        Check(BridgeLogic.TryStartBuild(d, wallet, beavers, L, 1, 2, 1000, out _) && d.buildEndUtc == 1480 && d.level == 1 && d.targetLevel == 2
+        Check(BridgeLogic.TryStartBuild(d, wallet, beavers, L, 1, 1000, out _) && d.buildEndUtc == 1480 && d.level == 1 && d.targetLevel == 2
               && d.Phase == BridgePhase.Building && wallet.Get(ResourceType.Wood) == 880 && beavers.FreeCount == 9, "upgrade starts");
-        Check(!BridgeLogic.TryStartBuild(d, wallet, beavers, L, 1, 9, 1000, out err) && err == "already being built", "one upgrade at a time");
+        Check(!BridgeLogic.TryStartBuild(d, wallet, beavers, L, 1, 1000, out err) && err == "already being built", "one upgrade at a time");
         var r = BridgeLogic.Advance(d, 1200, L, 8, beavers);
-        Check(!r.Finished && r.Total == 0 && r.Amounts[1] == 0 && d.level == 1 && d.lastCrossingUtc == 1000, "nothing is paid during an upgrade");
+        Check(!r.Finished && r.Total == 0 && r.Amounts[(int)ResourceType.Nuts] == 0 && d.level == 1 && d.lastCrossingUtc == 1000, "nothing is paid during an upgrade");
         r = BridgeLogic.Advance(d, 2000, L, 8, beavers);
-        Check(r.Finished && d.level == 2 && d.targetLevel == 0 && beavers.FreeCount == 10 && r.Total == 34 && r.Amounts[1] == 17 && r.Amounts[2] == 17
-              && d.lastCrossingUtc == 1480 + 34 * 15, "upgrade finished offline " + r.Total + " " + r.Amounts[1]);
+        Check(r.Finished && d.level == 2 && d.targetLevel == 0 && beavers.FreeCount == 10 && r.Total == 34 && r.Amounts[(int)ResourceType.Nuts] == 34
+              && d.lastCrossingUtc == 1480 + 34 * 15, "upgrade finished offline " + r.Total + " " + r.Amounts[(int)ResourceType.Nuts]);
 
         // 4 h of building (nothing paid) + 6 h at level 2.
         var cap = new BridgeData { level = 1, targetLevel = 2, lastCrossingUtc = 0, buildEndUtc = 4 * 3600, buildTotalSeconds = 4 * 3600 };
         r = BridgeLogic.Advance(cap, 10 * 3600, L, 8, beavers);
-        Check(r.Finished && r.Amounts[1] == 720 && r.Amounts[2] == 720, "only after the upgrade " + r.Amounts[1]);
+        Check(r.Finished && r.Amounts[(int)ResourceType.Nuts] == 1440, "only after the upgrade " + r.Amounts[(int)ResourceType.Nuts]);
         var far = new BridgeData { level = 1, targetLevel = 2, lastCrossingUtc = 0, buildEndUtc = 3600, buildTotalSeconds = 3600 };
         r = BridgeLogic.Advance(far, 100 * 3600, L, 8, beavers);
-        Check(r.Amounts[1] == 960 && r.Amounts[2] == 960, "only the new level after a long time " + r.Amounts[1]);
+        Check(r.Amounts[(int)ResourceType.Nuts] == 1920, "only the new level after a long time " + r.Amounts[(int)ResourceType.Nuts]);
 
         // Level 3 = the old Log Dam times.
         foreach (var (n, seconds) in new[] { (1, 900), (2, 637), (5, 403), (8, 319) })
         {
             var up = new BridgeData { level = 2, lastCrossingUtc = 1000 }; var t = TripLogic.CreateNew(10, 10); var w = Wallet(250);
-            Check(BridgeLogic.TryStartBuild(up, w, t, L, n, 3, 1000, out _, 0.5) && up.buildTotalSeconds == seconds && w.Get(ResourceType.Wood) == 50 && up.targetLevel == 3, "level 3 time " + n);
+            Check(BridgeLogic.TryStartBuild(up, w, t, L, n, 1000, out _, 0.5) && up.buildTotalSeconds == seconds && w.Get(ResourceType.Wood) == 50 && up.targetLevel == 3, "level 3 time " + n);
         }
         var three = new BridgeData { level = 2 };
-        Check(!BridgeLogic.TryStartBuild(three, wallet, beavers, L, 1, 2, 1000, out err) && err == "player level too low", "level 3 needs player level 3");
-        BridgeLogic.TryStartBuild(three, wallet, beavers, L, 8, 3, 1000, out _, 0.5);
+        BridgeLogic.TryStartBuild(three, wallet, beavers, L, 8, 1000, out _, 0.5);
         Check(BridgeLogic.TryBoost(three, 1000, 0.5, out _) && three.buildEndUtc == 1160 && !BridgeLogic.TryBoost(three, 1000, 0.5, out _), "boost once");
 
         // Level 3 pays the same apples, mushrooms and carrots per hour as the old Log Dam.
         var oldLog = new Old.DamData { phase = Old.DamPhase.Built };
         var o = Old.DamLogic.Apply(oldLog, 3600, 30, 8, OldLog);
         r = BridgeLogic.Advance(new BridgeData { level = 3 }, 3600, L, 8, beavers);
-        Check(o.Amounts[3] == 60 && r.Amounts[3] == 60 && r.Amounts[4] == o.Amounts[4] && r.Amounts[5] == o.Amounts[5] && r.Amounts[1] == 60 && r.Amounts[2] == 60, "level 3 tolls");
+        Check(o.Amounts[(int)ResourceType.Apples] == 60 && r.Amounts[(int)ResourceType.Apples] == 60 && r.Amounts[(int)ResourceType.Mushrooms] == o.Amounts[(int)ResourceType.Mushrooms] && r.Amounts[(int)ResourceType.Carrots] == o.Amounts[(int)ResourceType.Carrots] && r.Amounts[(int)ResourceType.Nuts] == 120, "level 3 tolls");
 
         double xp = 0;
         var x = new BridgeData { level = 1 };
@@ -254,7 +260,7 @@ static class Tests
                                                 double.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture))).ToList();
     }
 
-    static readonly ResourceType[] Six = { ResourceType.Wood, ResourceType.Acorns, ResourceType.Nuts, ResourceType.Apples, ResourceType.Mushrooms, ResourceType.Carrots };
+    static readonly ResourceType[] Goods = { ResourceType.Wood, ResourceType.Clay, ResourceType.Flint, ResourceType.Nuts, ResourceType.Apples, ResourceType.Mushrooms, ResourceType.Carrots };
 
     static ResourceSources BothDams()
     {
@@ -274,8 +280,8 @@ static class Tests
             MarketLogic.BlockText(MarketLogic.WhyNotTrade(w, rates, g, r, all, n), g);
 
         // Every pair of different resources is open.
-        foreach (var g in Six)
-            foreach (var r in Six)
+        foreach (var g in Goods)
+            foreach (var r in Goods)
                 Check(MarketLogic.WhyNotTrade(full, rates, g, r, all, 100) == (g == r ? TradeBlock.NoOffer : TradeBlock.None)
                       && (MarketLogic.TapText(rates, g, r, all) == null) == (g != r), "pair " + g + " " + r);
 
@@ -291,15 +297,15 @@ static class Tests
 
         Check(MarketLogic.PreviewText(rates, ResourceType.Wood, ResourceType.Apples, 15) == "15 Wood → 1 Apple", "preview one");
         Check(MarketLogic.PreviewText(rates, ResourceType.Apples, ResourceType.Wood, 1) == "1 Apple → 5 Wood", "preview one apple");
-        Check(MarketLogic.PreviewText(rates, ResourceType.Wood, ResourceType.Acorns, 100) == "100 Wood → 14 Acorns", "preview many");
+        Check(MarketLogic.PreviewText(rates, ResourceType.Wood, ResourceType.Nuts, 100) == "100 Wood → 14 Nuts", "preview many");
         Check(MarketLogic.PreviewText(rates, ResourceType.Wood, ResourceType.Wood, 5) == "" && MarketLogic.PreviewText(rates, ResourceType.Wood, ResourceType.Apples, 0) == "", "no preview");
 
         // Before the Log Dam: apples are locked, a tap says so; "You get" can be picked first.
         var early = new ResourceSources();
         early.Unlock(SourceIds.TwigDam);
         Check(MarketLogic.TapText(rates, wood, ResourceType.Apples, early) == "Not available yet"
-              && MarketLogic.TapText(rates, none, ResourceType.Acorns, early) == null
-              && MarketLogic.TapText(rates, wood, ResourceType.Acorns, early) == null, "taps");
+              && MarketLogic.TapText(rates, none, ResourceType.Nuts, early) == null
+              && MarketLogic.TapText(rates, wood, ResourceType.Nuts, early) == null, "taps");
         Check(MarketLogic.WhyNotTrade(full, rates, apples, wood, early, 5) == TradeBlock.NoOffer, "a locked resource cannot be given, also from a stock");
         Check(!MarketLogic.HasAnyPair(rates, new ResourceSources()) && MarketLogic.HasAnyPair(rates, early), "any pair");
     }
@@ -340,7 +346,7 @@ static class Tests
         d.TryStartTask("work", 1000, 700);
         var r = BridgeLogic.Advance(d, 1000, L, 8, beavers); // the manager counts before it starts the upgrade
         Check(r.Total == 15, "tolls before the upgrade " + r.Total);
-        Check(BridgeLogic.TryStartBuild(d, wallet, beavers, L, 1, 2, 1000, out _) && !d.IsUsable && d.State == BuildingState.Upgrading
+        Check(BridgeLogic.TryStartBuild(d, wallet, beavers, L, 1, 1000, out _) && !d.IsUsable && d.State == BuildingState.Upgrading
               && d.tasks[0].paused && d.tasks[0].remainingSeconds == 700, "upgrade pauses the task");
         r = BridgeLogic.Advance(d, 1479, L, 8, beavers);
         Check(r.Total == 0 && r.Amounts.Sum() == 0 && !r.Finished, "no toll until the end of the upgrade");
@@ -362,7 +368,7 @@ static class Tests
         save.bridges.Add(copy);
         save.bridges.Add(new BridgeData { level = 1, xpLevel = 1, tasks = new List<BuildingTask> { new BuildingTask { id = "a \"b\"", totalSeconds = 50, endUtc = 80 } } });
         string json = SaveCodec.ToJson(save);
-        Check(SaveData.CurrentVersion == 12 && SaveCodec.TryParse(json, out SaveData back, out string e) && SaveCodec.ToJson(back) == json, "round trip with tasks");
+        Check(SaveData.CurrentVersion == 13 && SaveCodec.TryParse(json, out SaveData back, out string e) && SaveCodec.ToJson(back) == json, "round trip with tasks");
         SaveCodec.TryParse(json, out back, out e);
         Check(back.bridges[0].tasks[0].paused && back.bridges[0].tasks[0].remainingSeconds == 700 && back.bridges[1].tasks[0].id == "a \"b\""
               && back.bridges[1].tasks[0].endUtc == 80 && !back.bridges[1].tasks[0].paused, "tasks read back");
@@ -374,7 +380,7 @@ static class Tests
         var old = new SaveData { wood = 3, lastSavedUtc = 1200, beavers = new List<Beaver> { new Beaver { id = 1, capacity = 10 } } };
         old.bridges.Add(new BridgeData { level = 1, targetLevel = 2, xpLevel = 1, builderIds = new List<int> { 1 }, buildStartUtc = 1000,
                                          buildTotalSeconds = 480, buildEndUtc = 1480, lastCrossingUtc = 1180, crossings = 24 });
-        string v7 = SaveCodec.ToJson(old).Replace("\"version\": 12", "\"version\": 7").Replace(", \"tasks\": []", "");
+        string v7 = SaveCodec.ToJson(old).Replace("\"version\": 13", "\"version\": 7").Replace("\"nuts\": ", "\"acorns\": 0, \"nuts\": ").Replace(", \"tasks\": []", "");
         Check(!v7.Contains("tasks") && SaveCodec.TryParse(v7, out SaveData seven, out e) && seven.version == 7 && seven.wood == 3, "version 7 loads");
         SaveCodec.TryParse(v7, out seven, out e);
         BridgeData one = seven.bridges[0];
@@ -385,16 +391,16 @@ static class Tests
         Check(r.Total == 0 && one.crossings == 24, "version 7 upgrade: nothing paid until it ends");
         r = BridgeLogic.Advance(one, 1480 + 150, L, 8, team);
         Check(r.Finished && one.level == 2 && r.Total == 10 && one.crossings == 34, "version 7 upgrade finishes " + r.Total);
-        Check(SaveCodec.ToJson(seven).Contains("\"version\": 12"), "written as version 12");
+        Check(SaveCodec.ToJson(seven).Contains("\"version\": 13"), "written as version 13");
     }
 
     static void TwoBridges()
     {
         var beavers = TripLogic.CreateNew(5, 10); var wallet = Wallet(100);
         var a = new BridgeData(); var b = new BridgeData();
-        Check(BridgeLogic.TryStartBuild(a, wallet, beavers, L, 3, 1, 1000, out _, 0.5, 2), "first");
-        Check(!BridgeLogic.TryStartBuild(b, wallet, beavers, L, 3, 1, 1000, out string err) && err == "only 2 beavers are free", "shared pool");
-        Check(BridgeLogic.TryStartBuild(b, wallet, beavers, L, 2, 1, 1100, out _, 0.5, 1) && !a.builderIds.Intersect(b.builderIds).Any() && beavers.FreeCount == 0
+        Check(BridgeLogic.TryStartBuild(a, wallet, beavers, L, 3, 1000, out _, 0.5, 2), "first");
+        Check(!BridgeLogic.TryStartBuild(b, wallet, beavers, L, 3, 1000, out string err) && err == "only 2 beavers are free", "shared pool");
+        Check(BridgeLogic.TryStartBuild(b, wallet, beavers, L, 2, 1100, out _, 0.5, 1) && !a.builderIds.Intersect(b.builderIds).Any() && beavers.FreeCount == 0
               && wallet.Get(ResourceType.Wood) == 0 && TaskSlotLogic.Used(0, 2) == 2, "second");
         BridgeData copy = b.Copy();
         BridgeLogic.TryBoost(a, 1000, 0.5, out _);
@@ -451,7 +457,7 @@ static class Tests
         v5.dam.phase = Old5.DamPhase.Built; v5.dam.crossings = 3; v5.dam.lastCrossingUtc = 20;
         string json5 = Old5.SaveCodec.ToJson(v5);
         Check(json5.Contains("\"version\": 5") && SaveCodec.TryParse(json5, out SaveData five, out _) && five.bridges[0].level == 1 && five.bridges[0].xpLevel == 1
-              && five.bridges[0].crossings == 3 && five.bridges[1].Phase == BridgePhase.NotBuilt && five.xp == 310 && five.acorns == 2, "v5");
+              && five.bridges[0].crossings == 3 && five.bridges[1].Phase == BridgePhase.NotBuilt && five.xp == 310 && five.nuts == 5, "v5");
 
         // Version 6 written by the last commit: every combination of the two dams.
         var phases = new[] { Old.DamPhase.NotBuilt, Old.DamPhase.Building, Old.DamPhase.Built };
@@ -465,7 +471,7 @@ static class Tests
             v6.logDam = OldDam(p2, new List<int> { 3, 4, 5 });
             string name = "v6 " + p1 + "/" + p2 + " ";
             Check(SaveCodec.TryParse(Old.SaveCodec.ToJson(v6), out SaveData d, out string error) && d.bridges.Count == 2, name + "loads " + error);
-            Check(d.wood == 7 && d.acorns == 2 && d.nuts == 3 && d.apples == 4 && d.mushrooms == 5 && d.carrots == 6 && d.xp == 310 && d.sources.SequenceEqual(new[] { "test_source" }), name + "resources");
+            Check(d.wood == 7 && d.nuts == 5 && d.apples == 4 && d.mushrooms == 5 && d.carrots == 6 && d.xp == 310 && d.sources.SequenceEqual(new[] { "test_source" }), name + "resources");
             Check(Kept(d.bridges[0], v6.dam, 1) && Kept(d.bridges[1], v6.logDam, 3), name + "dams kept");
 
             var trips = TripLogic.CreateNew(5, 10);
@@ -537,7 +543,7 @@ static class Tests
             json.Replace("\"builderIds\": [2, 3]", "\"builderIds\": [0]"),
             json.Replace("\"crossings\": 12", "\"crossings\": -2"),
             json.Replace("\"apples\": 2.5", "\"apples\": -1"),
-            json.Replace("\"version\": 12", "\"version\": 13"),
+            json.Replace("\"version\": 13", "\"version\": 14"),
         };
         for (int i = 0; i < bad.Length; i++) Check(!SaveCodec.TryParse(bad[i], out _, out _), "broken v7 " + i);
 
@@ -601,25 +607,27 @@ static class Tests
     {
         // The balance file has the built-in values and fee.
         var read = ReadValues(asset);
-        Check(read.Count == 6 && read.Select(v => v.resource + ":" + v.tradeValue).SequenceEqual(MarketRates.DefaultValues().Select(v => v.resource + ":" + v.tradeValue)), "asset values = built-in");
+        Check(read.Count == 7 && read.Select(v => v.resource + ":" + v.tradeValue).SequenceEqual(MarketRates.DefaultValues().Select(v => v.resource + ":" + v.tradeValue)), "asset values = built-in");
         Check(Regex.IsMatch(File.ReadAllText(asset), @"marketFee: 0\.3\r?\n"), "asset fee");
         var rates = new MarketRates(read, B.marketFee);
-        Check(rates.Fee == 0.3 && B.tradeValues.Count == 6, "fee");
+        Check(rates.Fee == 0.3 && B.tradeValues.Count == 7, "fee");
         var all = BothDams();
 
         // For 100 pieces given.
         double[,] table =
         {
-            {   0,  14,  14,   9,   9,   9 },
-            { 350,   0,  70,  46,  46,  46 },
-            { 350,  70,   0,  46,  46,  46 },
-            { 525, 105, 105,   0,  70,  70 },
-            { 525, 105, 105,  70,   0,  70 },
-            { 525, 105, 105,  70,  70,   0 }
+            // Wood, Clay, Flint, Nuts, Apples, Mushrooms, Carrots
+            {   0,  23,  17,  14,   9,   9,   9 },
+            { 210,   0,  52,  42,  28,  28,  28 },
+            { 280,  93,   0,  56,  37,  37,  37 },
+            { 350, 116,  87,   0,  46,  46,  46 },
+            { 525, 175, 131, 105,   0,  70,  70 },
+            { 525, 175, 131, 105,  70,   0,  70 },
+            { 525, 175, 131, 105,  70,  70,   0 }
         };
-        for (int i = 0; i < 6; i++)
-            for (int j = 0; j < 6; j++)
-                Check(rates.Received(Six[i], Six[j], 100) == table[i, j], "100 " + Six[i] + " -> " + Six[j] + " = " + rates.Received(Six[i], Six[j], 100));
+        for (int i = 0; i < 7; i++)
+            for (int j = 0; j < 7; j++)
+                Check(rates.Received(Goods[i], Goods[j], 100) == table[i, j], "100 " + Goods[i] + " -> " + Goods[j] + " = " + rates.Received(Goods[i], Goods[j], 100));
 
         // Never a gain: every circle of 2 and of 3 trades, with many amounts, comes back with less.
         Func<double, ResourceType[], double> round = (amount, way) =>
@@ -628,19 +636,19 @@ static class Tests
             return amount;
         };
         var amounts = Enumerable.Range(1, 2000).Select(n => (double)n).Concat(new[] { 1e6, 1e9, 1e15, 1e300 }).ToArray();
-        foreach (var a in Six)
-            foreach (var b in Six)
+        foreach (var a in Goods)
+            foreach (var b in Goods)
             {
                 if (a == b) continue;
                 Check(amounts.All(n => round(n, new[] { a, b }) < n), "no gain " + a + " " + b);
-                foreach (var c in Six)
+                foreach (var c in Goods)
                     if (c != a && c != b)
                         Check(amounts.All(n => round(n, new[] { a, b, c }) < n), "no gain " + a + " " + b + " " + c);
             }
 
         // The smallest amount that gives 1 piece.
-        foreach (var a in Six)
-            foreach (var b in Six)
+        foreach (var a in Goods)
+            foreach (var b in Goods)
             {
                 if (a == b) continue;
                 double min = MarketLogic.MinAmount(rates, a, b);
@@ -657,8 +665,8 @@ static class Tests
         Check(!MarketLogic.TryTrade(w, rates, ResourceType.Wood, ResourceType.Apples, 10, all, out _, out err) && err == "amount too small"
               && w.Get(ResourceType.Wood) == 10 && w.Get(ResourceType.Apples) == 1, "nothing for too little");
         Check(!MarketLogic.TryTrade(w, rates, ResourceType.Wood, ResourceType.Wood, 5, all, out _, out _)
-              && !MarketLogic.TryTrade(w, rates, ResourceType.Wood, ResourceType.Acorns, 2.5, all, out _, out _)
-              && !MarketLogic.TryTrade(w, rates, ResourceType.Wood, ResourceType.Acorns, 8, null, out _, out _) && w.Get(ResourceType.Wood) == 10, "refused trades");
+              && !MarketLogic.TryTrade(w, rates, ResourceType.Wood, ResourceType.Nuts, 2.5, all, out _, out _)
+              && !MarketLogic.TryTrade(w, rates, ResourceType.Wood, ResourceType.Nuts, 8, null, out _, out _) && w.Get(ResourceType.Wood) == 10, "refused trades");
         Check(MarketLogic.ConfirmText(rates, ResourceType.Wood, ResourceType.Mushrooms, 150) == "Are you sure?\nTrade 150 Wood for 14 Mushrooms?", "confirm text");
 
         // A new resource is one number; bad numbers and fees are not used.
@@ -670,7 +678,7 @@ static class Tests
         Check(odd.Value(ResourceType.Wood) == 1 && odd.Value(ResourceType.Nuts) == 5 && odd.Fee == MarketRates.MinFee
               && new MarketRates(null, double.NaN).Fee == 0.3 && new MarketRates(null, 5).Fee == MarketRates.MaxFee, "bad input");
 
-        Console.WriteLine("rates for 100: " + string.Join(" | ", Six.Select(g => g + " " + string.Join("/", Six.Select(r => g == r ? "-" : rates.Received(g, r, 100).ToString())))));
+        Console.WriteLine("rates for 100: " + string.Join(" | ", Goods.Select(g => g + " " + string.Join("/", Goods.Select(r => g == r ? "-" : rates.Received(g, r, 100).ToString())))));
     }
 
     static void Sources(string root, string asset)
@@ -686,7 +694,7 @@ static class Tests
         var twig = new ResourceSources(B.resourceUnlockRules);
         int events = 0; twig.Unlocked += id => events++;
         Check(twig.Unlock("dam_twig") && !twig.Unlock("dam_twig") && !twig.Unlock("") && !twig.Unlock(null) && events == 1 && twig.IsUnlocked("dam_twig"), "unlock once");
-        Check(pairs(twig) == 6, "twig: wood, acorns, nuts");
+        Check(pairs(twig) == 12, "twig: wood, clay, flint, nuts");
 
         var logOnly = new ResourceSources(); logOnly.Unlock("dam_log");
         Check(pairs(logOnly) == 12, "log: wood, apples, mushrooms, carrots");
@@ -711,7 +719,7 @@ static class Tests
         string dir = Temp(root, "sources"); SaveFile.Write(dir, data);
         var back = SaveFile.Read(dir, new List<string>());
         var loaded = new ResourceSources(); loaded.Load(back, L);
-        Check(back.version == 12 && loaded.IsUnlocked("dam_twig") && loaded.IsUnlocked("test_source") && !loaded.IsUnlocked("dam_log"), "saved and loaded");
+        Check(back.version == 13 && loaded.IsUnlocked("dam_twig") && loaded.IsUnlocked("test_source") && !loaded.IsUnlocked("dam_log"), "saved and loaded");
         data.sources = loaded.Snapshot(); SaveFile.Write(dir, data);
         Check(SaveFile.Read(dir, new List<string>()).sources.SequenceEqual(new[] { "dam_twig", "test_source" }), "second round trip");
         SaveFile.DeleteAll(dir);
@@ -741,7 +749,7 @@ static class Tests
         var mine = new ResourceSources(balance.resourceUnlockRules);
         var list = new MarketRates(balance.tradeValues, balance.marketFee);
         var wood = Wallet(20);
-        Check(ResourceWallet.TypeCount == 7 && !mine.IsResourceAvailable(ResourceType.TestResource)
+        Check(ResourceWallet.TypeCount == 8 && !mine.IsResourceAvailable(ResourceType.TestResource)
               && !MarketLogic.TryTrade(wood, list, ResourceType.Wood, ResourceType.TestResource, 20, mine, out _, out _), "test resource locked");
         mine.Unlock("test_source");
         Check(MarketLogic.TryTrade(wood, list, ResourceType.Wood, ResourceType.TestResource, 20, mine, out _, out _) && wood.Get(ResourceType.TestResource) == 1, "test_source unlocks and trades");
@@ -766,8 +774,8 @@ static class Tests
         foreach (var state in states)
         {
             var src = new ResourceSources(); foreach (var id in state) src.Unlock(id);
-            foreach (var g in Six)
-                foreach (var r in Six)
+            foreach (var g in Goods)
+                foreach (var r in Goods)
                     Check(MarketLogic.IsPair(rates, g, r, src) == (g != r && src.IsResourceAvailable(g) && src.IsResourceAvailable(r)), "pair " + g + ">" + r);
         }
         Check(!MarketLogic.IsOpen((ResourceType)99, BothDams()) && !MarketLogic.IsOpen(ResourceType.Wood, null), "bad input");
@@ -780,7 +788,7 @@ static class Tests
         Check(MarketLogic.MaxAmount(Wallet(0.9), ResourceType.Wood) == 0 && MarketLogic.ClampTimes(5, 0) == 1 && MarketLogic.TimesFromSlider(0.7, 0) == 1 && MarketLogic.SliderFromTimes(1, 0) == 0 && MarketLogic.SliderFromTimes(1, 1) == 1, "max 0 and 1");
         Check(MarketLogic.ClampTimes(0, 8) == 1 && MarketLogic.ClampTimes(9, 8) == 8 && MarketLogic.ClampTimes(double.MaxValue, 8) == 8 && MarketLogic.ClampTimes(double.NaN, 8) == 1 && MarketLogic.ClampTimes(2.7, 8) == 2, "clamp");
         double huge = MarketLogic.MaxAmount(Wallet(1e300), ResourceType.Wood);
-        Check(MarketLogic.TimesFromSlider(1, huge) == huge && MarketLogic.TryTrade(Wallet(1e300), rates, ResourceType.Wood, ResourceType.Acorns, huge, BothDams(), out _, out _), "huge max");
+        Check(MarketLogic.TimesFromSlider(1, huge) == huge && MarketLogic.TryTrade(Wallet(1e300), rates, ResourceType.Wood, ResourceType.Nuts, huge, BothDams(), out _, out _), "huge max");
     }
 
     static void TripsSlotsXp()

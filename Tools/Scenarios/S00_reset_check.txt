@@ -1,0 +1,60 @@
+# After "reset save" the game is exactly a new game. Checked twice, the second time after building things.
+reset save
+expect level == 1
+expect xp == 0
+expect resource wood == 0
+expect resource clay == 0
+expect resource flint == 0
+expect resource nuts == 0
+expect resource apples == 0
+expect resource mushrooms == 0
+expect resource carrots == 0
+expect trips running == 0
+expect beavers free == 5
+expect plots built count == 0
+expect bridge 1 level == 0
+expect bridge 2 level == 0
+expect quest active == first_crossing
+expect not quest done first_crossing
+expect not window open
+screenshot new_game
+show scenarios
+screenshot scenarios_panel_open
+hide scenarios
+
+# Build and spend things, then reset again: nothing may stay.
+add resource wood 100
+level up
+build bridge 1 2
+advance time 1h
+wait 2
+expect bridge 1 level >= 1
+add resource wood 100
+build plot squirrel_house
+advance time 10m
+wait 1
+tap tree
+send beavers 2
+expect trips running == 1
+screenshot before_reset
+
+reset save
+wait 1
+expect level == 1
+expect xp == 0
+expect resource wood == 0
+expect resource clay == 0
+expect resource flint == 0
+expect resource nuts == 0
+expect resource apples == 0
+expect resource mushrooms == 0
+expect resource carrots == 0
+expect trips running == 0
+expect beavers free == 5
+expect plots built count == 0
+expect bridge 1 level == 0
+expect bridge 2 level == 0
+expect quest active == first_crossing
+expect not quest done first_crossing
+expect not window open
+screenshot new_game_again

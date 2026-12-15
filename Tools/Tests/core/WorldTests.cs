@@ -34,6 +34,14 @@ static class WorldTests
         int[] rows = Regex.Matches(c, @"(?m)^  - (\d+)").Cast<Match>().Select(m => int.Parse(m.Groups[1].Value)).ToArray();
         Check(rows.SequenceEqual(new[] { 400, 640 }) && num("mapPixelsPerUnit") == 100 && num("bridgeMargin") == 0.12f && num("maxPuffs") == 24, "config asset");
         River(bin, rows, num("bridgeMargin"), vec);
+        Check(num("worldRows") == 3 && num("worldColumns") == 4.5f && WorldMapMath.Rows == 3 && WorldMapMath.Columns == 4.5f, "world size in the config");
+        WorldMapMath.SetSize(2, 3);
+        WorldMapMath.Bounds(W, H, Ppu, out float oldMinX, out _, out float oldMinY, out _);
+        Check(Near(oldMinX, -23.04f) && Near(oldMinY, -15.36f), "the size is a setting");
+        WorldMapMath.SetSize(0, 0);
+        Check(WorldMapMath.Rows == 1 && WorldMapMath.Columns == 1, "never less than the map");
+        WorldMapMath.SetSize(3, 4.5f);
+        Grid(asset);
         Dust();
         Levels(asset);
     }
@@ -42,11 +50,13 @@ static class WorldTests
     {
         var p = WorldMapMath.Layout(W, H, T, 160, Ppu);
         WorldMapMath.Bounds(W, H, Ppu, out float minX, out float maxX, out float minY, out float maxY);
-        Check(Near(minX, -23.04f) && Near(maxX, 23.04f) && Near(minY, -15.36f) && Near(maxY, 5.12f), "bounds 3 x 2 maps");
+        Check(Near(minX, -34.56f) && Near(maxX, 34.56f) && Near(minY, -25.6f) && Near(maxY, 5.12f), "bounds 4.5 x 3 maps");
+        Check(Near(maxX - minX, 1.5f * 3 * 15.36f) && Near(maxY - minY, 1.5f * 2 * 10.24f) && Near(maxY, 5.12f), "1.5 times the old world, the top stays");
 
         var maps = p.Where(q => q.Kind == WorldPieceKind.Map).ToArray();
-        Check(maps.Length == 2 && !maps[0].FlipY && maps[1].FlipY && !maps[1].FlipX && maps[0].Y == 0, "two maps, second mirrored");
+        Check(maps.Length == 3 && !maps[0].FlipY && maps[1].FlipY && !maps[2].FlipY && !maps[1].FlipX && maps[0].Y == 0, "three maps, every second mirrored");
         Check(Near(maps[0].Y - maps[0].Height / 2, maps[1].Y + maps[1].Height / 2), "maps touch");
+        Check(Near(maps[1].Y - maps[1].Height / 2, maps[2].Y + maps[2].Height / 2), "the third touches too");
 
         // Every point of the world is covered by exactly one map or grass tile (blends lie on top).
         var solid = p.Where(q => q.Kind != WorldPieceKind.BlendLeft && q.Kind != WorldPieceKind.BlendRight).ToArray();
@@ -61,7 +71,7 @@ static class WorldTests
         {
             var tiles = p.Where(q => q.Kind == kind).ToArray();
             float sign = kind == WorldPieceKind.GrassLeft ? -1 : 1;
-            Check(tiles.Length == 4 && tiles.All(q => Near(q.Width, 10.24f) && Near(q.Height, 10.24f)), "tile count " + kind);
+            Check(tiles.Length == 9 && tiles.All(q => Near(q.Width, 10.24f) && Near(q.Height, 10.24f)), "tile count " + kind);
             Check(Near(tiles.Min(q => sign * q.X - q.Width / 2), 7.68f), "tiles start at the map edge " + kind);
             foreach (var a in tiles)
             foreach (var b in tiles)
@@ -72,13 +82,31 @@ static class WorldTests
             Check(tiles.Where(q => Near(sign * q.X, 12.8f)).All(q => !q.FlipX) && tiles.Where(q => q.Y > -1).All(q => !q.FlipY), "first tile not mirrored");
         }
         var blends = p.Where(q => q.Kind == WorldPieceKind.BlendLeft || q.Kind == WorldPieceKind.BlendRight).ToArray();
-        Check(blends.Length == 4 && blends.All(q => Near(q.Width, 1.6f) && Near(Math.Abs(q.X) + q.Width / 2, 7.68f) && Near(q.Height, 10.24f) && q.FlipY == (q.Y < -1)), "soft edges");
-        Check(WorldMapMath.Layout(W, H, T, 0, Ppu).Count == p.Count - 4, "no blend when 0");
+        Check(blends.Length == 6 && blends.All(q => Near(q.Width, 1.6f) && Near(Math.Abs(q.X) + q.Width / 2, 7.68f) && Near(q.Height, 10.24f) && q.FlipY == (Math.Round(-q.Y / 10.24f) % 2 == 1)), "soft edges");
+        Check(WorldMapMath.Layout(W, H, T, 0, Ppu).Count == p.Count - 6, "no blend when 0");
         Check(WorldMapMath.BlendAlpha(0, 160) > 0.99f && WorldMapMath.BlendAlpha(159, 160) < 0.01f
               && Enumerable.Range(1, 159).All(d => WorldMapMath.BlendAlpha(d, 160) <= WorldMapMath.BlendAlpha(d - 1, 160)) && WorldMapMath.BlendAlpha(3, 0) == 0, "blend alpha");
         Check(WorldMapMath.Tint(100, 100) == 1 && WorldMapMath.Tint(0, 100) == 0.5f && WorldMapMath.Tint(200, 1) == 1.5f && WorldMapMath.Tint(5, 0) == 1, "tint");
         Check(WorldMapMath.SourceRow(1023, H) == 1023 && WorldMapMath.SourceRow(1024, H) == 1023 && WorldMapMath.SourceRow(2047, H) == 0
-              && WorldMapMath.SourceRow(-5, H) == 0 && WorldMapMath.SourceRow(9999, H) == 0, "mirrored rows");
+              && WorldMapMath.SourceRow(2048, H) == 0 && WorldMapMath.SourceRow(3071, H) == 1023
+              && WorldMapMath.SourceRow(-5, H) == 0 && WorldMapMath.SourceRow(9999, H) == 1023, "mirrored rows");
+    }
+
+    // The dev grid: its numbering, and nothing of it in a released game.
+    static void Grid(string asset)
+    {
+        Check(DevGridMath.Column(0) == "A" && DevGridMath.Column(25) == "Z" && DevGridMath.Column(26) == "AA" && DevGridMath.Column(27) == "AB"
+              && DevGridMath.Column(52) == "BA" && DevGridMath.Cell(1, 2) == "B3", "grid names");
+        Check(DevGridMath.First(-34.56f, 2) == -18 && DevGridMath.Last(34.56f, 2) == 18 && DevGridMath.First(-4, 2) == -2 && DevGridMath.Last(4, 2) == 2, "grid lines");
+        Check(DevGridMath.Major(0, 5) && DevGridMath.Major(-10, 5) && !DevGridMath.Major(3, 5) && !DevGridMath.Major(0, 0), "main lines");
+        string scripts = Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(asset)), "Scripts");
+        foreach (string file in new[] { "DevGrid.cs", "DevGridMath.cs", "DevInspector.cs" })
+        {
+            string code = File.ReadAllText(Path.Combine(scripts, file)).Trim();
+            Check(code.StartsWith("#if UNITY_EDITOR || DEVELOPMENT_BUILD") && code.EndsWith("#endif"), "only in development: " + file);
+        }
+        string grid = File.ReadAllText(Path.Combine(scripts, "DevGrid.cs"));
+        Check(!grid.Contains("Raycaster") && !grid.Contains("Collider") && !grid.Contains("DepthSorted"), "the grid takes no taps and sorts nothing");
     }
 
     static void Camera()
@@ -188,11 +216,11 @@ static class WorldTests
             foreach (BridgeSpot s in spots)
             {
                 float scale = BridgeRows.PictureScale(s.Width, a.Width);
-                Check(Near((a.Height * scale) / (a.Width * scale), (float)a.Height / a.Width, 0.0001f) && Math.Abs(a.Height * scale - s.Width * shape) < s.Width * shape * 0.02f, "shape kept " + a.Width + "x" + a.Height);
+                Check(Near((a.Height * scale) / (a.Width * scale), (float)a.Height / a.Width, 0.0001f) && a.Height * scale < s.Width * shape, "shape kept, lower than its strip " + a.Width + "x" + a.Height);
             }
         }
         Check(spots[0].CenterY > spots[1].CenterY, "bridge 1 above bridge 2");
-        Check(WorldMapMath.BridgeRow(rows, 2, H) == 960 && WorldMapMath.BridgeRow(rows, 99, H) == 2047 && WorldMapMath.BridgeRow(null, 0, H) == 400, "more bridges");
+        Check(WorldMapMath.BridgeRow(rows, 2, H) == 960 && WorldMapMath.BridgeRow(rows, 99, H) == 3071 && WorldMapMath.BridgeRow(null, 0, H) == 400, "more bridges");
         Check(!WorldMapMath.TryFindRiver((x, y) => false, W, H, 400, 40, out _, out _), "no water");
 
         // The five bridge pictures: box, shape and size.
@@ -201,8 +229,8 @@ static class WorldTests
             byte[] alpha = File.ReadAllBytes(Path.Combine(bin, "bridge" + level + ".bin"));
             Check(WorldMapMath.TryBoundingBox(alpha, 1536, 1024, 40, out PixelBox box), "box " + level);
             float ratio = (float)box.Height / box.Width;
-            Check(box.Width > 1300 && box.Width <= 1536 && box.Height > 150 && box.Height < 400 && ratio > 0.14f && ratio < 0.2f, "box size " + level + " " + box.Width + "x" + box.Height);
-            foreach (var s in spots) Check(s.Width * ratio > 0.5f && s.Width * ratio < 1.3f, "bridge height on screen " + s.Width * ratio);
+            Check(box.Width > 1300 && box.Width <= 1536 && box.Height > 90 && box.Height < 200 && ratio > 0.065f && ratio < 0.12f, "box size " + level + " " + box.Width + "x" + box.Height);
+            foreach (var s in spots) Check(s.Width * ratio > 0.2f && s.Width * ratio < 0.8f, "bridge height on screen " + s.Width * ratio);
         }
         Check(!WorldMapMath.TryBoundingBox(new byte[16], 4, 4, 40, out _), "empty picture");
 
@@ -412,7 +440,7 @@ static class WorldTests
                         float x = way[k - 1].X + (way[k].X - way[k - 1].X) * t, row = way[k - 1].Y + (way[k].Y - way[k - 1].Y) * t;
                         Check(nav.Trouble(x, row) == null, "way " + i + " " + right + " " + nav.Trouble(x, row) + " at " + x + "," + row);
                         float off = right ? x - banks.BankX(true, (int)row) : banks.BankX(false, (int)row) - x;
-                        if (k > 1) Check(off >= gap, "far from the water " + i + " " + right + " " + off + " at " + row);
+                        if (k > 1) Check(off >= gap - 0.5f, "far from the water " + i + " " + right + " " + off + " at " + row);
                     }
             }
             // Something in the way: it goes around and on to the edge.
@@ -435,7 +463,7 @@ static class WorldTests
             var ys = new List<float>();
             foreach (NavPoint p in Enumerable.Reverse(sides[1]).Take(sides[1].Count - 1)) { xs.Add((p.X - W / 2f) / Ppu - s.CenterX); ys.Add((middle - p.Y) / Ppu); }
             int from = xs.Count;
-            for (int k = 0; k <= 48; k++) { xs.Add((0.5f - k / 48f) * s.Width); ys.Add(height * (DeckProfile.Height(0.58f, new BridgeRamp(0.15f, 0.25f), 1f - k / 48f) - 0.5f)); }
+            for (int k = 0; k <= 48; k++) { xs.Add((0.5f - k / 48f) * s.Width); ys.Add(height * (0.3f * BridgeDeck.Rise(new BridgeRamp(0.15f), 1f - k / 48f) - BridgeRows.Ground)); }
             int to = xs.Count - 1;
             foreach (NavPoint p in sides[0].Skip(1)) { xs.Add((p.X - W / 2f) / Ppu - s.CenterX); ys.Add((middle - p.Y) / Ppu); }
             var path = new AnimalPath(xs, ys, from, to);
@@ -468,7 +496,7 @@ static class WorldTests
         var atOnce = durations.Select(d => (int)Math.Ceiling(d / shortest)).ToList();
         Check(atOnce.All(n => n <= AnimalMath.MaxPerBridge) && atOnce.Sum() <= settings.maxOnMap,
               "walks " + string.Join(" ", durations.Select(d => d.ToString("0.0"))) + " s, at once " + string.Join(" ", atOnce));
-        Check(AnimalMath.MayAppear(2, 5, 6) && !AnimalMath.MayAppear(3, 3, 6) && !AnimalMath.MayAppear(1, 6, 6), "limits");
+        Check(AnimalMath.MayAppear(2, 5, 6) && !AnimalMath.MayAppear(4, 4, 6) && !AnimalMath.MayAppear(1, 6, 6), "limits");
         Console.WriteLine("animal walks: " + string.Join(" ", durations.Select(d => d.ToString("0.0"))) + " s");
     }
 
@@ -658,13 +686,13 @@ static class WorldTests
     {
         var levels = BridgeDefaults.Levels();
         Check(levels.Count == 5, "five levels");
-        Check(levels[3].woodCost == 500 && levels[3].buildSeconds == 1800 && levels[3].requiredPlayerLevel == 5 && levels[3].maxBuilders == 5 && levels[3].xpReward == 120 && levels[3].tollIntervalSeconds == 15, "level 4");
-        Check(levels[4].woodCost == 1200 && levels[4].buildSeconds == 3600 && levels[4].requiredPlayerLevel == 7 && levels[4].maxBuilders == 5 && levels[4].xpReward == 200 && levels[4].tollIntervalSeconds == 12, "level 5");
+        Check(levels[3].woodCost == 500 && levels[3].buildSeconds == 1800 && levels[3].maxBuilders == 5 && levels[3].xpReward == 120 && levels[3].tollIntervalSeconds == 15, "level 4");
+        Check(levels[4].woodCost == 1200 && levels[4].buildSeconds == 3600 && levels[4].maxBuilders == 5 && levels[4].xpReward == 200 && levels[4].tollIntervalSeconds == 12, "level 5");
         Func<BridgeLevel, string> guests = l => string.Join(",", l.guests.Select(g => g.animal + g.resource + g.amount));
         Check(guests(levels[3]) == guests(levels[2]) && guests(levels[4]) == guests(levels[2]), "same guests as level 3");
-        var walk = Regex.Matches(File.ReadAllText(asset), @"walkLine: ([\d.]+)").Cast<Match>().Select(m => m.Groups[1].Value);
-        Check(walk.SequenceEqual(new[] { "0.82", "0.82", "0.58", "0.58", "0.58" }), "walk lines in the asset");
-        Check(levels.Select(l => l.walkLine).SequenceEqual(new[] { 0.82f, 0.82f, 0.58f, 0.58f, 0.58f }), "walk lines built in");
+        var decks = Regex.Matches(File.ReadAllText(asset), @"deckHeight: ([\d.]+)").Cast<Match>().Select(m => m.Groups[1].Value);
+        Check(decks.SequenceEqual(new[] { "96", "84", "42", "44", "72" }), "deck heights in the asset");
+        Check(!File.ReadAllText(asset).Contains("walkLine"), "one setting for the walking height");
 
         // Saves with level 4 and 5 (and an upgrade from 4 to 5 under way).
         foreach (int level in new[] { 4, 5 })

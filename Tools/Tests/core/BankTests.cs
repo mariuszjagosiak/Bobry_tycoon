@@ -142,51 +142,74 @@ static class BankTests
         foreach (string line in new[] { "maxBridgeTilt: 0", "bridgeScaleMin: 0.85", "messageGap: 60", "minWorldLabelPixels: 14", "bridgeScaleMax: 1.15", "bridgeWidthTolerance: 0.08", "bridgeMinReach: 40", "minBridgeSpacing: 230", "minTreeHouseGap: 0.15", "treeBankGap: 40" })
             Check(world.Contains("\n  " + line + "\n"), "asset " + line);
 
-        var ramp = new BridgeRamp(0.2f, 0.5f);
-        Check(Near(DeckProfile.Height(0.8f, ramp, 0), 0.3) && Near(DeckProfile.Height(0.8f, ramp, 1), 0.3) && Near(DeckProfile.Height(0.8f, ramp, 0.1f), 0.55)
-              && Near(DeckProfile.Height(0.8f, ramp, 0.2f), 0.8) && Near(DeckProfile.Height(0.8f, ramp, 0.5f), 0.8) && Near(DeckProfile.Height(0.8f, ramp, 0.9f), 0.55), "ramp profile");
-        Check(Near(DeckProfile.Height(0.8f, ramp, -0.3f), 0.3) && Near(DeckProfile.Height(0.8f, ramp, 1.3f), 0.3), "on land past the ends");
-        Check(DeckProfile.Height(0.8f, null, 0) == 0.8f && DeckProfile.Height(0.8f, new BridgeRamp(0, 1), 0) == 0.8f, "no ramp");
-        var ramps = new[] { ramp, new BridgeRamp(0.1f, 0.1f) };
+        var ramp = new BridgeRamp(0.2f);
+        Check(BridgeDeck.Rise(ramp, 0) == 0 && BridgeDeck.Rise(ramp, 1) == 0 && Near(BridgeDeck.Rise(ramp, 0.1f), 0.5) && Near(BridgeDeck.Rise(ramp, 0.2f), 1)
+              && BridgeDeck.Rise(ramp, 0.5f) == 1 && Near(BridgeDeck.Rise(ramp, 0.9f), 0.5), "ramp profile");
+        Check(BridgeDeck.Rise(ramp, -0.3f) == 0 && BridgeDeck.Rise(ramp, 1.3f) == 0, "on land past the ends");
+        Check(BridgeDeck.Rise(null, 0) == 1 && BridgeDeck.Rise(new BridgeRamp(0), 0) == 1, "no ramp");
+        Check(Near(BridgeDeck.Above(80, ramp, 0.5f), 80) && Near(BridgeDeck.Above(80, ramp, 0.1f), 40) && BridgeDeck.Above(80, ramp, 0) == 0, "deck over the ground");
+        var ramps = new[] { ramp, new BridgeRamp(0.1f) };
         Check(DeckProfile.ForLevel(ramps, 1) == ramp && DeckProfile.ForLevel(ramps, 2) == ramps[1] && DeckProfile.ForLevel(ramps, 9) == ramps[1] && DeckProfile.ForLevel(ramps, 0) == ramp && DeckProfile.ForLevel(null, 1) == null, "ramp of a level");
 
         string c = File.ReadAllText(config);
-        var values = Regex.Matches(c, @"rampLength: ([\d.]+)\s+rampDrop: ([\d.]+)").Cast<Match>().Select(m => new BridgeRamp(float.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), float.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture))).ToArray();
-        Check(values.Length == 5, "five ramps in the asset");
+        var values = Regex.Matches(c, @"rampLength: ([\d.]+)").Cast<Match>().Select(m => new BridgeRamp(float.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture))).ToArray();
+        Check(values.Length == 5 && !c.Contains("rampDrop"), "five ramps in the asset");
+        Check(values.Select(r => r.rampLength).SequenceEqual(new[] { 0.27f, 0.25f, 0.15f, 0.18f, 0.16f }), "asset ramps");
         var levels = BridgeDefaults.Levels();
+        Check(levels.Select(l => l.deckHeight).SequenceEqual(new[] { 96f, 84f, 42f, 44f, 72f }), "deck height of each level");
+        Check(levels.Select(l => l.groundLine).SequenceEqual(new[] { 14f, 13f, 34f, 45f, 30f }), "ground line of each level");
+        Check(levels.Select(l => l.frontHeight).SequenceEqual(new[] { 0f, 0f, 0f, 46f, 70f }), "only levels 4 and 5 have a front rail");
+        // The pictures changed, the game of the bridges did not.
+        Check(string.Join(" ", levels.Select(l => l.woodCost + "/" + l.buildSeconds + "/" + l.maxBuilders + "/" + l.xpReward + "/" + l.tollIntervalSeconds + "/" + l.tollPerCrossing.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+              == "50/240/5/30/20/0.6 120/480/5/50/15/0.5 200/900/8/80/15/0.44 500/1800/5/120/15/0.47 1200/3600/5/200/12/0.4", "bridge logic unchanged");
+        const float drop = 12f; // the feet drop (0.04 units) in picture pixels
         for (int i = 0; i < 5; i++)
         {
-            // At the end of the bridge the feet are low (on the ground), never under the picture.
-            float end = DeckProfile.Height(levels[i].walkLine, values[i], 0);
-            Check(end >= 0.15f && end <= 0.4f, "foot of the ramp " + (i + 1) + " " + end);
-            // Never above the highest visible pixel of the picture: no walking in the air.
+            BridgeLevel level = levels[i];
             byte[] alpha = File.ReadAllBytes(Path.Combine(bin, "bridge" + (i + 1) + ".bin"));
             WorldMapMath.TryBoundingBox(alpha, 1536, 1024, 40, out PixelBox box);
-            bool solid = true;
+            // The feet are always on the picture, on the flat deck and on both ramps.
+            bool solid = true, seen = true;
             for (int k = 2; k <= 98; k++)
             {
+                float u = k / 100f, above = BridgeDeck.Above(level.deckHeight, values[i], u);
                 int x = box.X + box.Width * k / 100;
-                int y = box.Y + (int)(box.Height * DeckProfile.Height(levels[i].walkLine, values[i], k / 100f)) - 4;
-                solid &= alpha[y * 1536 + x] > 40;
+                foreach (float at in new[] { above - 2, above - drop })
+                {
+                    int y = box.Y + (int)(level.groundLine + Math.Max(at, 2 - level.groundLine));
+                    solid &= alpha[y * 1536 + x] > 40;
+                }
+                if (u >= BridgeDeck.Buried && u <= 1 - BridgeDeck.Buried) seen &= BridgeDeck.Cover(u, above, level.groundLine) == 1;
+                seen &= u < 0.02f || u > 0.98f || BridgeDeck.Cover(u, above + 6, level.groundLine) == 1;
             }
             Check(solid, "feet on the picture " + (i + 1));
+            Check(seen, "the walking surface is never under the bank " + (i + 1));
+            Check(level.groundLine > 0 && level.groundLine + level.deckHeight < box.Height, "deck inside the picture " + (i + 1));
+            // The very ends go under the ground, the middle does not.
+            Check(BridgeDeck.Cover(0.001f, -level.groundLine + 1, level.groundLine) == 0 && BridgeDeck.Cover(0.999f, -level.groundLine + 1, level.groundLine) == 0
+                  && BridgeDeck.Cover(0.5f, -level.groundLine + 1, level.groundLine) == 1, "the bank covers the ends " + (i + 1));
+            // The front rail is over the feet of the flat deck, never over the whole walker, never on the ramps.
+            float feet = level.deckHeight - drop;
+            Check(BridgeDeck.Front(0.5f, values[i], feet - 1, level.frontHeight) == (level.frontHeight > 0 ? 1 : 0)
+                  && BridgeDeck.Front(0.5f, values[i], level.deckHeight + 10, level.frontHeight) == 0
+                  && BridgeDeck.Front(0.05f, values[i], 0, level.frontHeight) == 0, "front rail " + (i + 1));
         }
 
         TollDisplay.Clear();
         int changes = 0;
         Action count = () => changes++;
         TollDisplay.Changed += count;
-        var pay = new double[ResourceWallet.TypeCount]; pay[1] = 3;
-        Check(TollDisplay.Shown(ResourceType.Acorns, 10) == 10, "nothing held");
+        var pay = new double[ResourceWallet.TypeCount]; pay[(int)ResourceType.Nuts] = 3;
+        Check(TollDisplay.Shown(ResourceType.Nuts, 10) == 10, "nothing held");
         TollDisplay.Hold(pay); TollDisplay.Hold(pay);
-        Check(TollDisplay.Shown(ResourceType.Acorns, 10) == 4 && TollDisplay.Shown(ResourceType.Wood, 10) == 10, "waits for the animals");
-        Check(TollDisplay.Shown(ResourceType.Acorns, 2) == 0, "never below zero");
+        Check(TollDisplay.Shown(ResourceType.Nuts, 10) == 4 && TollDisplay.Shown(ResourceType.Wood, 10) == 10, "waits for the animals");
+        Check(TollDisplay.Shown(ResourceType.Nuts, 2) == 0, "never below zero");
         TollDisplay.Release(pay);
-        Check(TollDisplay.Shown(ResourceType.Acorns, 10) == 7, "one has paid");
+        Check(TollDisplay.Shown(ResourceType.Nuts, 10) == 7, "one has paid");
         TollDisplay.Release(pay); TollDisplay.Release(pay);
-        Check(TollDisplay.Shown(ResourceType.Acorns, 10) == 10 && changes == 5, "all paid");
+        Check(TollDisplay.Shown(ResourceType.Nuts, 10) == 10 && changes == 5, "all paid");
         TollDisplay.Hold(pay); TollDisplay.Clear(); TollDisplay.Hold(null);
-        Check(TollDisplay.Shown(ResourceType.Acorns, 10) == 10, "cleared");
+        Check(TollDisplay.Shown(ResourceType.Nuts, 10) == 10, "cleared");
         TollDisplay.Changed -= count;
     }
 }

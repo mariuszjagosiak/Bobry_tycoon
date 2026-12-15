@@ -1,0 +1,27 @@
+{
+  "version": 12,
+  "wood": 7,
+  "lastSavedUtc": 100,
+  "acorns": 12.5, "nuts": 30,
+  "clay": 0,
+  "flint": 0,
+  "plots": [],
+  "questsDone": [],
+  "bridges": [],
+  "apples": 0,
+  "mushrooms": 0,
+  "carrots": 0,
+  "sources": [],
+  "xp": 0,
+  "orders": [],
+  "dailyDay": 0,
+  "nextTripId": 1,
+  "beavers": [
+    { "id": 1, "capacity": 10, "buildPower": 1 },
+    { "id": 2, "capacity": 10, "buildPower": 1 },
+    { "id": 3, "capacity": 10, "buildPower": 1 },
+    { "id": 4, "capacity": 10, "buildPower": 1 },
+    { "id": 5, "capacity": 10, "buildPower": 1 }
+  ],
+  "trips": []
+}

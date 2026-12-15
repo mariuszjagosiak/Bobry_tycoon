@@ -60,13 +60,14 @@ namespace BeaverTown.EditorTools
             }
         }
 
-        [MenuItem("Tools/Debug/Give 100 acorns and nuts")]
-        public static void GiveAcornsAndNuts()
+        [MenuItem("Tools/Debug/Give 100 nuts, clay and flint")]
+        public static void GiveNutsClayAndFlint()
         {
-            ChangeSave("gave 100 acorns and 100 nuts", data =>
+            ChangeSave("gave 100 nuts, 100 clay and 100 flint", data =>
             {
-                data.acorns += 100;
                 data.nuts += 100;
+                data.clay += 100;
+                data.flint += 100;
                 return null;
             });
         }

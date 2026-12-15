@@ -25,10 +25,10 @@ namespace BeaverTown
             public Image fill;
         }
 
-        const int Columns = 3; // three in each inner panel of the window picture
-        const float CellWidth = 172f;
+        const int Columns = 4; // four in the left inner panel of the window picture, the rest in the right one
+        const float CellWidth = 134f;
         const float PanelSide = 292f;
-        const float BarWidth = 140f, BarHeight = 18f;
+        const float BarWidth = 112f, BarHeight = 18f;
         static readonly Color BarBack = new Color(0.35f, 0.22f, 0.12f, 0.85f);
         static readonly Color FullRed = new Color(0.82f, 0.17f, 0.12f);
         TMP_Text hint;
@@ -88,14 +88,15 @@ namespace BeaverTown
         {
             var center = new Vector2(0.5f, 0.5f);
             float middle = i < Columns ? -PanelSide : PanelSide;
-            float x = middle + (i % Columns - (Columns - 1) * 0.5f) * CellWidth;
+            int inRow = i < Columns ? Columns : ResourceWallet.TypeCount - Columns;
+            float x = middle + (i % Columns - (inRow - 1) * 0.5f) * CellWidth;
             RectTransform root = UiKit.MakeImage(type.ToString(), parent, Color.clear, new Vector2(CellWidth, 250f), center, new Vector2(x, 0f), false);
 
             var cell = new Cell { type = type };
             cell.name = UiKit.MakeText("Name", root, type.ToString(), 28, UiKit.Ink, new Vector2(CellWidth - 4f, 34f), center, new Vector2(0f, 96f), TextAnchor.MiddleCenter, true);
             UiKit.Shrink(cell.name, 14f);
-            cell.frame = UiKit.MakePicture("Slot", root, UiSkin.Slot(SlotSkin.Normal), new Vector2(150f, 150f), new Vector2(0f, 3f), 36f);
-            cell.icon = UiKit.MakePicture("Icon", cell.frame.transform, ResourceIcons.Get(type), new Vector2(100f, 100f), Vector2.zero);
+            cell.frame = UiKit.MakePicture("Slot", root, UiSkin.Slot(SlotSkin.Normal), new Vector2(126f, 126f), new Vector2(0f, 3f), 36f);
+            cell.icon = UiKit.MakePicture("Icon", cell.frame.transform, ResourceIcons.Get(type), new Vector2(86f, 86f), Vector2.zero);
             cell.icon.preserveAspect = true;
             cell.amount = UiKit.MakeText("Amount", root, "", 36, UiKit.Ink, new Vector2(CellWidth - 4f, 40f), center, new Vector2(0f, -98f), TextAnchor.MiddleCenter, true);
             UiKit.Shrink(cell.amount, 18f);
@@ -109,7 +110,7 @@ namespace BeaverTown
             cell.fill = fill.GetComponent<Image>();
             cell.padlock = UiKit.MakePicture("Padlock", cell.frame.transform, UiSkin.Padlock, new Vector2(38f, 45f), new Vector2(0f, 20f));
             cell.note = UiKit.MakeText("Note", cell.frame.transform, "", Readability.LockedFontSize, Color.white,
-                                       new Vector2(132f, 34f), center, new Vector2(0f, -36f), TextAnchor.MiddleCenter, true);
+                                       new Vector2(114f, 34f), center, new Vector2(0f, -36f), TextAnchor.MiddleCenter, true);
             cell.note.textWrappingMode = TextWrappingModes.NoWrap;
             UiSkin.UseThickOutline(cell.note);
             return cell;
@@ -117,7 +118,7 @@ namespace BeaverTown
 
         void Open()
         {
-            if (IsOpen || TripWindows.IsOpen || ProgressUI.IsOpen || MarketUI.IsOpen) return;
+            if (IsOpen || TripWindows.IsOpen || ProgressUI.IsOpen || MarketUI.IsOpen || VillageUI.IsOpen) return;
             panel.SetActive(true);
             IsOpen = true;
             Refresh();
@@ -171,7 +172,7 @@ namespace BeaverTown
                 cell.bar.gameObject.SetActive(known);
                 if (known) PaintBar(cell, limit > 0.0 ? Mathf.Clamp01((float)(have / limit)) : 1f, full);
                 // Locked: a smaller, higher icon makes room for the word.
-                cell.icon.rectTransform.sizeDelta = known ? new Vector2(100f, 100f) : new Vector2(76f, 76f);
+                cell.icon.rectTransform.sizeDelta = known ? new Vector2(86f, 86f) : new Vector2(66f, 66f);
                 cell.icon.rectTransform.anchoredPosition = known ? Vector2.zero : new Vector2(0f, 20f);
                 cell.padlock.enabled = !known;
                 cell.note.text = known ? "" : Texts.Get("market.lockedShort");

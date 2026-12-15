@@ -3,16 +3,18 @@ using System.Collections.Generic;
 
 namespace BeaverTown
 {
-    public enum ResourceType { Wood = 0, Acorns = 1, Nuts = 2, Apples = 3, Mushrooms = 4, Carrots = 5 }
+    public enum ResourceType { Wood = 0, Clay = 1, Flint = 2, Nuts = 3, Apples = 4, Mushrooms = 5, Carrots = 6 }
 
     /// <summary>Words for the resources ("1 apple", "2 apples").</summary>
     public static class ResourceNames
     {
+        // Wood, clay and flint have no plural.
+        static bool IsMass(ResourceType type) => type == ResourceType.Wood || type == ResourceType.Clay || type == ResourceType.Flint;
+
         public static string One(ResourceType type)
         {
             switch (type)
             {
-                case ResourceType.Acorns: return "Acorn";
                 case ResourceType.Nuts: return "Nut";
                 case ResourceType.Apples: return "Apple";
                 case ResourceType.Mushrooms: return "Mushroom";
@@ -23,7 +25,7 @@ namespace BeaverTown
 
         public static string Word(ResourceType type, double amount)
         {
-            return amount == 1.0 || type == ResourceType.Wood ? One(type) : type.ToString();
+            return amount == 1.0 || IsMass(type) ? One(type) : type.ToString();
         }
     }
 

@@ -14,6 +14,12 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   mapPixelsPerUnit: 100
   grassBlendPixels: 160
+  worldRows: 3
+  worldColumns: 4.5
+  greatLodgeSpot: {x: -700, y: 610}
+  greatLodgeScale: 1.5
+  devGridCell: 2
+  devGridMajorEvery: 5
   bridgeRows:
   - 400
   - 640
@@ -66,16 +72,11 @@ MonoBehaviour:
   minTreeHouseGap: 0.15
   builderBankGap: 0.6
   ramps:
-  - rampLength: 0.2
-    rampDrop: 0.6
-  - rampLength: 0.2
-    rampDrop: 0.6
+  - rampLength: 0.27
+  - rampLength: 0.25
   - rampLength: 0.15
-    rampDrop: 0.28
-  - rampLength: 0.15
-    rampDrop: 0.25
-  - rampLength: 0.13
-    rampDrop: 0.36
+  - rampLength: 0.18
+  - rampLength: 0.16
   cameraStart: {x: -130, y: 640}
   tapThreshold: 0.015
   glideDamping: 5

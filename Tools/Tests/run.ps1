@@ -62,13 +62,13 @@ $balance = Join-Path $game 'Data\GameBalance.asset'
 $config = Join-Path $game 'Resources\WorldConfig.asset'
 
 # 1) core: saves, trips, bridges, market, orders, world layout
-$core = 'BridgeLogic BuildingLogic ResourceWallet TripLogic TripModel SaveData SaveCodec SaveFile MiniJson SaveSeal TrustedClock ConnectionGate RewardedAds AdLayout OrderModel OrderBoard XpLogic TaskSlotLogic MarketLogic ResourceSources ConstructionMath NumberFormatter TimeFormatter GameBalanceData WorldMapMath CameraPanLogic DustMath SpriteSheetMath EffectsMath SpriteCuts AnimalMath RiverBanks WorldOrder ForestMath UiMath Texts Navigation Readability'.Split(' ')
+$core = 'BridgeLogic BuildingLogic ResourceWallet TripLogic TripModel SaveData SaveCodec SaveFile MiniJson Village SaveSeal TrustedClock ConnectionGate RewardedAds AdLayout OrderModel OrderBoard XpLogic DevView ScenarioScript ScenarioRunner TaskSlotLogic MarketLogic ResourceSources DevGridMath ConstructionMath NumberFormatter TimeFormatter GameBalanceData WorldMapMath CameraPanLogic DustMath SpriteSheetMath EffectsMath SpriteCuts AnimalMath RiverBanks WorldOrder ForestMath UiMath Texts Navigation Readability'.Split(' ')
 $sources = @()
 foreach ($f in $core) { $sources += "$scripts\$f.cs" }
 # The tests need one resource that the game does not have (to check that new ones work).
 $wallet = [IO.File]::ReadAllText("$scripts\ResourceWallet.cs")
-if (-not $wallet.Contains('Carrots = 5 }')) { throw 'ResourceWallet.cs: the list of resources changed, update run.ps1' }
-[IO.File]::WriteAllText("$out\ResourceWallet.cs", $wallet.Replace('Carrots = 5 }', 'Carrots = 5, TestResource = 6 }'))
+if (-not $wallet.Contains('Carrots = 6 }')) { throw 'ResourceWallet.cs: the list of resources changed, update run.ps1' }
+[IO.File]::WriteAllText("$out\ResourceWallet.cs", $wallet.Replace('Carrots = 6 }', 'Carrots = 6, TestResource = 7 }'))
 $sources = @($sources | Where-Object { $_ -notlike '*\ResourceWallet.cs' }) + "$out\ResourceWallet.cs"
 $sources += (Get-ChildItem "$tests\core\*.cs").FullName
 Invoke-Tests 'core' $sources @("$out\save", $balance, $data, $config) @('DEVELOPMENT_BUILD')
@@ -95,7 +95,7 @@ Invoke-Compile 'Android.dll' 'library' $all $refs @('UNITY_ANDROID')
 Invoke-Compile 'iOS.dll' 'library' $all $refs @('UNITY_IOS')
 # A released game has no development tools.
 $released = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes("$out\Player.dll"))
-foreach ($n in 'DevShift', 'AddXpDebug', 'AddToAll', 'DevInspector', 'AllowOffline', 'SimulateNoInternet', 'DevNewDay', 'New day (dev)', 'SimulateNoAd', 'DevFold', 'DevButton') {
+foreach ($n in 'DevShift', 'ScenarioRunner', 'ScenarioParser', 'ScenarioHost', 'ScenarioDriver', 'ScenarioReport', 'DevDirectory', 'DevFrozen', 'DevTrade', 'DevSend', 'DevZoom', 'AddXpDebug', 'LevelUpDebug', 'DevView', 'XpToNextLevel', 'WholeWorldZoom', 'ZoomOutToFit', 'UiHidden', 'ApplyHideUi', 'AddToAll', 'DevInspector', 'AllowOffline', 'SimulateNoInternet', 'DevNewDay', 'New day (dev)', 'SimulateNoAd', 'DevFold', 'DevButton', 'DevGrid', 'DevGridMath', 'Grid (F8)') {
     if ($released.Contains($n)) { $script:failed++; Write-Output "FAIL: the released game contains $n" }
     $script:total++
 }

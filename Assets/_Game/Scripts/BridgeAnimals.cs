@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -45,21 +46,19 @@ namespace BeaverTown
         readonly List<Walker> walkers = new List<Walker>();
         readonly List<Popup> popups = new List<Popup>();
         AnimalSettings settings;
-        BridgeRamp[] ramps;
         BridgeManager bridge;
         SmoothWorld art;
         BridgeSpot spot;
-        float height;
+        Func<float, float> deck; // the walking surface at u over the middle of the bridge
 
         /// <summary>The object of this component lies in the middle of the bridge.</summary>
-        public void Init(SmoothWorld world, BridgeManager bridgeManager, BridgeSpot bridgeSpot, float bridgeHeight)
+        public void Init(SmoothWorld world, BridgeManager bridgeManager, BridgeSpot bridgeSpot, Func<float, float> deckAbove)
         {
             art = world;
             settings = world.Config.animals;
-            ramps = world.Config.ramps;
             bridge = bridgeManager;
             spot = bridgeSpot;
-            height = bridgeHeight;
+            deck = deckAbove;
             everywhere.Add(this);
         }
 
@@ -258,8 +257,6 @@ namespace BeaverTown
         // From beyond the edge of the world on the right bank, over the bridge, and beyond the edge on the left one.
         AnimalPath MakePath(AnimalKind kind)
         {
-            float line = bridge.Current != null ? Mathf.Clamp01(bridge.Current.walkLine) : 0.7f;
-            BridgeRamp ramp = DeckProfile.ForLevel(ramps, bridge.Level);
             float slope = Mathf.Tan(spot.Tilt * Mathf.Deg2Rad);
             var x = new List<float>();
             var y = new List<float>();
@@ -270,7 +267,7 @@ namespace BeaverTown
             {
                 float u = 1f - (float)i / Parts;
                 deckX[i] = (u - 0.5f) * spot.Width;
-                deckY[i] = height * (DeckProfile.Height(line, ramp, u) - 0.5f) - settings.feetDrop + deckX[i] * slope;
+                deckY[i] = deck(u) - settings.feetDrop + deckX[i] * slope;
             }
 
             // The land way goes away from the other bridges: up for the top bridge, down for the others.

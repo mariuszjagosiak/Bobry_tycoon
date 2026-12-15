@@ -10,6 +10,12 @@ namespace BeaverTown
         public const string LogDam = "dam_log";
     }
 
+    /// <summary>The places the beavers go to: each gives one resource and has its own window.</summary>
+    public static class ExpeditionPlaces
+    {
+        public static string TitleKey(ResourceType type) => "trip.title." + type;
+    }
+
     /// <summary>One resource and the sources that unlock it (ONE of them is enough).</summary>
     [Serializable]
     public class ResourceUnlockRule
@@ -53,7 +59,8 @@ namespace BeaverTown
         {
             return new List<ResourceUnlockRule>
             {
-                new ResourceUnlockRule(ResourceType.Acorns, SourceIds.TwigDam),
+                new ResourceUnlockRule(ResourceType.Clay, SourceIds.TwigDam),
+                new ResourceUnlockRule(ResourceType.Flint, SourceIds.TwigDam),
                 new ResourceUnlockRule(ResourceType.Nuts, SourceIds.TwigDam),
                 new ResourceUnlockRule(ResourceType.Apples, SourceIds.LogDam),
                 new ResourceUnlockRule(ResourceType.Mushrooms, SourceIds.LogDam),

@@ -22,7 +22,8 @@ namespace BeaverTown
         Transform sign; // on the left bank, sorted by the foot of its own post
         MapRect signRect; // at its full size (map pixels)
         const float BuilderFeetLift = 0.3f; // of the bridge height: where the ramp meets the land
-        const float DefaultAspect = 0.167f; // height / width, when there is no picture
+        const int FrontOrder = 8; // the front rail, over the walking animals (4) and beavers (7)
+        const float OnDeckReach = 0.15f; // a way this far over or under the strip of the bridge is still on it // height / width, when there is no picture
 
         static readonly List<BridgeVisuals> all = new List<BridgeVisuals>();
 
@@ -33,6 +34,9 @@ namespace BeaverTown
         float height;
         float rise; // how much higher the right end is than the left one
         SpriteRenderer picture;
+        SpriteRenderer front; // the front rail or wall, drawn once more over the walkers
+        float ground; // where the ramps meet the land (world y)
+        Pieces pieces; // the pictures of the level shown (level 1 while the first one is built)
         BridgeDust dust;
         readonly DustGate dustGate = new DustGate(); // dust only from the first hit of the builder's axe
         TMP_Text signLabel;
@@ -77,18 +81,19 @@ namespace BeaverTown
             all.Add(this);
 
             SmoothWorld art = SmoothWorld.Instance;
-            Sprite first = art.BridgeSprite(1);
-            float aspect = first != null ? first.bounds.size.y / first.bounds.size.x : DefaultAspect;
-            spot = art.Bridge(bridge.Index, aspect);
-            height = spot.Width * aspect; // the whole picture is scaled to its river, never only one side
+            spot = art.Bridge(bridge.Index, BridgeDeck.LayoutAspect);
+            height = spot.Width * BridgeDeck.LayoutAspect; // the strip on the map, the same for every level
+            ground = spot.CenterY - height * BridgeRows.Ground;
             rise = spot.Width * Mathf.Tan(spot.Tilt * Mathf.Deg2Rad);
 
             root = new GameObject("Bridge" + (bridge.Index + 1)).transform;
             root.SetParent(world, false);
             root.position = new Vector3(spot.CenterX, spot.CenterY, 0f);
 
-            picture = ShapeFactory.Create("Picture", root, first, Color.white, Vector2.zero, Vector2.one, BridgeOrder);
+            picture = ShapeFactory.Create("Picture", root, art.BridgeSprite(1), Color.white, Vector2.zero, Vector2.one, BridgeOrder);
             picture.enabled = false;
+            front = ShapeFactory.Create("Front", picture.transform, art.BridgeSprite(1), Color.white, Vector2.zero, Vector2.one, FrontOrder);
+            front.enabled = false;
             LoadShape();
             picture.transform.localRotation = Quaternion.Euler(0f, 0f, spot.Tilt);
 
@@ -112,7 +117,7 @@ namespace BeaverTown
             animalsObject.transform.SetParent(world, false);
             animalsObject.transform.position = root.position;
             animals = animalsObject.AddComponent<BridgeAnimals>();
-            animals.Init(art, bridge, spot, height);
+            animals.Init(art, bridge, spot, DeckAbove);
             bridge.DeckAnimals = animals.OnDeck;
             bridge.DeckMustClear += animals.ClearDeck;
 
@@ -288,8 +293,8 @@ namespace BeaverTown
         // Only on the strip of the bridge. While level 0 is built there is no picture yet: the whole strip counts.
         bool HitsDeck(Vector2 point, float reach)
         {
-            float bottom = spot.CenterY - height * 0.5f;
-            if (!BridgeUi.InBand(point.x, point.y, spot.Left, spot.Right, bottom, height, reach)) return false;
+            float bottom = PictureBottom, tall = PictureTall;
+            if (!BridgeUi.InBand(point.x, point.y, spot.Left, spot.Right, bottom, tall, reach)) return false;
             if (bridge.Level < 1) return true;
 
             int level = Mathf.Clamp(bridge.Level, 1, SmoothWorld.BridgeLooks);
@@ -302,8 +307,8 @@ namespace BeaverTown
                 X = (int)sprite.rect.x, Y = (int)sprite.rect.y, Width = (int)sprite.rect.width, Height = (int)sprite.rect.height
             };
             float x = (point.x - spot.Left) / spot.Width * box.Width;
-            float y = (point.y - bottom) / height * box.Height;
-            return TapPick.OnPicture(alpha, sprite.texture.width, box, x, y, reach / height * box.Height);
+            float y = (point.y - bottom) / tall * box.Height;
+            return TapPick.OnPicture(alpha, sprite.texture.width, box, x, y, reach / tall * box.Height);
         }
 
         void Update()
@@ -340,7 +345,8 @@ namespace BeaverTown
             statusLabel.transform.localScale = new Vector3(labelScale.x * size.Scale, labelScale.y * size.Scale, labelScale.z);
             statusLabel.rectTransform.pivot = new Vector2(0.5f, size.Word ? 0f : 0.5f);
             statusLabel.alignment = UiKit.Alignment(size.Word ? TextAnchor.LowerCenter : TextAnchor.MiddleCenter);
-            float y = size.Word ? spot.CenterY + height * 0.5f + WorldLabel.Above : spot.CenterY;
+            float top = PictureBottom + PictureTall;
+            float y = size.Word ? top + WorldLabel.Above : PictureBottom + PictureTall * 0.5f;
             statusLabel.transform.position = new Vector3(spot.CenterX, y, statusLabel.transform.position.z);
 
             string time = TimeFormatter.Format(bridge.RemainingBuildSeconds());
@@ -358,16 +364,123 @@ namespace BeaverTown
             signLabel.fontSize = Readability.SignFontSize(box.x, box.y, perSize, min);
         }
 
+        // Every frame: the values of the level may be tuned in the Inspector while the game runs.
         void ShowLevel(int level)
         {
-            if (level == shownLevel) return;
+            BridgeLevel look = Look;
+            pieces = look == null ? null : Cut(Mathf.Clamp(Mathf.Max(1, level), 1, SmoothWorld.BridgeLooks),
+                                               look, DeckProfile.ForLevel(SmoothWorld.Instance.Config.ramps, Mathf.Max(1, level)));
+            picture.enabled = level > 0 && pieces != null;
+            front.enabled = picture.enabled && pieces.Front != null;
+            if (pieces == null) return;
             shownLevel = level;
-            Sprite sprite = level > 0 ? SmoothWorld.Instance.BridgeSprite(level) : null;
-            picture.enabled = sprite != null;
-            if (sprite == null) return;
-            picture.sprite = sprite;
-            float scale = BridgeRows.PictureScale(spot.Width, sprite.bounds.size.x);
+            picture.sprite = pieces.Base;
+            front.sprite = pieces.Front;
+            float scale = BridgeRows.PictureScale(spot.Width, pieces.Base.bounds.size.x);
             picture.transform.localScale = new Vector3(scale, scale, 1f);
+            // The ramps meet the land on the ground line of the strip.
+            float y = PictureBottom + PictureTall * 0.5f - spot.CenterY;
+            picture.transform.localPosition = new Vector3(0f, y, 0f);
+            dust.Area(new Rect(spot.Left, PictureBottom, spot.Width, PictureTall));
+        }
+
+        BridgeLevel Look => bridge.Current ?? bridge.Next;
+        float Pixel => pieces != null ? spot.Width / pieces.Base.rect.width : 0f; // world units of one picture pixel
+        float PictureTall => pieces != null ? pieces.Base.rect.height * Pixel : height;
+        float PictureBottom => pieces != null && Look != null ? ground - Look.groundLine * Pixel : spot.CenterY - height * 0.5f;
+
+        /// <summary>The walking surface at u (0 = left end) over the middle of the bridge (world units).</summary>
+        public float DeckAbove(float u)
+        {
+            BridgeLevel look = Look;
+            float deck = look == null ? 0f
+                : BridgeDeck.Above(look.deckHeight, DeckProfile.ForLevel(SmoothWorld.Instance.Config.ramps, Mathf.Max(1, bridge.Level)), u);
+            return ground - spot.CenterY + deck * Pixel;
+        }
+
+        /// <summary>
+        /// A way over a built bridge goes up the ramp, along the deck and down again. y = where the feet are,
+        /// sortY = what the walker is sorted by there.
+        /// </summary>
+        public static bool OnDeck(Vector3 at, out float y, out float sortY)
+        {
+            y = at.y;
+            sortY = 0f;
+            foreach (BridgeVisuals v in all)
+            {
+                if (v.bridge.Level < 1 || v.pieces == null) continue;
+                if (at.x <= v.spot.Left || at.x >= v.spot.Right) continue;
+                if (Mathf.Abs(at.y - v.spot.CenterY) > v.height * 0.5f + OnDeckReach) continue;
+                float u = (at.x - v.spot.Left) / v.spot.Width;
+                float rise = BridgeDeck.Rise(DeckProfile.ForLevel(SmoothWorld.Instance.Config.ramps, v.bridge.Level), u);
+                float deck = v.spot.CenterY + v.DeckAbove(u) + (at.x - v.spot.CenterX) / v.spot.Width * v.rise
+                             - SmoothWorld.Instance.Config.animals.feetDrop;
+                y = Mathf.Lerp(at.y, deck, rise);
+                sortY = v.spot.CenterY;
+                return true;
+            }
+            return false;
+        }
+
+        // The picture of a level as it lies on the banks, and its front rail on its own.
+        class Pieces
+        {
+            public Sprite Base, Front;
+            public float GroundLine, FrontHeight, RampLength;
+        }
+
+        static readonly Pieces[] cuts = new Pieces[SmoothWorld.BridgeLooks];
+
+        static Pieces Cut(int level, BridgeLevel look, BridgeRamp ramp)
+        {
+            Pieces done = cuts[level - 1];
+            float length = ramp != null ? ramp.rampLength : 0f;
+            if (done != null && done.Base != null && done.GroundLine == look.groundLine && done.FrontHeight == look.frontHeight
+                && done.RampLength == length) return done;
+
+            Sprite whole = SmoothWorld.Instance.BridgeSprite(level);
+            if (whole == null) return null;
+            if (done != null) { Drop(done.Base); Drop(done.Front); }
+
+            int w = (int)whole.rect.width, h = (int)whole.rect.height, left = (int)whole.rect.x, low = (int)whole.rect.y;
+            Color32[] all = whole.texture.GetPixels32();
+            var body = new Color32[w * h];
+            var rail = look.frontHeight > 0f ? new Color32[w * h] : null;
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    Color32 c = all[(low + y) * whole.texture.width + left + x];
+                    float u = (x + 0.5f) / w, above = y + 0.5f - look.groundLine;
+                    byte alpha = (byte)(c.a * BridgeDeck.Cover(u, above, look.groundLine));
+                    body[y * w + x] = new Color32(c.r, c.g, c.b, alpha);
+                    if (rail != null)
+                        rail[y * w + x] = new Color32(c.r, c.g, c.b, (byte)(alpha * BridgeDeck.Front(u, ramp, above, look.frontHeight)));
+                }
+            done = new Pieces
+            {
+                Base = Picture(body, w, h), Front = rail != null ? Picture(rail, w, h) : null,
+                GroundLine = look.groundLine, FrontHeight = look.frontHeight, RampLength = length
+            };
+            cuts[level - 1] = done;
+            return done;
+        }
+
+        static Sprite Picture(Color32[] pixels, int width, int height)
+        {
+            var texture = new Texture2D(width, height, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
+            };
+            texture.SetPixels32(pixels);
+            texture.Apply();
+            return Sprite.Create(texture, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
+        }
+
+        static void Drop(Sprite sprite)
+        {
+            if (sprite == null) return;
+            Destroy(sprite.texture);
+            Destroy(sprite);
         }
 
         // The builder is visible while the construction runs (and the walking beaver has arrived).

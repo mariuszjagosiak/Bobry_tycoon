@@ -16,6 +16,14 @@ namespace BeaverTown
 
         readonly List<TapCandidate> candidates = new List<TapCandidate>();
 
+        VillageUI villageUi;
+
+        VillageUI Village()
+        {
+            if (villageUi == null) villageUi = FindAnyObjectByType<VillageUI>();
+            return villageUi;
+        }
+
         void AddTrees(Vector2 point, float reach)
         {
             if (TappableTree.All.Count == 0) // the old scene tree
@@ -36,8 +44,7 @@ namespace BeaverTown
         void Update()
         {
             if (forestArea == null) return;
-            // While a window is open, taps do not reach the forest.
-            if (TripWindows.IsOpen || ProgressUI.IsOpen || MarketUI.IsOpen) return;
+            if (Blocked) return;
 
             Camera cam = gameCamera != null ? gameCamera : Camera.main;
             if (!TapInput.TryGetTap(cam, out Vector2 point)) return;
@@ -57,10 +64,35 @@ namespace BeaverTown
             float reach = SmoothWorld.Instance != null ? SmoothWorld.Instance.Config.tapReach : 0.1f;
             candidates.Clear();
             BridgeVisuals.AddTapCandidates(point, reach, candidates);
+            VillageVisuals.AddTapCandidates(point, reach, candidates);
             AddTrees(point, reach);
             object top = TapPick.Top(candidates);
+            Open(top);
+        }
+
+        /// <summary>While a window is open, taps do not reach the map.</summary>
+        public static bool Blocked =>
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            DevView.UiHidden || // no window may open unseen
+#endif
+            TripWindows.IsOpen || ProgressUI.IsOpen || MarketUI.IsOpen || StorageUI.IsOpen || VillageUI.IsOpen;
+
+        /// <summary>What a tap on this object opens (a tap on the map itself, null, opens nothing). The scenarios use it too.</summary>
+        public static void Open(object top)
+        {
+            if (top == null || Blocked) return;
+            TripWindows windows = TripWindows.Instance;
+            if (windows == null) return; // the game is not ready yet
+            VillageUI village = FindAnyObjectByType<VillageUI>();
             if (top is BridgeManager bridge) windows.ShowBridge(bridge);
-            else if (top != null) windows.ShowSend();
+            else if (top is VillageVisuals.PlotSpot plot) village?.ShowPlot(plot.def);
+            else if (top is VillageVisuals.LodgeSpot) village?.ShowLodge();
+            else if (top is VillageVisuals.SourceSpot source)
+            {
+                if (VillageVisuals.Fetches(source.def)) windows.ShowSend(source.def.goods);
+                else village?.ShowSource(source.def);
+            }
+            else windows.ShowSend(ResourceType.Wood); // the forest
         }
     }
 }

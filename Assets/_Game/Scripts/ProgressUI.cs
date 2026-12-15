@@ -35,14 +35,14 @@ namespace BeaverTown
         const string Red = "FF7B6B";
 
         // The bar picture is shown this wide; its hole is this part of it (from the left, from the bottom).
-        const float BarWidth = 420f;
+        const float BarWidth = 280f;
         const float BarHeight = BarWidth * 308f / 2058f;
         const float HoleLeft = 0.067f, HoleRight = 0.933f, HoleBottom = 0.29f, HoleTop = 0.70f;
 
         /// <summary>The top left corner the level panel takes (pixels of the 1920x1080 canvas, with its margin).</summary>
         public static readonly Vector2 LevelCorner = new Vector2(LevelWidth + LevelMargin, LevelHeight + LevelMargin);
         const int MaxFaces = 3;
-        const float LevelWidth = 480f, LevelHeight = 232f, LevelMargin = 16f;
+        const float LevelWidth = 320f, LevelHeight = 154f, LevelMargin = 16f;
 
         /// <summary>True while the order panel is open (taps in the world are ignored then).</summary>
         public static bool IsOpen { get; private set; }
@@ -89,9 +89,9 @@ namespace BeaverTown
             RectTransform back = UiKit.MakeImage("LevelBack", canvas, new Color(0f, 0f, 0f, 0.45f), new Vector2(LevelWidth, LevelHeight), topLeft, new Vector2(LevelMargin, -LevelMargin), false);
             UiSkin.Dress(back.GetComponent<Image>(), UiSkin.PlainWindow, 36f);
 
-            levelText = UiKit.MakeText("LevelText", back, Texts.Get("hud.level", 1), 46, UiKit.Ink, new Vector2(400f, 56f), topLeft, new Vector2(40f, -40f), TextAnchor.MiddleLeft, true);
+            levelText = UiKit.MakeText("LevelText", back, Texts.Get("hud.level", 1), 34, UiKit.Ink, new Vector2(272f, 40f), topLeft, new Vector2(26f, -22f), TextAnchor.MiddleLeft, true);
 
-            RectTransform bar = UiKit.MakeImage("XpBar", back, Color.clear, new Vector2(BarWidth, BarHeight), topLeft, new Vector2(30f, -98f), false);
+            RectTransform bar = UiKit.MakeImage("XpBar", back, Color.clear, new Vector2(BarWidth, BarHeight), topLeft, new Vector2(20f, -62f), false);
             UiSkin.Dress(bar.GetComponent<Image>(), UiSkin.BarFrame);
             var hole = new Vector2(0.5f, 0.5f);
             RectTransform fill = UiKit.MakeImage("XpBarFill", bar, new Color(0.35f, 0.8f, 0.35f, 1f), Vector2.zero, hole, Vector2.zero, false);
@@ -103,9 +103,9 @@ namespace BeaverTown
             barFill.type = Image.Type.Filled;
             barFill.fillMethod = Image.FillMethod.Horizontal;
             barFill.fillAmount = 0f;
-            xpText = UiKit.MakeText("XpText", bar, "", 24, Color.white, new Vector2(BarWidth, 30f), hole, Vector2.zero, TextAnchor.MiddleCenter, true);
+            xpText = UiKit.MakeText("XpText", bar, "", 21, Color.white, new Vector2(BarWidth, 26f), hole, Vector2.zero, TextAnchor.MiddleCenter, true);
 
-            slotsText = UiKit.MakeText("TaskSlotsText", back, "", 30, UiKit.Ink, new Vector2(400f, 40f), topLeft, new Vector2(40f, -166f), TextAnchor.MiddleLeft);
+            slotsText = UiKit.MakeText("TaskSlotsText", back, "", 24, UiKit.Ink, new Vector2(272f, 30f), topLeft, new Vector2(26f, -110f), TextAnchor.MiddleLeft);
         }
 
         // ---- the "Orders" button (bottom left) ----
@@ -145,7 +145,7 @@ namespace BeaverTown
                 cards.Add(BuildCard(back, "Card" + (i + 1), i, OrderLayout.CardX(i, count), OrderLayout.CardWidth(count), MaxFaces));
             noBridge = UiKit.MakeText("NoBridge", back, Texts.Get("orders.noBridge"), 52, UiKit.Ink, new Vector2(1000f, 200f), center, Vector2.zero, TextAnchor.MiddleCenter, true);
 
-            Button close = UiKit.MakeButton("CloseButton", back, Texts.Get("common.close"), ButtonSkin.Brown, new Vector2(300f, 90f), center, new Vector2(0f, -340f), 42, out _);
+            Button close = UiKit.MakeButton("CloseButton", back, Texts.Get("common.close"), ButtonSkin.Brown, new Vector2(300f, WindowGaps.OrdersCloseHeight), center, new Vector2(0f, WindowGaps.OrdersCloseY), 42, out _);
             close.onClick.AddListener(Close);
             panel.SetActive(false);
         }
@@ -153,7 +153,7 @@ namespace BeaverTown
         Card BuildCard(Transform back, string objectName, int index, float x, float cardWidth, int faces)
         {
             var center = new Vector2(0.5f, 0.5f);
-            Image picture = UiKit.MakePicture(objectName, back, UiSkin.Slot(SlotSkin.Normal), new Vector2(cardWidth, AdLayout.CardHeight), new Vector2(x, -20f), 46f);
+            Image picture = UiKit.MakePicture(objectName, back, UiSkin.Slot(SlotSkin.Normal), new Vector2(cardWidth, AdLayout.CardHeight), new Vector2(x, WindowGaps.CardY), 46f);
             Transform card = picture.transform;
             var c = new Card { root = card.gameObject, index = index, picture = picture };
             float width = cardWidth - 70f;
@@ -198,7 +198,7 @@ namespace BeaverTown
 
         void Open()
         {
-            if (IsOpen || TripWindows.IsOpen || MarketUI.IsOpen || StorageUI.IsOpen) return;
+            if (IsOpen || TripWindows.IsOpen || MarketUI.IsOpen || StorageUI.IsOpen || VillageUI.IsOpen) return;
             IsOpen = true;
             RefreshPanel();
             panel.SetActive(true);

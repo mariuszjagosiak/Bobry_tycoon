@@ -17,6 +17,7 @@ namespace BeaverTown
         ProgressManager progress;
         ResourceSources sources;
         ReturnBanner banner;
+        VillageManager village;
         // Tolls are switched off (GameBalance tollEnabled = false); this handling stays in the code.
         readonly double[] pendingToll = new double[ResourceWallet.TypeCount];
         bool tollPending;
@@ -44,7 +45,6 @@ namespace BeaverTown
             foreach (BridgeManager b in bridges)
             {
                 b.FreeSlotsProvider = () => progress.FreeSlots;
-                b.LevelProvider = () => progress.Level;
             }
             saveSystem.Init(wallet, Snapshot);
             // The limit of every resource grows with the player level.
@@ -70,6 +70,12 @@ namespace BeaverTown
             market.Init(balance, wallet, saveSystem, sources);
             market.Traded += text => banner.Show(text);
             gameObject.AddComponent<StorageUI>().Init(wallet, sources);
+            trips.Available = sources.IsResourceAvailable;
+            village = gameObject.AddComponent<VillageManager>();
+            village.Init(balance, wallet, saveSystem, progress);
+            village.Built += plot => banner.Show(Texts.Get("village.done", Texts.Get("building." + plot.id)));
+            village.PlotOpened += plot => banner.Show(Texts.Get("village.opened", Texts.Get("building." + plot.id)));
+            village.QuestCompleted += quest => banner.Show(Texts.Get("quests.complete", Texts.Get("quest." + quest.id + ".title")));
 
             foreach (BridgeManager b in bridges)
             {
@@ -96,7 +102,8 @@ namespace BeaverTown
             }
             ResourceWallet store = wallet.Store;
             store.Set(ResourceType.Wood, data != null ? data.wood : 0.0);
-            store.Set(ResourceType.Acorns, data != null ? data.acorns : 0.0);
+            store.Set(ResourceType.Clay, data != null ? data.clay : 0.0);
+            store.Set(ResourceType.Flint, data != null ? data.flint : 0.0);
             store.Set(ResourceType.Nuts, data != null ? data.nuts : 0.0);
             store.Set(ResourceType.Apples, data != null ? data.apples : 0.0);
             store.Set(ResourceType.Mushrooms, data != null ? data.mushrooms : 0.0);
@@ -106,6 +113,7 @@ namespace BeaverTown
             // Nothing is saved before all have started (Snapshot gives null until then).
             // The progress loads before the bridges start (it listens for them being built) and draws orders after them.
             progress.Load(data); // first: the storage limit depends on the player level
+            village.Load(data);
             trips.Begin(data);
             foreach (BridgeManager b in bridges)
             {
@@ -114,6 +122,9 @@ namespace BeaverTown
             }
             progress.Begin();
             ready = true;
+            village.Begin();
+            gameObject.AddComponent<VillageVisuals>().Init(village, world);
+            gameObject.AddComponent<VillageUI>().Init(village);
             saveSystem.SaveNow();
 
             saveSystem.Resumed += trips.OnResumed;
@@ -157,7 +168,8 @@ namespace BeaverTown
             if (!ready || data == null) return null; // the game has not started yet
             ResourceWallet store = wallet.Store;
             data.wood = store.Get(ResourceType.Wood);
-            data.acorns = store.Get(ResourceType.Acorns);
+            data.clay = store.Get(ResourceType.Clay);
+            data.flint = store.Get(ResourceType.Flint);
             data.nuts = store.Get(ResourceType.Nuts);
             data.apples = store.Get(ResourceType.Apples);
             data.mushrooms = store.Get(ResourceType.Mushrooms);
@@ -167,6 +179,7 @@ namespace BeaverTown
             foreach (BridgeManager b in bridges) data.bridges.Add(b.Snapshot());
             data.bridges.AddRange(extraBridges);
             progress.WriteTo(data);
+            village.WriteTo(data);
             return data;
         }
 

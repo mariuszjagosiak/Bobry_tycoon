@@ -78,7 +78,7 @@ namespace BeaverTown
 
         public static List<OrderSpecies> DefaultSpecies() => new List<OrderSpecies>
         {
-            new OrderSpecies("mouse", 1, ResourceType.Acorns),
+            new OrderSpecies("mouse", 1, ResourceType.Nuts),
             new OrderSpecies("squirrel", 1, ResourceType.Nuts),
             new OrderSpecies("hedgehog", 3, ResourceType.Apples, ResourceType.Mushrooms, ResourceType.Carrots)
         };
