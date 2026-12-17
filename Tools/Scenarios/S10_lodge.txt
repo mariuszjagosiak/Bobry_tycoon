@@ -242,4 +242,13 @@ tap lodge
 wait 1
 expect not lodge builder visible
 expect lodge building usable
+# A new burrow while the player watches: built with the same dust (4 s here), the picture grows, then a thick cloud; nothing at the open.
+set beavers 6
+wait 2
+expect lodge build dust active >= 1
+expect lodge build dust outside == 0
+wait 6
+expect lodge build dust active == 0
+expect lodge build dust outside == 0
+expect beaver houses == 2
 build time 0

@@ -73,8 +73,14 @@ expect sign visible foresters_lodge
 add resource wood 200
 expect sign visible squirrel_house
 build plot squirrel_house
+# The house is built with the dust of the bridges: inside the area of the house (a little bigger), none 1.5 s after it stands.
+wait 2
+expect map build dust active >= 1
+expect map build dust outside == 0
 advance time 10m
-wait 1
+wait 3
+expect map build dust active == 0
+expect map build dust outside == 0
 expect plot built squirrel_house
 expect not sign visible squirrel_house
 grid on

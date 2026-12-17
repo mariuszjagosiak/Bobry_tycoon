@@ -474,19 +474,19 @@ static class WillowTests
     static void LodgeDustLogic()
     {
         var s = new DustSettings();
-        Check(LodgeDustMath.Density(0f) < LodgeDustMath.Density(0.5f) && LodgeDustMath.Density(1f) < LodgeDustMath.Density(0.5f) && Math.Abs(LodgeDustMath.Density(0.5f) - 1f) < 1e-5, "the dust is thickest in the middle");
-        Check(LodgeDustMath.Density(0.25f) > LodgeDustMath.Density(0f) && LodgeDustMath.Density(0.75f) > LodgeDustMath.Density(1f) && LodgeDustMath.Density(float.NaN) == LodgeDustMath.Density(0f), "it grows and then falls");
-        Check(LodgeDustMath.Rate(s, 0.5f) > LodgeDustMath.Rate(s, 0f) && LodgeDustMath.Rate(s, 0.5f) > LodgeDustMath.Rate(s, 1f) && LodgeDustMath.Rate(s, 0.5f) <= s.endRate * s.dustDensityMultiplier + 0.001f, "the rate follows the density");
+        Check(BuildDustMath.Density(0f) < BuildDustMath.Density(0.5f) && BuildDustMath.Density(1f) < BuildDustMath.Density(0.5f) && Math.Abs(BuildDustMath.Density(0.5f) - 1f) < 1e-5, "the dust is thickest in the middle");
+        Check(BuildDustMath.Density(0.25f) > BuildDustMath.Density(0f) && BuildDustMath.Density(0.75f) > BuildDustMath.Density(1f) && BuildDustMath.Density(float.NaN) == BuildDustMath.Density(0f), "it grows and then falls");
+        Check(BuildDustMath.Rate(s, 0.5f) > BuildDustMath.Rate(s, 0f) && BuildDustMath.Rate(s, 0.5f) > BuildDustMath.Rate(s, 1f) && BuildDustMath.Rate(s, 0.5f) <= s.endRate * s.dustDensityMultiplier + 0.001f, "the rate follows the density");
         var frame = new ScreenBox(-960f, -540f, 1920f, 1080f);
         foreach (LodgePlace b in LodgeLayout.Buildings())
         {
             ScreenBox box = LodgeScreen.Box(b);
-            ScreenBox area = LodgeDustMath.Area(box, 1.12f, frame);
+            ScreenBox area = BuildDustMath.Area(box, 1.12f, frame);
             Check(area.Width >= box.Width - 0.01f && area.Width <= box.Width * 1.12f + 0.01f && area.Height >= box.Height - 0.01f, "the area is the building, a little bigger: " + b.id);
-            Check(LodgeDustMath.Inside(frame, area.X, area.Y) && LodgeDustMath.Inside(frame, area.X + area.Width, area.Y + area.Height), "the area is inside the screen: " + b.id);
-            Check(LodgeDustMath.Inside(area, box.X + box.Width * 0.5f, box.Y + box.Height * 0.5f) && !LodgeDustMath.Inside(area, area.X - 1f, area.Y), "inside and outside of the area");
+            Check(BuildDustMath.Inside(frame, area.X, area.Y) && BuildDustMath.Inside(frame, area.X + area.Width, area.Y + area.Height), "the area is inside the screen: " + b.id);
+            Check(BuildDustMath.Inside(area, box.X + box.Width * 0.5f, box.Y + box.Height * 0.5f) && !BuildDustMath.Inside(area, area.X - 1f, area.Y), "inside and outside of the area");
         }
-        ScreenBox edge = LodgeDustMath.Area(new ScreenBox(900f, 500f, 100f, 100f), 1.5f, frame);
+        ScreenBox edge = BuildDustMath.Area(new ScreenBox(900f, 500f, 100f, 100f), 1.5f, frame);
         Check(edge.X + edge.Width <= 960.01f && edge.Y + edge.Height <= 540.01f, "an area at the edge is cut by the screen");
     }
 

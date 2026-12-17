@@ -153,6 +153,7 @@ MonoBehaviour:
     driftSpeed: 0.2
     dustDensityMultiplier: 1.8
     dustSizeMultiplier: 1.2
+    dustAreaScale: 1.12
   checks:
     animalFeetTolerance: 0.06
     beaverWaterTolerance: 0.02

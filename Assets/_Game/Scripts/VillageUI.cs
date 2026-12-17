@@ -515,6 +515,7 @@ namespace BeaverTown
             foreach (Image h in houseImages) h.gameObject.SetActive(false); // every house of the entry comes with dust
             housesShown = -1;
             quietRefresh = true;
+            for (int i = 0; i < burrowStart.Length; i++) { burrowStart[i] = -1f; if (i < houseImages.Count) BurrowAlpha(i, 1f); }
             if (lodgeDust != null) lodgeDust.Clear();
 #if UNITY_EDITOR || UNITY_ENABLE_CHECKS
             pathWorst = 0f;
@@ -929,11 +930,14 @@ namespace BeaverTown
                     bool shows = i < shownBurrows;
                     bool isNew = shows && !houseImages[i].gameObject.activeSelf;
                     houseImages[i].gameObject.SetActive(shows);
-                    if (isNew && !quietRefresh) SpawnDust(LodgeScreen.Box(Places(true)[i], houseImages[i].rectTransform.rect.height / Mathf.Max(1f, houseImages[i].rectTransform.rect.width)), lodgeBox);
+                    if (!shows) burrowStart[i] = -1f;
+                    // A burrow that comes while the player watches is built: dust over it and the picture grows, then a thick cloud.
+                    else if (isNew && !quietRefresh && BurrowBuildSeconds() > 0f && EnsureDust() != null) { burrowStart[i] = Time.unscaledTime; BurrowAlpha(i, 0f); }
                 }
                 housesShown = shownBurrows;
             }
             quietRefresh = false;
+            UpdateBurrowBuilds();
         }
 
         // ---- the builder beaver: a chamber that has just opened is built by a beaver in front of the player (only a picture: no work slot, no population, not saved) ----
@@ -944,6 +948,7 @@ namespace BeaverTown
         readonly Image[] builders = new Image[4];
         RectTransform dustRoot; // over the buildings, under the signs and the windows
         LodgeDust lodgeDust;
+        readonly float[] burrowStart = { -1f, -1f, -1f, -1f, -1f }; // when a burrow that comes in sight started to be built
         readonly LodgeBuildStage[] stages = new LodgeBuildStage[4];
 #if UNITY_EDITOR || UNITY_ENABLE_CHECKS
         float pathWorst; // the farthest the builder was from its path
@@ -976,6 +981,48 @@ namespace BeaverTown
         }
 
         // The seconds of the walk follow from the length of the way (constant speed, at most 6 s), the same whichever burrow it starts from.
+        float BurrowBuildSeconds()
+        {
+            GameBalanceData balance = trips != null ? trips.Balance : null;
+            return BuildSecondsOverride >= 0f ? BuildSecondsOverride : balance != null ? balance.lodgeBurrowBuildSeconds : 4f;
+        }
+
+        void BurrowAlpha(int i, float alpha)
+        {
+            CanvasGroup g = houseImages[i].GetComponent<CanvasGroup>();
+            if (g == null) g = houseImages[i].gameObject.AddComponent<CanvasGroup>();
+            g.alpha = alpha;
+        }
+
+        ScreenBox BurrowArea(int i)
+        {
+            Image img = houseImages[i];
+            ScreenBox box = LodgeScreen.Box(Places(true)[i], img.rectTransform.rect.height / Mathf.Max(1f, img.rectTransform.rect.width));
+            float scale = trips != null && trips.Balance != null ? trips.Balance.lodgeDustAreaScale : BuildDustMath.AreaScale;
+            return BuildDustMath.Area(box, scale, new ScreenBox(-LodgeScreen.Width * 0.5f, -LodgeScreen.FrameHeight * 0.5f, LodgeScreen.Width, LodgeScreen.FrameHeight));
+        }
+
+        // The burrows that are being built: dust as over the buildings (slots 4 to 8 of the pool), the picture grows more solid, and a thick cloud when it is done.
+        void UpdateBurrowBuilds()
+        {
+            float seconds = BurrowBuildSeconds();
+            for (int i = 0; i < burrowStart.Length && i < houseImages.Count; i++)
+            {
+                if (burrowStart[i] < 0f) continue;
+                float progress = seconds <= 0.001f ? 1f : (Time.unscaledTime - burrowStart[i]) / seconds;
+                LodgeDust dust = EnsureDust();
+                if (progress < 1f && dust != null)
+                {
+                    BurrowAlpha(i, Mathf.Lerp(0.05f, 0.6f, Mathf.Clamp01(progress)));
+                    dust.Emit(4 + i, BurrowArea(i), Mathf.Clamp01(progress), Time.unscaledDeltaTime);
+                    continue;
+                }
+                BurrowAlpha(i, 1f);
+                burrowStart[i] = -1f;
+                if (dust != null) dust.Burst(4 + i, BurrowArea(i), trips != null && trips.Balance != null ? trips.Balance.lodgeDustBurst : 20);
+            }
+        }
+
         void BuildTimes(int i, out float walk, out float build)
         {
             GameBalanceData balance = trips != null ? trips.Balance : null;
@@ -1021,7 +1068,7 @@ namespace BeaverTown
             Image plate = chamberPlates[i];
             ScreenBox box = LodgeScreen.Box(Places(false)[i], plate.rectTransform.rect.height / Mathf.Max(1f, plate.rectTransform.rect.width));
             float scale = trips != null && trips.Balance != null ? trips.Balance.lodgeDustAreaScale : 1.12f;
-            return LodgeDustMath.Area(box, scale, new ScreenBox(-LodgeScreen.Width * 0.5f, -LodgeScreen.FrameHeight * 0.5f, LodgeScreen.Width, LodgeScreen.FrameHeight));
+            return BuildDustMath.Area(box, scale, new ScreenBox(-LodgeScreen.Width * 0.5f, -LodgeScreen.FrameHeight * 0.5f, LodgeScreen.Width, LodgeScreen.FrameHeight));
         }
 
         LodgeDust EnsureDust()

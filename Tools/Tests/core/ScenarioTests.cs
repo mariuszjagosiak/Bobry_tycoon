@@ -1133,6 +1133,13 @@ static class ScenarioTests
         Check(lodgeUi.Contains("lodgeDust.Burst(") && lodgeUi.Contains("lodgeDust.Emit(") && !lodgeUi.Contains("nextDust"), "the cloud once a second is replaced");
         string s10e = File.ReadAllText(Path.Combine(root, "Tools", "Scenarios", "S10_lodge.txt"));
         Check(s10e.Contains("expect lodge build dust active >= 1") && s10e.Contains("expect lodge build dust active == 0") && s10e.Contains("expect lodge build dust outside == 0") && s10e.Contains("expect lodge puffs == 0"), "S10 checks the building dust");
+        // Every building a beaver builds uses the same dust model: bridges, plots on the map, chambers and burrows of the Great Lodge.
+        string bridgeDust = read("BridgeDust"), plotsCode = read("VillageVisuals");
+        Check(bridgeDust.Contains("BuildDustMath.Rate(settings, progress)") && bridgeDust.Contains("BuildDustMath.Grow(") && bridgeDust.Contains("Mathf.Clamp(p.X + settings.driftSpeed * dt, min.x, max.x)") && !bridgeDust.Contains("Destroy(") && !bridgeDust.Contains("Instantiate("), "the bridge dust has the common density, area and pool");
+        Check(plotsCode.Contains("spot.dust.Build(") && plotsCode.Contains("spot.dust.Finish()") && plotsCode.Contains("go.AddComponent<BridgeDust>()") && read("DustMath").Contains("dustAreaScale = BuildDustMath.AreaScale"), "the plots on the map use the same dust");
+        Check(lodgeUi.Contains("UpdateBurrowBuilds()") && lodgeUi.Contains("dust.Emit(4 + i,") && lodgeUi.Contains("dust.Burst(4 + i,") && !lodgeUi.Contains("SpawnDust(LodgeScreen.Box(Places(true)") && balanceCode2.Contains("public float lodgeBurrowBuildSeconds = 4f;"), "the new burrows use the same dust");
+        string s05d = File.ReadAllText(Directory.GetFiles(Path.Combine(root, "Tools", "Scenarios"), "S05_*.txt")[0]);
+        Check(s05d.Contains("expect map build dust active >= 1") && s05d.Contains("expect map build dust outside == 0") && s05d.Contains("expect map build dust active == 0") && s10e.Contains("set beavers 6\nwait 2\nexpect lodge build dust active >= 1".Replace("\n", s10e.Contains("\r\n") ? "\r\n" : "\n")), "S05 and S10 check the dust of the plots and the burrows");
         string worldAsset = File.ReadAllText(Path.Combine(root, "Assets", "_Game", "Resources", "WorldConfig.asset"));
         Check(worldAsset.Contains("worldRows: 2") && worldAsset.Contains("worldColumns: 3\n") && read("WorldConfig").Contains("worldRows = 2") && read("WorldConfig").Contains("worldColumns = 3f"), "the world is back at its first size: 2 map heights, 3 map widths");
         Check(ScenarioParser.Commands.ContainsKey("measure lodge") && ScenarioParser.Commands.ContainsKey("allow violations"), "the commands measure lodge and allow violations exist");

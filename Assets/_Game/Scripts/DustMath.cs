@@ -30,6 +30,8 @@ namespace BeaverTown
         public float dustDensityMultiplier = 1.8f;
         /// <summary>The puffs are this many times bigger.</summary>
         public float dustSizeMultiplier = 1.2f;
+        /// <summary>The dust of every building built by a beaver rises in the box of the building made this many times bigger (around its middle).</summary>
+        public float dustAreaScale = BuildDustMath.AreaScale;
     }
 
     /// <summary>
@@ -56,9 +58,12 @@ namespace BeaverTown
         }
     }
 
-    /// <summary>The dust over a building of the Great Lodge while it is built (no Unity code): the same puffs and curves as over a bridge, in the area of the building.</summary>
-    public static class LodgeDustMath
+    /// <summary>The dust over a building while a beaver builds it (no Unity code), the same for every building (bridges, plots, chambers and burrows of the Great Lodge): the density curve and the area.</summary>
+    public static class BuildDustMath
     {
+        /// <summary>The same area scale for every building that a beaver builds.</summary>
+        public const float AreaScale = 1.12f;
+
         /// <summary>How thick the dust is at this progress of the work (0..1): thin at the start, thickest in the middle, thinner towards the end.</summary>
         public static float Density(float progress)
         {
@@ -78,6 +83,9 @@ namespace BeaverTown
             x = Math.Max(frame.X, x); y = Math.Max(frame.Y, y);
             return new ScreenBox(x, y, Math.Max(0f, x2 - x), Math.Max(0f, y2 - y));
         }
+
+        /// <summary>The box (x, y of the lower left corner) made bigger around its middle, no frame.</summary>
+        public static ScreenBox Grow(ScreenBox box, float scale) => Area(box, scale, new ScreenBox(-1e9f, -1e9f, 2e9f, 2e9f));
 
         public static bool Inside(ScreenBox area, float x, float y) => x >= area.X - 0.001f && x <= area.X + area.Width + 0.001f && y >= area.Y - 0.001f && y <= area.Y + area.Height + 0.001f;
     }

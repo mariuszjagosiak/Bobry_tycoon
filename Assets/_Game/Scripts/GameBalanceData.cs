@@ -33,6 +33,8 @@ namespace BeaverTown
         [Min(10f)] public float lodgeDustUnit = 120f;
         [Tooltip("After the building is finished all dust is gone in this many seconds.")]
         [Range(0.2f, 1.4f)] public float lodgeDustSettleSeconds = 1f;
+        [Tooltip("The Great Lodge: seconds a new burrow is built (dust over it, the picture grows), real time. Only a picture: the burrows and the population do not change.")]
+        [Range(0f, 20f)] public float lodgeBurrowBuildSeconds = 4f;
         [Tooltip("The puffs of the cloud at the moment the building appears.")]
         [Range(1, 60)] public int lodgeDustBurst = 20;
 

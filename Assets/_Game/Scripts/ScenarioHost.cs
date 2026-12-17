@@ -392,6 +392,8 @@ namespace BeaverTown
                 case "grid shown": return Bool(Need<DevGrid>().Shown);
                 case "lodge build dust active": return Need<VillageUI>().DevBuildDustActive.ToString(CultureInfo.InvariantCulture);
                 case "lodge build dust outside": return Need<VillageUI>().DevBuildDustOutside.ToString(CultureInfo.InvariantCulture);
+                case "map build dust active": return Object.FindObjectsByType<BridgeDust>().Sum(d => d.Active).ToString(CultureInfo.InvariantCulture);
+                case "map build dust outside": return Object.FindObjectsByType<BridgeDust>().Sum(d => d.DevOutside).ToString(CultureInfo.InvariantCulture);
                 case "lodge puffs": return Need<VillageUI>().DevPuffs.ToString(CultureInfo.InvariantCulture);
                 case "lodge builder path worst": return Need<VillageUI>().DevBuilderPathWorst.ToString("0.0", CultureInfo.InvariantCulture);
                 case "lodge shadows drawn": return Need<VillageUI>().DevShadowsDrawn.ToString(CultureInfo.InvariantCulture);

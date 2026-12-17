@@ -34,8 +34,7 @@ namespace BeaverTown
         {
             settings = dustSettings;
             sprites = dustSprites;
-            min = area.min;
-            max = area.max;
+            Area(area);
             puffs = new Puff[DustMath.MaxPuffs(settings)];
         }
 
@@ -43,9 +42,19 @@ namespace BeaverTown
         /// <summary>Where the puffs start: the picture of the bridge.</summary>
         public void Area(Rect area)
         {
-            min = area.min;
-            max = area.max;
+            // The same for every building: the box of the building, made bigger around its middle.
+            ScreenBox grown = BuildDustMath.Grow(new ScreenBox(area.xMin, area.yMin, area.width, area.height), settings != null ? settings.dustAreaScale : BuildDustMath.AreaScale);
+            min = new Vector2(grown.X, grown.Y);
+            max = new Vector2(grown.X + grown.Width, grown.Y + grown.Height);
         }
+
+        public int Active
+        {
+            get { int n = 0; if (puffs != null) foreach (Puff p in puffs) if (p != null && p.Alive) n++; return n; }
+        }
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
+        public int DevOutside; // puffs seen outside the area of the building
+#endif
 
         public void Build(float buildProgress)
         {
@@ -147,7 +156,7 @@ namespace BeaverTown
             }
             else
             {
-                toSpawn = Mathf.Min(toSpawn + DustMath.Rate(settings, progress, building) * dt, 3f);
+                toSpawn = Mathf.Min(toSpawn + BuildDustMath.Rate(settings, progress) * dt, 3f); // thin, thickest in the middle, thinner at the end
                 for (; toSpawn >= 1f; toSpawn -= 1f) Spawn(0f);
                 foreach (Puff p in puffs)
                 {
@@ -167,8 +176,8 @@ namespace BeaverTown
         // Up and a little to the right, like smoke from a chimney.
         void Drift(Puff p, float rise, float dt)
         {
-            p.X += settings.driftSpeed * dt;
-            p.Y += rise * dt;
+            p.X = Mathf.Clamp(p.X + settings.driftSpeed * dt, min.x, max.x); // never out of the area of the building
+            p.Y = Mathf.Clamp(p.Y + rise * dt, min.y, max.y);
         }
 
         void Draw()
@@ -181,6 +190,9 @@ namespace BeaverTown
                 float scale = p.Size * DustMath.LifeScale(p.Age);
                 p.Picture.transform.position = new Vector3(p.X, p.Y, 0f);
                 p.Picture.transform.localScale = new Vector3(scale, scale, 1f);
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
+                if (p.X < min.x - 0.001f || p.X > max.x + 0.001f || p.Y < min.y - 0.001f || p.Y > max.y + 0.001f) DevOutside++;
+#endif
             }
         }
     }

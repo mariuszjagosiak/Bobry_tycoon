@@ -25,6 +25,7 @@ namespace BeaverTown
             public SpriteRenderer building;
             public TMP_Text buildingName; // over the house, as the name of the Great Lodge
             public GameObject builder;
+            public BridgeDust dust; // the dust of the bridges: the same model for every building
             public NavObstacle post;
         }
 
@@ -384,9 +385,38 @@ namespace BeaverTown
                 if (spot.padlock != null) spot.padlock.enabled = !plot.Building && (def.comingSoon || !plot.unlocked);
                 Fit(spot.label);
 
+                // Dust while a beaver builds it (as over a bridge), a thick cloud when it stands.
+                if (plot.Building)
+                {
+                    if (spot.dust == null) MakeDust(spot);
+                    if (spot.dust != null) spot.dust.Build(Mathf.Clamp01(1f - (float)(village.Remaining(plot) / Mathf.Max(1f, plot.buildTotalSeconds))));
+                }
+                else if (spot.dust != null && spot.dust.Building) spot.dust.Finish();
+
                 if (plot.Building && spot.builder == null) SendBuilder(spot);
                 else if (!plot.Building && spot.builder != null) Destroy(spot.builder);
             }
+        }
+
+        // The area of the dust: the picture of the house that will stand there.
+        void MakeDust(PlotSpot spot)
+        {
+            bool burrow = spot.def.id == "burrow";
+            float height = (float)(art.Config.houseHeightInBeavers * SpriteSheetMath.BeaverHeight) * (burrow ? 0.65f : 0.9f);
+            Sprite sprite = HousePicture(height);
+            if (sprite == null || art.DustSprites == null) return;
+            Bounds b = sprite.bounds;
+            Vector3 at = spot.root.position;
+            var go = new GameObject("Dust_" + spot.def.id);
+            go.transform.SetParent(spot.root.parent, false);
+            spot.dust = go.AddComponent<BridgeDust>();
+            spot.dust.Init(art.Config.dust, art.DustSprites, new Rect(at.x + b.min.x, at.y + b.min.y, b.size.x, b.size.y));
+        }
+
+        /// <summary>The checks: all the building dust on the map (the dust of the plots).</summary>
+        public static IEnumerable<BridgeDust> DevPlotDusts()
+        {
+            foreach (PlotSpot s in spots) if (s.dust != null) yield return s.dust;
         }
 
         // The letters as big as on the bridge signs, smaller only if a line is wider than the board; no wrapping.

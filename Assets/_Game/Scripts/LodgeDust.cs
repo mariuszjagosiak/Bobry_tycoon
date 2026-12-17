@@ -22,8 +22,8 @@ namespace BeaverTown
         readonly Puff[] pool;
         readonly RectTransform parent;
         readonly float unit, settleSeconds;
-        readonly ScreenBox[] areas = new ScreenBox[4];
-        readonly float[] owed = new float[4];
+        readonly ScreenBox[] areas = new ScreenBox[9];
+        readonly float[] owed = new float[9];
         float now;
 #if UNITY_EDITOR || UNITY_ENABLE_CHECKS
         public int DevOutside; // puffs seen outside their area or the screen frame
@@ -55,7 +55,7 @@ namespace BeaverTown
         {
             if (sprites == null || chamber < 0 || chamber >= areas.Length) return;
             areas[chamber] = area;
-            owed[chamber] = Mathf.Min(owed[chamber] + LodgeDustMath.Rate(settings, progress) * dt, 3f);
+            owed[chamber] = Mathf.Min(owed[chamber] + BuildDustMath.Rate(settings, progress) * dt, 3f);
             for (; owed[chamber] >= 1f; owed[chamber] -= 1f) Spawn(chamber, progress, 0f);
         }
 
@@ -131,7 +131,7 @@ namespace BeaverTown
                 p.picture.rectTransform.sizeDelta = new Vector2(size, size);
                 p.picture.rectTransform.anchoredPosition = new Vector2(p.x, p.y);
 #if UNITY_EDITOR || UNITY_ENABLE_CHECKS
-                if (!LodgeDustMath.Inside(a, p.x, p.y) || Mathf.Abs(p.x) > LodgeScreen.Width * 0.5f || Mathf.Abs(p.y) > LodgeScreen.FrameHeight * 0.5f) DevOutside++;
+                if (!BuildDustMath.Inside(a, p.x, p.y) || Mathf.Abs(p.x) > LodgeScreen.Width * 0.5f || Mathf.Abs(p.y) > LodgeScreen.FrameHeight * 0.5f) DevOutside++;
 #endif
             }
         }
