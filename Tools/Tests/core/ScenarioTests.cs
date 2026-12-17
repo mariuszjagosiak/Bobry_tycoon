@@ -632,7 +632,7 @@ static class ScenarioTests
     static void Files(string root)
     {
         string[] wanted = { "S00_reset_check", "S01_sources_window", "S02_expedition_and_save", "S03_level_and_dev_ui", "S04_regression_core", "S05_regression_plots_and_lodge",
-                            "S06_regression_market_storage_orders", "S07_regression_save_migration", "S08_quests", "S09_looks", "S10_lodge", "S11_color_space", "S12_lodge_stages" };
+                            "S06_regression_market_storage_orders", "S07_regression_save_migration", "S08_quests", "S09_looks", "S10_lodge", "S11_color_space", "S12_lodge_stages", "S13_beaver_paths" };
         foreach (string name in wanted)
         {
             string path = Path.Combine(Folder(root), name + ".txt");
@@ -1122,7 +1122,7 @@ static class ScenarioTests
         string cameraCode = read("CameraPanner");
         Check(!cameraCode.Contains("ZoomOutToFit") && read("WorldConfig").Contains("minZoom = 0.4f") && File.ReadAllText(Path.Combine(root, "Assets", "_Game", "Resources", "WorldConfig.asset")).Contains("minZoom: 0.4"), "the far limit of the camera is the same for the player and the dev view (0.4)");
         // The builder walks along the sandy path of the background; the shadow of a building comes with it; what stands is there without dust.
-        Check(balanceCode2.Contains("public LodgeRoute[] lodgeRoutes = LodgeLayout.Routes();") && balanceCode2.Contains("public float lodgeBuilderSpeed = 300f;") && !balanceCode2.Contains("lodgeBuilderWalkSeconds"), "the routes and the speed are in GameBalance");
+        Check(balanceCode2.Contains("public LodgePaths lodgePaths = new LodgePaths();") && balanceCode2.Contains("public float lodgeBuilderSpeed = 300f;") && !balanceCode2.Contains("lodgeBuilderWalkSeconds"), "the paths and the speed are in GameBalance");
         Check(lodgeUi.Contains("chamberShadows[i].gameObject.SetActive(chamberPlates[i].gameObject.activeSelf)") && lodgeUi.Contains("NoticeBurrow(i)") && lodgeUi.Contains("quietRefresh = true;"), "the shadow follows the building; the dust only comes with a real change");
         string s10d = File.ReadAllText(Path.Combine(root, "Tools", "Scenarios", "S10_lodge.txt"));
         Check(s10d.Contains("expect lodge puffs == 0") && s10d.Contains("expect lodge builder path worst <= 40") && s10d.Contains("expect lodge shadow mismatch == 0"), "S10 checks the dust, the path and the shadows");

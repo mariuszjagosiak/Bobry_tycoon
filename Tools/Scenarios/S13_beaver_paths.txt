@@ -1,0 +1,73 @@
+# The builder beavers (Great Lodge screen): they come out of the door of a burrow, walk only the paths of the background (the graph in GameBalance.lodgePaths, shown as lines with the dev grid F8),
+# go round every building, burrow and sign, stand BESIDE the building at its work point (centred under its foot, never on it) and go back into the same door.
+# A run builds fast: build time 8 means 2 s of walking, 8 s of work, 2 s of walking back (the fade is 0.2 s at both doors).
+reset save
+expect instant transitions
+# The data: no path crosses an obstacle, every work point is centred and outside its building.
+expect beaver path crosses obstacle == no
+expect beaver work point centred == yes
+expect beaver work point outside building == yes
+build time 8
+set level 3
+focus lodge
+tap lodge
+wait 1
+expect lodge screen
+expect lodge builder visible
+# Half way along the path to the Academy: not at the bottom of the screen, started at the door of the burrow.
+expect beaver start at door == yes
+expect beaver visible at screen bottom == no
+expect lodge builder path worst <= 8
+screenshot beaver_walking_to_academy
+wait 2
+expect lodge builder visible
+expect beaver visible at screen bottom == no
+screenshot beaver_building_academy
+# The paths as lines with the dev grid.
+grid on
+wait 1
+screenshot beaver_paths_grid_lines
+grid off
+wait 6
+# Going back to the door of the same burrow.
+expect lodge builder visible
+expect beaver visible at screen bottom == no
+screenshot beaver_returning_to_door
+wait 3
+expect not lodge builder visible
+expect lodge building usable
+expect beaver path crosses obstacle == no
+# The Workshop (level 5): the same rules for the next building.
+close lodge
+set level 5
+focus lodge
+tap lodge
+wait 1
+expect lodge builder visible
+expect beaver start at door == yes
+expect beaver visible at screen bottom == no
+wait 3
+expect lodge builder visible
+screenshot beaver_building_workshop
+wait 10
+expect not lodge builder visible
+expect beaver visible at screen bottom == no
+# A new burrow: the beaver comes out of a door of another burrow and works beside the new one.
+set beavers 6
+wait 3
+expect lodge builder visible
+expect beaver start at door == yes
+expect beaver visible at screen bottom == no
+screenshot beaver_building_burrow
+wait 10
+expect not lodge builder visible
+expect beaver houses == 2
+expect beaver start at door == yes
+expect beaver visible at screen bottom == no
+expect beaver path crosses obstacle == no
+expect beaver work point centred == yes
+expect beaver work point outside building == yes
+expect lodge builder path worst <= 8
+close lodge
+build time 0
+reset save

@@ -23,8 +23,8 @@ namespace BeaverTown
         public LodgePlace[] lodgeBuildings2 = LodgeLayout.Buildings();
 
         // A new default gets a new name (the editor keeps old values of a loaded asset): lodgeBuildings2 = 8 percent bigger buildings.
-        [Tooltip("The way of the builder beaver to each building (the same order), along the sandy path: points as fractions of the picture (x from the left, y from the top), the last one is the base of the building.")]
-        public LodgeRoute[] lodgeRoutes = LodgeLayout.Routes();
+        [Tooltip("The paths of the builder beavers on the Great Lodge screen: nodes and pieces of the sandy path (fractions of the picture, x from the left, y from the top), the corrections of doors and work points, the fade and the gap of the work point. A new building: its box, an edge from work:ID to the path.")]
+        public LodgePaths lodgePaths = new LodgePaths();
         [Tooltip("The dust over a chamber of the Great Lodge while it is built: the puffs rise inside the building box made this many times bigger (around its middle).")]
         [Range(1f, 1.5f)] public float lodgeDustAreaScale = 1.12f;
         [Tooltip("The most dust puffs on the screen of the Great Lodge at once (a pool: they are reused).")]
@@ -35,8 +35,6 @@ namespace BeaverTown
         [Range(0.2f, 1.4f)] public float lodgeDustSettleSeconds = 1f;
         [Tooltip("The Great Lodge: seconds a beaver works on a new burrow (dust, the picture grows), real time. Only a picture: the burrows and the population do not change. (A new default has a new name: ...2.)")]
         [Range(0f, 30f)] public float lodgeBurrowBuildSeconds2 = 10f;
-        [Tooltip("The way of the builder beaver to each of the five burrow places (the same order as the burrows), along the sandy path; the last point is the base of the burrow.")]
-        public LodgeRoute[] lodgeBurrowRoutes = LodgeLayout.BurrowRoutes();
         [Tooltip("The puffs of the cloud at the moment the building appears.")]
         [Range(1, 60)] public int lodgeDustBurst = 20;
 

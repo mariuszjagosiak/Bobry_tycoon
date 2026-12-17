@@ -58,11 +58,19 @@ namespace BeaverTown
         {
             build = VillageUI.BuildSecondsOverride >= 0f ? VillageUI.BuildSecondsOverride : k < 4 ? balance.lodgeBuildSeconds : balance.lodgeBurrowBuildSeconds2;
             if (VillageUI.BuildSecondsOverride >= 0f) { walk = VillageUI.BuildSecondsOverride * 0.25f; return; }
-            int idx = k < 4 ? k : k - 4;
-            LodgeRoute[] routes = k < 4 ? balance.lodgeRoutes : balance.lodgeBurrowRoutes;
-            if (routes == null || routes.Length <= idx) routes = k < 4 ? LodgeLayout.Routes() : LodgeLayout.BurrowRoutes();
-            LodgePlace[] r = routes[idx].points;
-            walk = Mathf.Min(6f, LodgeScreen.PathLength(LodgeScreen.BuilderPath(r, false, 0f, 0f)) / Mathf.Max(50f, balance.lodgeBuilderSpeed));
+            walk = LodgeWalk.Seconds(balance.lodgePaths ?? new LodgePaths(), LodgePlaces(false), LodgePlaces(true), k, balance.lodgeBuilderSpeed, 6f);
+        }
+
+        /// <summary>The places of the chambers or of the burrows on the Great Lodge screen (GameBalance, or the defaults).</summary>
+        public LodgePlace[] LodgePlaces(bool burrows)
+        {
+            if (burrows)
+            {
+                LodgePlace[] first = balance.lodgeBurrows2;
+                return first != null && first.Length > 0 ? LodgeLayout.Scaled(first, balance.lodgeBurrowScale) : LodgeLayout.Burrows();
+            }
+            LodgePlace[] own = balance.lodgeBuildings2;
+            return own != null && own.Length > 0 ? own : LodgeLayout.Buildings();
         }
 
         /// <summary>How many chambers of the Great Lodge are built (the work is done), now.</summary>

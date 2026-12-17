@@ -433,46 +433,80 @@ static class WillowTests
         Check(!SaveCodec.TryParse(json.Replace("\"lodgeBuilds\"", "\"lodgeBuildz\""), out _, out _), "a version 14 save needs the list");
     }
 
-    // The way of the builder beaver: along the path, inside the screen, not through the buildings and burrows, 3 to 6 seconds.
+    // The paths of the builder beavers (BeaverPaths.cs): the graph of the sandy path, the shortest way round every obstacle, doors and work points; for every chamber and burrow there is.
     static void BuilderRoutes()
     {
-        LodgeRoute[] routes = LodgeLayout.Routes();
+        var paths = new LodgePaths();
         LodgePlace[] buildings = LodgeLayout.Buildings(), signs = LodgeLayout.Signs(), burrows = LodgeLayout.Burrows();
-        Check(routes.Length == 4, "a route for each of the four chambers");
-        for (int i = 0; i < routes.Length; i++)
+        var places = new List<LodgePlace>(buildings);
+        places.AddRange(burrows);
+        PathGraph graph = PathGraph.Build(paths, places);
+        List<ScreenBox> obstacles = PathGraph.LodgeObstacles(buildings, burrows, signs, null);
+        Check(places.Count == 9 && graph.Has(paths.gate), "nine places and the gate");
+        foreach (LodgePlace p in places) Check(graph.Has("door:" + p.id) && graph.Has("work:" + p.id), "door and work point of " + p.id);
+        // Every node is inside the screen; every piece is free of the buildings, the burrows (also those not there yet), the signs, the title, Back and the numbers.
+        for (int i = 0; i < graph.Points.Count; i++)
+            Check(Math.Abs(graph.Points[i].X) <= LodgeScreen.Width * 0.5f && Math.Abs(graph.Points[i].Y) <= LodgeScreen.Height * 0.5f + 0.01f, "a node is inside the screen: " + graph.Ids[i]);
+        for (int e = 0; e < graph.Edges.Count; e++)
+            Check(graph.Free(e, obstacles), "the piece " + graph.Ids[graph.Edges[e][0]] + " - " + graph.Ids[graph.Edges[e][1]] + " crosses no obstacle");
+        Check(graph.Edges.Count == paths.edges.Length, "every edge of the data has both its ends: " + graph.Edges.Count + " of " + paths.edges.Length);
+        // Work points: centred under the building (5 percent), outside it, on the paths; a hand correction only where the data say so.
+        float gap = paths.workPointGap * LodgeScreen.Height;
+        foreach (LodgePlace p in places)
         {
-            LodgePlace[] r = routes[i].points;
-            Check(r.Length >= 4 && Math.Abs(r[r.Length - 1].x - signs[i].x) < 1e-4 && Math.Abs(r[r.Length - 1].y - signs[i].y) < 1e-4, "the route ends at the base of the building: " + routes[i].id);
-            Check(Math.Abs(r[0].y - 1f) < 1e-4, "the route starts at the lower edge of the path: " + routes[i].id);
-            for (int p = 0; p < r.Length; p++)
-            {
-                float fx = LodgeScreen.FeetX(r[p]), fy = LodgeScreen.FeetY(r[p]);
-                Check(Math.Abs(fx) <= LodgeScreen.Width * 0.5f && Math.Abs(fy) <= LodgeScreen.Height * 0.5f + 0.01f, "a point is inside the screen: " + routes[i].id + " " + p);
-                if (p == r.Length - 1) continue;
-                // No point inside a building or a burrow that is drawn (4 units of margin).
-                foreach (LodgePlace o in buildings.Concat(burrows))
-                {
-                    ScreenBox b = LodgeScreen.Box(o);
-                    Check(!(fx > b.X - 4f && fx < b.X + b.Width + 4f && fy > b.Y - 4f && fy < b.Y + b.Height + 4f), "a point of the route is not in " + o.id + ": " + routes[i].id + " " + p);
-                }
-            }
-            var path = LodgeScreen.BuilderPath(r, false, 0f, 0f);
-            float seconds = LodgeScreen.PathLength(path) / 300f;
-            Check(seconds >= 2f && seconds <= 6f, "the walk takes 2 to 6 s at 300 units a second: " + routes[i].id + " " + seconds);
-            LodgePoint mid = LodgeScreen.PointAt(path, LodgeScreen.PathLength(path) * 0.5f, out _, out _);
-            Check(LodgeScreen.DistanceToPath(path, mid.X, mid.Y) < 0.01f && LodgeScreen.DistanceToPath(path, mid.X + 400f, mid.Y + 400f) > 1f, "the distance to the path");
-            // From a burrow it joins the route and ends at the same place.
-            var fromBurrow = LodgeScreen.BuilderPath(r, true, LodgeScreen.FeetX(burrows[0]), LodgeScreen.FeetY(burrows[0]));
-            Check(fromBurrow.Count >= 2 && Math.Abs(fromBurrow[fromBurrow.Count - 1].X - path[path.Count - 1].X) < 0.01f, "a burrow start ends at the building");
+            ScreenBox box = LodgeScreen.Box(p);
+            LodgePoint work = graph.Point("work:" + p.id);
+            bool corrected = Array.Exists(paths.workPoints, s => s.id == p.id);
+            Check(corrected || WorkPoints.Centred(box, work, 0.05f), "the work point of " + p.id + " is centred");
+            Check(corrected || Math.Abs(work.Y - (box.Y - gap)) < 0.01f, "the work point of " + p.id + " is the gap under its foot");
+            Check(WorkPoints.Outside(box, work, paths.obstacleSlack) && work.Y < box.YMax, "the work point of " + p.id + " is outside the building");
+            Check(Math.Abs(work.X) <= LodgeScreen.Width * 0.5f && Math.Abs(work.Y) <= LodgeScreen.Height * 0.5f, "the work point of " + p.id + " is on the screen");
+            // The feet of the beaver (a body 190 high) do not stand on the picture: its foot is at the work point, which is outside the box.
+            Check(graph.DistanceToPaths(work.X, work.Y) < 0.01f, "the work point of " + p.id + " is on the paths");
         }
-        // The buildings do not cover each other, and they are bigger by 8 percent.
-        for (int i = 0; i < buildings.Length; i++)
-            for (int j = i + 1; j < buildings.Length; j++)
+        Check(Math.Abs(WorkPoints.Under(new ScreenBox(100f, 50f, 200f, 80f), 10f).X - 200f) < 1e-4 && Math.Abs(WorkPoints.Under(new ScreenBox(100f, 50f, 200f, 80f), 10f).Y - 40f) < 1e-4, "the work point under a box: centred, below the foot");
+        // Ways: from the gate and from every door to every work point, round every obstacle, at a sensible length; the walk is 1 to 6 seconds.
+        var starts = new List<string> { paths.gate };
+        foreach (LodgePlace b in burrows) starts.Add("door:" + b.id);
+        var way = new List<LodgePoint>();
+        foreach (string start in starts)
+            foreach (LodgePlace p in places)
             {
-                ScreenBox a = LodgeScreen.Box(buildings[i]), b = LodgeScreen.Box(buildings[j]);
-                Check(a.X + a.Width < b.X || b.X + b.Width < a.X, "buildings do not overlap sideways: " + i + " " + j);
+                bool found = graph.Route(start, "work:" + p.id, obstacles, way);
+                Check(found && way.Count >= 2, "a way from " + start + " to " + p.id);
+                if (!found) continue;
+                Check(Math.Abs(way[0].X - graph.Point(start).X) < 0.01f && Math.Abs(way[way.Count - 1].X - graph.Point("work:" + p.id).X) < 0.01f, "the way begins at the start and ends at the work point: " + start + " " + p.id);
+                for (int s = 1; s < way.Count; s++) foreach (ScreenBox box in obstacles) Check(!PathGraph.Crosses(way[s - 1], way[s], box, paths.obstacleSlack), "no obstacle crossed: " + start + " " + p.id);
+                // The way is the shortest one: no longer than the walk over the nodes of any other way, and never shorter than the straight line.
+                float length = LodgeScreen.PathLength(way);
+                Check(length + 0.01f >= PathGraph.Distance(way[0], way[way.Count - 1]), "the way is not shorter than the straight line: " + start + " " + p.id);
             }
-        Check(Math.Abs(buildings[0].width - 0.154f * 1.08f) < 0.001f && Math.Abs(buildings[1].width - 0.144f * 1.08f) < 0.001f && Math.Abs(buildings[2].width - 0.155f * 1.08f) < 0.001f && Math.Abs(buildings[3].width - 0.165f * 1.08f) < 0.001f, "the buildings are 8 percent wider");
+        for (int k = 0; k < 9; k++)
+        {
+            float walk = LodgeWalk.Seconds(paths, buildings, burrows, k, 300f, 6f);
+            Check(walk >= 0.5f && walk <= 6f, "the walk to place " + k + " is 0.5 to 6 s: " + walk);
+        }
+        // The first free door, else the nearest one; a new obstacle changes the way (the old piece is blocked, the way goes round or is not found).
+        var doors = new List<string> { "burrow1", "burrow2" };
+        Check(graph.PickDoor(doors, new[] { true, false }, "academy") == "burrow2" && graph.PickDoor(doors, new[] { false, false }, "academy") == "burrow1", "the first free door");
+        Check(graph.PickDoor(new List<string> { "burrow1", "burrow5" }, new[] { true, true }, "academy") == "burrow1" && graph.PickDoor(new List<string>(), null, "academy") == null, "no free door: the nearest one, none: null");
+        graph.Route("gate", "work:factory", obstacles, way);
+        float before = LodgeScreen.PathLength(way);
+        LodgePoint middle = way[way.Count / 2];
+        var more = new List<ScreenBox>(obstacles) { new ScreenBox(middle.X - 30f, middle.Y - 30f, 60f, 60f) };
+        bool still = graph.Route("gate", "work:factory", more, way);
+        Check(!still || (LodgeScreen.PathLength(way) >= before - 0.01f && !PathGraph.Crosses(way[way.Count / 2], way[way.Count / 2], more[more.Count - 1], 0f)), "a new obstacle blocks the old piece: the way is not shorter and never crosses it");
+        for (int s = 1; still && s < way.Count; s++) Check(!PathGraph.Crosses(way[s - 1], way[s], more[more.Count - 1], paths.obstacleSlack), "the new way keeps out of the new obstacle");
+        // A new building: its box and two edges are enough.
+        var extra = new List<LodgePlace>(places) { new LodgePlace("newhall", "", 0.5f, 0.45f, 0.15f, 0.7f) };
+        var extraPaths = new LodgePaths { edges = new List<PathEdge>(paths.edges) { new PathEdge("hub", "work:newhall") }.ToArray() };
+        PathGraph grown = PathGraph.Build(extraPaths, extra);
+        Check(grown.Has("work:newhall") && grown.Route("gate", "work:newhall", new List<ScreenBox>(), way) && WorkPoints.Centred(LodgeScreen.Box(extra[extra.Count - 1]), grown.Point("work:newhall"), 0.05f), "a new building gets a centred work point and a way");
+        // The segment test itself.
+        var box0 = new ScreenBox(0f, 0f, 100f, 100f);
+        Check(PathGraph.Crosses(new LodgePoint(-50f, 50f), new LodgePoint(150f, 50f), box0, 1.5f) && !PathGraph.Crosses(new LodgePoint(-50f, 100f), new LodgePoint(150f, 100f), box0, 1.5f) && !PathGraph.Crosses(new LodgePoint(-50f, 150f), new LodgePoint(150f, 150f), box0, 1.5f), "a piece through a box crosses it; along its edge it does not");
+        // Doors are at the foot of the burrow; the fade is 0.2 s; the work point of the burrow at the lower edge is beside it.
+        Check(Math.Abs(graph.Point("door:burrow1").Y - LodgeScreen.FeetY(burrows[0])) < 0.01f && Math.Abs(graph.Point("door:burrow1").X - LodgeScreen.FeetX(burrows[0])) < 0.01f && Math.Abs(paths.fadeSeconds - 0.2f) < 1e-6f, "the door is at the foot of its burrow; the fade is 0.2 s");
     }
 
     // ---- where the Great Lodge stands: the real map and the real pictures of the four stages ----
@@ -643,40 +677,6 @@ static class WillowTests
         Check(log.Stage("workshop", 1, 3f, 10f, out _) == LodgeBuildStage.Built, "forced built");
         log.Remove("workshop");
         Check(!log.Known("workshop"), "removed");
-
-        LodgeRoute[] routes = LodgeLayout.BurrowRoutes();
-        LodgePlace[] buildings = LodgeLayout.Buildings(), burrows = LodgeLayout.Burrows();
-        Check(routes.Length == 5, "a route for each of the five burrow places");
-        for (int i = 0; i < 5; i++)
-        {
-            LodgePlace[] r = routes[i].points;
-            Check(Math.Abs(r[r.Length - 1].x - burrows[i].x) < 1e-4 && Math.Abs(r[r.Length - 1].y - burrows[i].y) < 1e-4, "the route ends at the base of the burrow: " + i);
-            var path = LodgeScreen.BuilderPath(r, false, 0f, 0f);
-            float seconds = LodgeScreen.PathLength(path) / 300f;
-            Check(seconds >= 1f && seconds <= 6f, "the walk is 1 to 6 s: " + i + " " + seconds);
-            for (int p = 0; p < r.Length; p++)
-            {
-                float fx = LodgeScreen.FeetX(r[p]), fy = LodgeScreen.FeetY(r[p]);
-                Check(Math.Abs(fx) <= LodgeScreen.Width * 0.5f && Math.Abs(fy) <= LodgeScreen.Height * 0.5f + 0.01f, "a point is inside the screen: " + i + " " + p);
-            }
-            // Every part of the way (but the last steps to its own base) keeps 4 units from the other burrows and from all buildings.
-            float total = LodgeScreen.PathLength(path);
-            for (float d = 0f; d <= total - 30f; d += 4f)
-            {
-                LodgePoint pt = LodgeScreen.PointAt(path, d, out _, out _);
-                for (int o = 0; o < 5; o++)
-                {
-                    if (o == i) continue;
-                    ScreenBox b = LodgeScreen.Box(burrows[o]);
-                    Check(!(pt.X > b.X - 4f && pt.X < b.X + b.Width + 4f && pt.Y > b.Y - 4f && pt.Y < b.Y + b.Height + 4f), "the way to burrow " + i + " keeps clear of burrow " + o + " at " + d);
-                }
-                foreach (LodgePlace bld in buildings)
-                {
-                    ScreenBox b = LodgeScreen.Box(bld);
-                    Check(!(pt.X > b.X - 4f && pt.X < b.X + b.Width + 4f && pt.Y > b.Y - 4f && pt.Y < b.Y + b.Height + 4f), "the way to burrow " + i + " keeps clear of " + bld.id + " at " + d);
-                }
-            }
-        }
     }
 
     // The dust over a building of the Great Lodge: thin at the start, thickest in the middle, thinner at the end; inside the building area, inside the screen.

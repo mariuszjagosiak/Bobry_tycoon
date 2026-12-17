@@ -609,14 +609,6 @@ namespace BeaverTown
         }
     }
 
-    /// <summary>The way of the builder beaver to one building (points as in LodgePlace: x, y of the picture).</summary>
-    [Serializable]
-    public class LodgeRoute
-    {
-        public string id;
-        public LodgePlace[] points;
-    }
-
     public struct LodgePoint
     {
         public float X, Y;
@@ -652,35 +644,6 @@ namespace BeaverTown
             new LodgePlace("factory_sign", "", 0.849f, 0.495f, 0f, 0f)
         };
 
-        /// <summary>
-        /// The way of the builder beaver to each building (the same order), along the sandy path of the background: points as fractions of the picture (x from the left, y from the top),
-        /// from the lower edge of the path to the middle of the base of the building (the last point = the foot of its sign). Only x and y are used.
-        /// </summary>
-        public static LodgeRoute[] Routes() => new[]
-        {
-            Route("academy", 0.500f, 1.000f, 0.514f, 0.846f, 0.495f, 0.711f, 0.500f, 0.609f, 0.424f, 0.575f, 0.272f, 0.570f, 0.200f, 0.541f, 0.141f, 0.541f, 0.141f, 0.523f),
-            Route("workshop", 0.500f, 1.000f, 0.514f, 0.846f, 0.495f, 0.711f, 0.500f, 0.609f, 0.424f, 0.575f, 0.370f, 0.568f, 0.359f, 0.491f),
-            Route("laboratory", 0.500f, 1.000f, 0.514f, 0.846f, 0.495f, 0.711f, 0.500f, 0.609f, 0.557f, 0.584f, 0.610f, 0.575f, 0.610f, 0.519f),
-            Route("factory", 0.500f, 1.000f, 0.514f, 0.846f, 0.495f, 0.711f, 0.500f, 0.609f, 0.557f, 0.584f, 0.700f, 0.567f, 0.842f, 0.558f, 0.849f, 0.495f)
-        };
-
-        /// <summary>The way of the builder to each of the five burrow places (the order of Burrows()): from the lower edge of the path round the other burrows to the base of the burrow.</summary>
-        public static LodgeRoute[] BurrowRoutes() => new[]
-        {
-            Route("burrow1", 0.500f, 1.000f, 0.514f, 0.846f, 0.335f, 0.819f, 0.335f, 0.797f),
-            Route("burrow2", 0.500f, 1.000f, 0.514f, 0.846f, 0.628f, 0.801f, 0.628f, 0.776f),
-            Route("burrow3", 0.500f, 1.000f, 0.514f, 0.846f, 0.495f, 0.711f, 0.500f, 0.609f, 0.344f, 0.593f, 0.224f, 0.620f, 0.224f, 0.764f, 0.153f, 0.744f),
-            Route("burrow4", 0.500f, 1.000f, 0.514f, 0.846f, 0.819f, 0.866f, 0.819f, 0.834f),
-            Route("burrow5", 0.500f, 1.000f, 0.344f, 0.986f, 0.230f, 0.983f, 0.230f, 0.966f)
-        };
-
-        static LodgeRoute Route(string id, params float[] xy)
-        {
-            var points = new LodgePlace[xy.Length / 2];
-            for (int i = 0; i < points.Length; i++) points[i] = new LodgePlace(id + "_" + i, "", xy[2 * i], xy[2 * i + 1], 0f, 0f);
-            return new LodgeRoute { id = id, points = points };
-        }
-
         /// <summary>The five places of the burrows, in the order they are built: the first burrow is place 1.</summary>
         public static LodgePlace[] Burrows() => Scaled(BaseBurrows(), BurrowScale);
 
@@ -714,26 +677,6 @@ namespace BeaverTown
     public static class LodgeScreen
     {
         public const float Width = 1920f, Margin = 40f;
-
-        /// <summary>The way of the builder in canvas units: from the burrow (if there is one; it joins the route at the point nearest to it) or the lower edge of the path, to the base of the building.</summary>
-        public static List<LodgePoint> BuilderPath(LodgePlace[] route, bool fromBurrow, float burrowX, float burrowY)
-        {
-            var points = new List<LodgePoint>();
-            if (route == null || route.Length == 0) return points;
-            int first = 0;
-            if (fromBurrow && route.Length > 1)
-            {
-                float best = float.MaxValue;
-                for (int i = 0; i < route.Length - 1; i++)
-                {
-                    float dx = FeetX(route[i]) - burrowX, dy = FeetY(route[i]) - burrowY, d = dx * dx + dy * dy;
-                    if (d < best) { best = d; first = i; }
-                }
-                points.Add(new LodgePoint(burrowX, burrowY));
-            }
-            for (int i = first; i < route.Length; i++) points.Add(new LodgePoint(FeetX(route[i]), FeetY(route[i])));
-            return points;
-        }
 
         public static float PathLength(IList<LodgePoint> path)
         {

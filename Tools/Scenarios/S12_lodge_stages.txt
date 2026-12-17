@@ -10,7 +10,7 @@ expect great lodge stage in frame
 expect plots overlap == 0
 # The foot of the Great Lodge: square J6 of the dev grid (it may stand on the sand but not in the water).
 expect great lodge cell == J6
-# Every stage (1 to 4) is clear of the sand of the bank (0.5 margin) and touches no sign, plot, source, the Beaver Home, the edge of the world or the HUD area.
+# Every stage (1 to 4) is clear of the water of the bank (0.15 margin; the sand does not count) and touches no sign, plot, source, the Beaver Home, the edge of the world or the HUD area.
 expect great lodge clear of water
 expect great lodge overlaps == 0
 screenshot great_lodge_stage_1_zero_built

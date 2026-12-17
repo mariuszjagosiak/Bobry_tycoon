@@ -412,6 +412,11 @@ namespace BeaverTown
                 case "lodge builder visible": return Bool(Need<VillageUI>().DevBuilderVisible);
                 case "lodge building usable": return Bool(Need<VillageUI>().DevAcademyUsable);
                 case "lodge tap building": return Need<VillageUI>().DevTapAcademy().ToString(CultureInfo.InvariantCulture);
+                case "beaver path crosses obstacle": return YesNo(Need<VillageUI>().DevPathsCross);
+                case "beaver work point centred": return YesNo(Need<VillageUI>().DevWorkPointsCentred);
+                case "beaver work point outside building": return YesNo(Need<VillageUI>().DevWorkPointsOutside);
+                case "beaver start at door": return YesNo(Need<VillageUI>().DevStartsAtDoor);
+                case "beaver visible at screen bottom": return YesNo(Need<VillageUI>().DevBuilderAtBottom);
                 case "lodge builder work changes": return Need<VillageUI>().DevWorkChanges.ToString(CultureInfo.InvariantCulture);
                 case "instant transitions": return Bool(VillageUI.InstantTransitions);
                 case "farthest view": return Bool(Need<CameraPanner>().DevFarthest);
@@ -432,6 +437,7 @@ namespace BeaverTown
 
         static string Number(double value) => value.ToString("0.###", CultureInfo.InvariantCulture);
         static string Bool(bool value) => value ? "true" : "false";
+        static string YesNo(bool value) => value ? "yes" : "no";
 
         // Every button of the open window stands wholly inside the frame, at least 3 percent of the height of the window over
         // the bottom bar (the rule of WindowGaps). The frame is the picture named as the windows name it.
