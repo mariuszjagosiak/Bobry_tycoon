@@ -18,6 +18,13 @@ namespace BeaverTown
         [Tooltip("How many beavers live in one house: the village shows ceil(beavers / this) houses (at most 12).")]
         [Min(1)] public int beaversPerHouse = 5;
 
+        [Header("Great Lodge screen")]
+        [Tooltip("The four buildings on the picture of the Great Lodge (academy, workshop, laboratory, factory, in this order). x from the left and y from the TOP of the background picture (y = where the building stands), width = a part of the width of the background; aspect = height / width of the visible picture.")]
+        public LodgePlace[] lodgeBuildings = LodgeLayout.Buildings();
+
+        [Tooltip("The five places of the burrows, in the order they are built (place 1 first). Same units as the buildings.")]
+        public LodgePlace[] lodgeBurrows = LodgeLayout.Burrows();
+
         [Tooltip("How much wood one basic beaver carries on one trip.")]
         [Min(0f)] public double basicBeaverCapacity = 10;
 

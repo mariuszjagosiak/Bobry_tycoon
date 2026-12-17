@@ -8,12 +8,17 @@ namespace BeaverTown
     {
         public const string Folder = "Art/Smooth/";
 
-        public static Texture2D Load(string name)
+        public const string LodgeFolder = "Art/Lodge/";
+
+        public static Texture2D Load(string name) => Load(Folder, name);
+
+        /// <summary>A picture of the given folder of Resources (Folder or LodgeFolder).</summary>
+        public static Texture2D Load(string folder, string name)
         {
-            var texture = Resources.Load<Texture2D>(Folder + name);
+            var texture = Resources.Load<Texture2D>(folder + name);
             if (texture == null)
             {
-                Debug.LogWarning("Smooth art: " + name + " is missing.");
+                Debug.LogWarning("Smooth art: " + folder + name + " is missing.");
                 return null;
             }
             texture.filterMode = FilterMode.Bilinear;

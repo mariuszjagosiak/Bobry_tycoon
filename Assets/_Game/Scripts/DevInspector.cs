@@ -14,8 +14,12 @@ namespace BeaverTown
     /// Development only: watches the running game for movement and picture mistakes (written to
     /// Captures/checks.log) and shows the small panel of the dev tools. Creates itself at Play.
     /// </summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public class DevInspector : MonoBehaviour
     {
+        /// <summary>Every violation written to checks.log since the game started (scenario reports list the ones of their run).</summary>
+        public static readonly List<string> Written = new List<string>();
+
         struct Picture
         {
             public BeaverState State;
@@ -307,9 +311,11 @@ namespace BeaverTown
             if (problem == null) return;
             if (!log.Add(check + " " + (key ?? who), Time.unscaledTime, interval)) return;
             Vector3 s = cam.WorldToScreenPoint(at);
+            int from = pending.Length;
             pending.Append(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff")).Append(" | ").Append(check).Append(" | ").Append(who)
                    .Append(" | ").Append(problem)
                    .AppendFormat(CultureInfo.InvariantCulture, " | world ({0:0.00}, {1:0.00}) screen ({2:0}, {3:0})\n", at.x, at.y, s.x, s.y);
+            Written.Add(pending.ToString(from, pending.Length - from).TrimEnd('\n'));
         }
 
         void Flush()
@@ -563,6 +569,9 @@ namespace BeaverTown
             ScreenBox panelBox = PanelBox();
             float min = DevChecks.MinPixels(UiSkin.MinTextPixels, Screen.width, Screen.height);
             float minInWorld = DevChecks.MinWorldPixels(UiSkin.MinTextPixels, Screen.width, Screen.height);
+            // A text at the edge of a view that is moved over the map is cut by the edge; that is the view, not the text. Only a view of the whole map has to show every text whole.
+            CameraPanner panner = FindAnyObjectByType<CameraPanner>();
+            bool wholeMap = panner == null || panner.DevWholeWorldVisible;
             foreach (TMP_Text text in FindObjectsByType<TMP_Text>())
             {
                 if (!text.isActiveAndEnabled || string.IsNullOrEmpty(text.text) || text.color.a < 0.05f) continue;
@@ -588,7 +597,7 @@ namespace BeaverTown
                 // The labels of the bridges get smaller with the map, down to their own smallest size.
                 float need = t.name.StartsWith("BridgeStatus") ? world.Config.minWorldLabelPixels - 0.5f : inWorld ? minInWorld : min;
                 string problem = DevChecks.Text(Mathf.Abs(head.y - foot.y), need, box, screen, panelBox, belowPanel);
-                if (problem == null) continue;
+                if (problem == null || (inWorld && !wholeMap && problem == "goes out of the screen")) continue;
                 Vector3 at = inWorld ? t.position : cam.ScreenToWorldPoint(new Vector3(low.x, low.y, 10f));
                 string words = text.text.Replace('\n', ' ');
                 Report(cam, "f text", t.name + " \"" + (words.Length > 30 ? words.Substring(0, 30) : words) + "\"", at, problem, 30.0, text.GetEntityId().ToString());

@@ -33,6 +33,10 @@ namespace BeaverTown
     {
         public string Name = "";
         public readonly List<StepResult> Results = new List<StepResult>();
+        /// <summary>The violations (checks.log) written while the scenario ran, one line each.</summary>
+        public readonly List<string> Violations = new List<string>();
+        /// <summary>The exceptions and errors of the Unity log while the scenario ran (the first line of each).</summary>
+        public readonly List<string> LogErrors = new List<string>();
 
         public int OkCount { get { int n = 0; foreach (StepResult r in Results) if (r.Ok) n++; return n; } }
         public int FailCount => Results.Count - OkCount;
@@ -50,6 +54,9 @@ namespace BeaverTown
                 sb.Append('\n');
             }
             sb.Append(Summary).Append('\n');
+            sb.Append("Log errors: ").Append(LogErrors.Count).Append(LogErrors.Count > 0 ? ", the first: " + LogErrors[0] : "").Append('\n');
+            sb.Append("Violations: ").Append(Violations.Count).Append('\n');
+            foreach (string v in Violations) sb.Append("  ").Append(v).Append('\n');
             return sb.ToString();
         }
 
@@ -60,7 +67,7 @@ namespace BeaverTown
             int ok = 0, fail = 0;
             foreach (ScenarioReport r in reports)
             {
-                sb.Append(r.FailCount == 0 ? "OK   " : "FAIL ").Append(r.Name).Append(": ").Append(r.Summary).Append('\n');
+                sb.Append(r.FailCount == 0 ? "OK   " : "FAIL ").Append(r.Name).Append(": ").Append(r.Summary).Append(", violations ").Append(r.Violations.Count).Append(", log errors ").Append(r.LogErrors.Count).Append('\n');
                 ok += r.OkCount;
                 fail += r.FailCount;
             }

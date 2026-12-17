@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 namespace BeaverTown
 {
@@ -75,6 +76,94 @@ namespace BeaverTown
 
         string hiPicture; // the double size picture that waits for the next frame
 
+        /// <summary>"measure lodge ...": what to measure in the next frame (null = nothing).</summary>
+        public string MeasureWanted;
+        /// <summary>"allow violations": this scenario makes mistakes on purpose, so its violations are not a failure.</summary>
+        public bool ViolationsAllowed;
+        readonly Dictionary<string, double> measures = new Dictionary<string, double>();
+
+        /// <summary>A measured difference to the source file, in percent (absolute value), as text; or a note that it was not measured.</summary>
+        public string Measured(string key) => measures.TryGetValue(key, out double v) ? Math.Abs(v).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : "not measured";
+
+        static double Light(Color32 c) => (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 255.0;
+
+        // The mean brightness of a picture on the screen and of its file (the same pixels: the visible part, the opaque ones only if asked), as 0..1.
+        bool Compare(Texture2D screen, Image image, string file, bool opaqueOnly, out double onScreen, out double inFile)
+        {
+            onScreen = inFile = 0.0;
+            string path = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "ArtSource", file));
+            if (!File.Exists(path)) return false;
+            var source = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            try
+            {
+                source.LoadImage(File.ReadAllBytes(path));
+                Color32[] pixels = source.GetPixels32(), shown = screen.GetPixels32();
+                int sw = source.width, sh = source.height, cx = 0, cy = 0, cw = sw, ch = sh;
+                if (opaqueOnly)
+                {
+                    var alpha = new byte[pixels.Length];
+                    for (int i = 0; i < pixels.Length; i++) alpha[i] = pixels[i].a;
+                    if (!SpriteCuts.TryBox(alpha, sw, sh, 0, sw, 40, out PixelBox box)) return false;
+                    cx = box.X; cy = box.Y; cw = box.Width; ch = box.Height;
+                }
+                var corners = new Vector3[4];
+                image.rectTransform.GetWorldCorners(corners);
+                float x0 = corners[0].x, y0 = corners[0].y, x1 = corners[2].x, y1 = corners[2].y;
+                double sumScreen = 0.0, sumFile = 0.0;
+                int n = 0;
+                for (float y = y0 + 2f; y < y1 - 2f; y += 4f)
+                    for (float x = x0 + 2f; x < x1 - 2f; x += 4f)
+                    {
+                        int px = Mathf.RoundToInt(x), py = Mathf.RoundToInt(y);
+                        if (px < 0 || py < 0 || px >= screen.width || py >= screen.height) continue;
+                        int fx = Mathf.Clamp(cx + Mathf.FloorToInt((x - x0) / (x1 - x0) * cw), 0, sw - 1), fy = Mathf.Clamp(cy + Mathf.FloorToInt((y - y0) / (y1 - y0) * ch), 0, sh - 1);
+                        Color32 f = pixels[fy * sw + fx];
+                        if (opaqueOnly && f.a < 240) continue;
+                        sumScreen += Light(shown[py * screen.width + px]);
+                        sumFile += Light(f);
+                        n++;
+                    }
+                if (n == 0) return false;
+                onScreen = sumScreen / n;
+                inFile = sumFile / n;
+                return true;
+            }
+            finally { Destroy(source); }
+        }
+
+        // "measure lodge background | locked | open | burrow": a frame with only that picture on the Great Lodge screen, its brightness against its file.
+        IEnumerator Measure(string what)
+        {
+            var screenUi = FindAnyObjectByType<VillageUI>();
+            if (screenUi == null || !screenUi.DevLodgeOpen) yield break;
+            Image image;
+            string file;
+            switch (what)
+            {
+                case "background": image = screenUi.DevBackground; file = "great_lodge_bg.png"; break;
+                case "burrow": image = screenUi.DevBurrow(0); file = "burrow_1.png"; break;
+                default: image = screenUi.DevBuilding(0); file = "academy.png"; break;
+            }
+            if (image == null) yield break;
+            DevView.DevButtonsHidden = true; // the Great Lodge screen stays: DevIsolate switches off its signs, texts and buttons, but not the picture measured
+            screenUi.DevIsolate(true, image);
+            yield return null;
+            yield return new WaitForEndOfFrame();
+            Texture2D screen = ScreenCapture.CaptureScreenshotAsTexture();
+            if (Compare(screen, image, file, what != "background", out double onScreen, out double inFile))
+            {
+                if (what == "open") measures["building"] = (onScreen - inFile) / Math.Max(0.001, inFile) * 100.0;
+                else if (what == "background" || what == "burrow") measures[what] = (onScreen - inFile) / Math.Max(0.001, inFile) * 100.0;
+                lastMeasure += what + ": on screen " + onScreen.ToString("0.000") + ", file " + inFile.ToString("0.000") + "; ";
+            }
+            Destroy(screen);
+            screenUi.DevIsolate(false, null);
+            DevView.DevButtonsHidden = false;
+            yield return null;
+        }
+
+        string lastMeasure = "";
+
         void CaptureHi()
         {
             Texture2D big = ScreenCapture.CaptureScreenshotAsTexture(2);
@@ -103,7 +192,15 @@ namespace BeaverTown
             RenderTexture.active = before;
             RenderTexture.ReleaseTemporary(target);
             Directory.CreateDirectory(pictures);
-            File.WriteAllBytes(Path.Combine(pictures, file), small.EncodeToPNG());
+            byte[] png = small.EncodeToPNG();
+            File.WriteAllBytes(Path.Combine(pictures, file), png);
+            // A picture named cs_... is also kept in Captures/ColorSpaceCheck, "before_linear_" in the old colour space and "after_gamma_" in the new one.
+            if (clean.StartsWith("cs_", StringComparison.OrdinalIgnoreCase))
+            {
+                string folder = Path.Combine(DevCapture.Folder, "ColorSpaceCheck");
+                Directory.CreateDirectory(folder);
+                File.WriteAllBytes(Path.Combine(folder, (QualitySettings.activeColorSpace == ColorSpace.Linear ? "before_linear_" : "after_gamma_") + clean.Substring(3) + ".png"), png);
+            }
             Destroy(screen);
             Destroy(small);
             return file;
@@ -147,6 +244,16 @@ namespace BeaverTown
                     catch (Exception e) { steps = ScenarioParser.Parse("expect \"cannot read the file\" == \"" + e.Message.Replace('"', '\'') + "\""); }
                     ScenarioParser.MarkUnknownQuestions(steps);
                     var runner = new ScenarioRunner(host);
+                    int violationsFrom = DevInspector.Written.Count;
+                    var logErrors = new List<string>();
+                    Application.LogCallback listener = (text, stack, type) =>
+                    {
+                        if (type == LogType.Exception || type == LogType.Error || type == LogType.Assert)
+                            logErrors.Add(type + ": " + (text.IndexOf('\n') >= 0 ? text.Substring(0, text.IndexOf('\n')) : text));
+                    };
+                    Application.logMessageReceived += listener;
+                    ViolationsAllowed = false;
+                    measures.Clear();
                     for (int i = 0; i < steps.Count; i++)
                     {
                         Status = "Scenario: " + name + ", step " + (i + 1) + "/" + steps.Count;
@@ -175,9 +282,34 @@ namespace BeaverTown
                             DevView.UiHidden = uiWas;
                             yield return null;
                         }
+                        if (MeasureWanted != null)
+                        {
+                            lastMeasure = "";
+                            string what = MeasureWanted;
+                            MeasureWanted = null;
+                            yield return Measure(what);
+                            report.Results[report.Results.Count - 1].Detail = lastMeasure.Length > 0 ? lastMeasure : "nothing measured";
+                            if (lastMeasure.Length == 0) report.Results[report.Results.Count - 1].Ok = false;
+                        }
                         if (restartWanted) yield return Restart(false); // a command that wants it has saved already
                         else { yield return null; yield return null; } // the game shows what the step did
                     }
+                    Application.logMessageReceived -= listener;
+                    report.LogErrors.AddRange(logErrors);
+                    report.Results.Add(new StepResult
+                    {
+                        Step = new ScenarioStep { Line = 0, Text = "no exceptions or errors in the Unity log during the run" },
+                        Ok = logErrors.Count == 0,
+                        Detail = logErrors.Count + (logErrors.Count > 0 ? ", the first: " + logErrors[0] : "")
+                    });
+                    // The violations of checks.log written during the run: any is a failure, unless the scenario said "allow violations".
+                    for (int v = violationsFrom; v < DevInspector.Written.Count; v++) report.Violations.Add(DevInspector.Written[v]);
+                    report.Results.Add(new StepResult
+                    {
+                        Step = new ScenarioStep { Line = 0, Text = "no violations in checks.log during the run" },
+                        Ok = report.Violations.Count == 0 || ViolationsAllowed,
+                        Detail = report.Violations.Count + (ViolationsAllowed ? " (allowed)" : "")
+                    });
                     Write(pictures, report.ToText());
                 }
             }

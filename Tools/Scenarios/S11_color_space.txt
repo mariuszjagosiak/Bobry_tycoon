@@ -1,0 +1,39 @@
+# The colours of the game: pictures to compare before (Linear) and after (Gamma) the change of the colour space of the project.
+# The pictures named cs_... are also written to Captures/ColorSpaceCheck as before_linear_... or after_gamma_..., by the colour space the project has now.
+# Run it once in Gamma (after_); to get before_ pictures run it again with Color Space = Linear (Project Settings, Player).
+reset save
+zoom out
+wait 1
+expect whole map
+screenshot cs_whole_map_no_grid
+focus beaverhome
+screenshot cs_start_house
+focus lodge
+tap lodge
+expect lodge screen
+set beavers 1
+wait 1
+screenshot cs_lodge_initial_state
+set level 3
+set beavers 21
+wait 1
+expect beaver houses == 5
+screenshot cs_lodge_five_burrows
+close lodge
+tap button:Market
+wait 1
+expect shown window == MarketPanel
+screenshot cs_market_window
+close window
+tap button:Orders
+wait 1
+expect shown window == OrdersPanel
+screenshot cs_orders_window
+close window
+tap button:Quests
+wait 1
+expect shown window == QuestPanel
+screenshot cs_quests_window
+close window
+wait 1
+expect shown window == none

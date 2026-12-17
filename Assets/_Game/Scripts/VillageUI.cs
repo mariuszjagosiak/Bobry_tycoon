@@ -38,9 +38,10 @@ namespace BeaverTown
         readonly List<Puff> puffs = new List<Puff>();
         TMP_Text beaversText, housesText;
         RectTransform lodgeBox;
+        Image lodgeBackground;
         int housesShown;
         readonly CameraBookmark bookmark = new CameraBookmark();
-        static Sprite puffSprite;
+        static Sprite puffSprite, shadowSprite;
 
         class Puff
         {
@@ -49,9 +50,11 @@ namespace BeaverTown
         }
         TMP_Text sourceText;
         TMP_Text plotTitle, plotAbout, plotStatus;
-        readonly List<TMP_Text> chamberStates = new List<TMP_Text>();
+        readonly List<TMP_Text> chamberNeeds = new List<TMP_Text>(); // the line of a sign that says what opens the building (empty when it is open)
+        readonly List<Image> chamberSigns = new List<Image>();
+        readonly List<TMP_Text> chamberNames = new List<TMP_Text>();
         readonly List<Image> chamberPlates = new List<Image>();
-        readonly List<Image> chamberLocks = new List<Image>(); // the padlock of a chamber that is not open
+        readonly List<Image> chamberLocks = new List<Image>(); // the small padlock on the sign of a chamber that is not open
         Button buildButton;
         readonly List<Line> lines = new List<Line>();
         readonly List<TMP_Text> questTitles = new List<TMP_Text>();
@@ -141,11 +144,174 @@ namespace BeaverTown
         }
 
 #if UNITY_EDITOR || UNITY_ENABLE_CHECKS
+        public Image DevBackground => lodgeBackground;
+        public Image DevBuilding(int i) => i >= 0 && i < chamberPlates.Count ? chamberPlates[i] : null;
+        public Image DevBurrow(int i) => i >= 0 && i < houseImages.Count ? houseImages[i] : null;
+
+        readonly List<GameObject> isolated = new List<GameObject>();
+
+        /// <summary>Scenarios: everything on the Great Lodge screen but one picture is switched off (on) or back on (off), to measure its colours.</summary>
+        public void DevIsolate(bool on, Image keep)
+        {
+            if (lodgeBox == null) return;
+            if (!on)
+            {
+                foreach (GameObject g in isolated) if (g != null) g.SetActive(true);
+                isolated.Clear();
+                return;
+            }
+            foreach (Transform child in lodgeBox)
+                if (child.gameObject.activeSelf && child.gameObject != keep.gameObject) { child.gameObject.SetActive(false); isolated.Add(child.gameObject); }
+        }
+
+        /// <summary>
+        /// Scenarios: how many things on the Great Lodge screen are wrong: a text that does not lie wholly on its own plate (the plate of its building, the title, the numbers,
+        /// the button) or wholly on the screen, and plates that cover each other. It must be 0.
+        /// </summary>
+        // The board of a sign inside the box of its whole picture (on the screen).
+        static ScreenBox BoardOf(ScreenBox picture) => LodgeScreen.SignBoard(picture);
+
+        public int DevTextsOutside()
+        {
+            if (lodgeBox == null || !lodgePanel.activeInHierarchy) return 0;
+            int count = 0;
+            var screen = new ScreenBox(0f, 0f, Screen.width, Screen.height);
+            var corners = new Vector3[4];
+            foreach (TMP_Text t in lodgeBox.GetComponentsInChildren<TMP_Text>(false))
+            {
+                if (string.IsNullOrEmpty(t.text)) continue;
+                t.ForceMeshUpdate();
+                Bounds b = t.textBounds;
+                Vector3 low = t.transform.TransformPoint(b.min), high = t.transform.TransformPoint(b.max);
+                var box = new ScreenBox(low.x, low.y, high.x - low.x, high.y - low.y);
+                var holder = (RectTransform)t.transform.parent;
+                holder.GetWorldCorners(corners);
+                var own = new ScreenBox(corners[0].x, corners[0].y, corners[2].x - corners[0].x, corners[2].y - corners[0].y);
+                if (holder.name.StartsWith("Sign")) own = BoardOf(own); // the writing of a sign lies on its board, not on the post
+                if (!box.Inside(own) || !box.Inside(screen))
+                {
+                    count++;
+                    Debug.Log("Great Lodge screen: the text \"" + t.text + "\" leaves its plate or the screen");
+                }
+            }
+            var plates = new List<ScreenBox>();
+            foreach (Transform child in lodgeBox)
+            {
+                if (!child.gameObject.activeSelf || !(child.name.StartsWith("Sign") || child.name == "TitlePlate" || child.name == "NumbersPlate" || child.name == "BackButton")) continue;
+                ((RectTransform)child).GetWorldCorners(corners);
+                var plate = new ScreenBox(corners[0].x, corners[0].y, corners[2].x - corners[0].x, corners[2].y - corners[0].y);
+                plates.Add(child.name.StartsWith("Sign") ? BoardOf(plate) : plate);
+            }
+            for (int i = 0; i < plates.Count; i++)
+                for (int j = i + 1; j < plates.Count; j++)
+                    if (plates[i].Overlaps(plates[j])) count++;
+            return count;
+        }
+
         public bool DevLodgeOpen => lodgePanel != null && lodgePanel.activeInHierarchy;
-        public int DevChambers => chamberStates.Count;
+        public int DevChambers => chamberNeeds.Count;
+        public int DevSignProblems => LodgeScreen.SignProblems(Places(false), Places(true), OpenFlags());
+        /// <summary>Buildings that are drawn although they are closed (it must be 0).</summary>
+        public int DevLockedDrawn
+        {
+            get
+            {
+                int count = 0;
+                bool[] open = OpenFlags();
+                for (int i = 0; i < chamberPlates.Count && i < open.Length; i++) if (!open[i] && chamberPlates[i].gameObject.activeSelf) count++;
+                return count;
+            }
+        }
+        /// <summary>The small padlocks on the boards of the signs that are shown.</summary>
+        public int DevSignPadlocks
+        {
+            get
+            {
+                int count = 0;
+                foreach (Image p in chamberLocks) if (p.gameObject.activeSelf) count++;
+                return count;
+            }
+        }
+        public int DevOpenBuildings { get { int n = 0; foreach (bool o in OpenFlags()) if (o) n++; return n; } }
+
+        public string DevSignNeed(int i) => i >= 0 && i < chamberNeeds.Count ? chamberNeeds[i].text : null;
+        public int DevPadlocksOnBuildings
+        {
+            get
+            {
+                int count = 0;
+                if (lodgeBox != null) foreach (Transform child in lodgeBox) if (child.name.StartsWith("ChamberLock")) count++; // the padlocks are on the signs, not on the screen
+                return count;
+            }
+        }
+        public int DevSigns => chamberSigns.Count;
+        /// <summary>The two lines of the numbers plate, "|" between.</summary>
+        public string DevNumbers => beaversText == null ? "" : beaversText.text + "|" + housesText.text;
+        /// <summary>Open buildings that have a sign board over a visible part of them (4 reference pixels of margin); it must be 0.</summary>
+        public int DevSignsCoverBuildings
+        {
+            get
+            {
+                int count = 0;
+                bool[] open = OpenFlags();
+                ScreenBox[] signs = LodgeScreen.Signs(Places(false), Places(true), OpenFlags());
+                LodgePlace[] places = Places(false);
+                for (int i = 0; i < open.Length && i < places.Length; i++)
+                {
+                    if (!open[i]) continue;
+                    ScreenBox own = LodgeScreen.Box(places[i]);
+                    var wide = new ScreenBox(own.X - 4f, own.Y - 4f, own.Width + 8f, own.Height + 8f);
+                    for (int j = 0; j < signs.Length; j++) if (wide.Overlaps(LodgeScreen.SignBoard(signs[j]))) count++;
+                }
+                return count;
+            }
+        }
+        /// <summary>Buttons of the dev panel that touch the plate of the numbers (it must be 0).</summary>
+        public int DevToolsOverNumbers
+        {
+            get
+            {
+                if (lodgeBox == null || !lodgePanel.activeInHierarchy) return 0;
+                Transform plate = lodgeBox.Find("NumbersPlate");
+                if (plate == null) return 0;
+                var corners = new Vector3[4];
+                ((RectTransform)plate).GetWorldCorners(corners);
+                var numbers = new Rect(corners[0].x, corners[0].y, corners[2].x - corners[0].x, corners[2].y - corners[0].y);
+                int count = 0;
+                foreach (Button b in FindObjectsByType<Button>())
+                {
+                    if (b.name != "DevButton" && b.name != "HideUiButton" && b.name != "ScenariosButton") continue;
+                    ((RectTransform)b.transform).GetWorldCorners(corners);
+                    if (numbers.Overlaps(new Rect(corners[0].x, corners[0].y, corners[2].x - corners[0].x, corners[2].y - corners[0].y))) count++;
+                }
+                return count;
+            }
+        }
+        /// <summary>What the signs say that opens the buildings, one after the other, "|" between; empty for an open building.</summary>
+        public string DevNeeds
+        {
+            get
+            {
+                var parts = new List<string>();
+                foreach (TMP_Text n in chamberNeeds) parts.Add(n.text);
+                return string.Join("|", parts);
+            }
+        }
+        /// <summary>The signs of open buildings that say what opens them plus the signs of closed ones that do not (it must be 0).</summary>
+        public int DevWrongNeeds
+        {
+            get
+            {
+                int wrong = 0;
+                List<ChamberDef> chambers = VillageDefaults.Chambers();
+                for (int i = 0; i < chamberNeeds.Count && i < chambers.Count; i++)
+                    if ((LodgeScreen.StateOf(chambers[i], village.PlayerLevel, village.LandPercent) == LodgeScreen.Lock.Open) != (chamberNeeds[i].text.Length == 0)) wrong++;
+                return wrong;
+            }
+        }
         public int DevHouses => lodgePanel != null && lodgePanel.activeInHierarchy ? houseImages.FindAll(h => h.gameObject.activeSelf).Count : 0;
         public bool DevConstruction => constructionPanel != null && constructionPanel.activeInHierarchy;
-        public List<KeyValuePair<string, ScreenBox>> DevScreenBoxes => LodgeScreen.Boxes(DevHouses);
+        public List<KeyValuePair<string, ScreenBox>> DevScreenBoxes => LodgeScreen.Boxes(Places(false), Places(true), DevHouses);
         public string DevSourcePanel => sourcePanel != null && sourcePanel.activeInHierarchy && sourceText != null ? sourceText.text : "";
 #endif
 
@@ -236,6 +402,8 @@ namespace BeaverTown
             Camera view = Camera.main;
             if (view != null && !lodgePanel.activeSelf) bookmark.Save(view.transform.position.x, view.transform.position.y, view.orthographicSize);
             IsOpen = true;
+            if (trips == null) trips = FindAnyObjectByType<TripManager>();
+            EnsureLodgeBuilt();
             lodgePanel.SetActive(true);
             foreach (Image h in houseImages) h.gameObject.SetActive(false); // every house of the entry comes with dust
             housesShown = -1;
@@ -263,49 +431,224 @@ namespace BeaverTown
         void BuildLodgePanel(Transform canvas)
         {
             var middle = new Vector2(0.5f, 0.5f);
-            RectTransform back = UiKit.MakeImage("LodgeDim", canvas, new Color(0.13f, 0.2f, 0.19f, 1f), Vector2.zero, middle, Vector2.zero, true);
+            // The bars at the sides of a screen of another shape: the dark of the wall.
+            RectTransform back = UiKit.MakeImage("LodgeDim", canvas, new Color(0.1f, 0.06f, 0.04f, 1f), Vector2.zero, middle, Vector2.zero, true);
             UiKit.Stretch(back);
             back.gameObject.SetActive(false);
             lodgePanel = back.gameObject;
-            // The screen itself keeps the size of the reference canvas whatever the shape of the phone; its name is the one the window checks look for.
-            Transform box = UiKit.MakeImage("LodgeScreen", lodgePanel.transform, Color.clear, new Vector2(LodgeScreen.Width, LodgeScreen.Height), middle, Vector2.zero, false);
-            Text(box, "Title", (int)LodgeScreen.TitleFont, LodgeScreen.Title(), Centre).text = Texts.Get("lodge.title");
-            List<ChamberDef> chambers = VillageDefaults.Chambers();
-            for (int i = 0; i < chambers.Count; i++)
-            {
-                ScreenBox tile = LodgeScreen.Tile(i);
-                string key = "chamber." + chambers[i].id;
-                Image plate = UiKit.MakePicture("Building" + i, box, UiSkin.PlainWindow, new Vector2(tile.Width, tile.Height), Centre(tile), 30f, true);
-                var button = plate.gameObject.AddComponent<Button>();
-                button.targetGraphic = plate;
-                int index = i;
-                button.onClick.AddListener(() => OpenBuilding(index));
-                chamberPlates.Add(plate);
-                Text(plate.transform, "Name" + i, LodgeScreen.NameFont, new Vector2(tile.Width - 40f, 90f), new Vector2(0f, 60f)).text = Texts.Get(key);
-                chamberStates.Add(Text(plate.transform, "State" + i, LodgeScreen.StateFont, new Vector2(tile.Width - 40f, 90f), new Vector2(0f, -50f)));
-                chamberLocks.Add(UiKit.MakePicture("ChamberLock" + i, plate.transform, UiSkin.Padlock, new Vector2(52f, 62f), new Vector2(tile.Width * 0.5f - 52f, tile.Height * 0.5f - 62f)));
-            }
-            Btn(box, "BackButton", Texts.Get("lodge.back"), ButtonSkin.Brown, new Vector2(LodgeScreen.BackWidth, LodgeScreen.BackHeight), Centre(LodgeScreen.Back()), 54, out _)
-                .onClick.AddListener(CloseLodge);
-            // Dark letters on a paper plate, as on the windows: no outline, a strong contrast.
-            UiKit.MakePicture("BeaversPlate", box, UiSkin.PlainWindow, new Vector2(LodgeScreen.LabelWidth, LodgeScreen.LabelHeight), Centre(LodgeScreen.Beavers()), 20f);
-            UiKit.MakePicture("HousesPlate", box, UiSkin.PlainWindow, new Vector2(LodgeScreen.LabelWidth, LodgeScreen.LabelHeight), Centre(LodgeScreen.Houses()), 20f);
-            beaversText = Text(box, "Beavers", (int)LodgeScreen.LabelFont, LodgeScreen.Beavers(), Centre);
-            housesText = Text(box, "Houses", (int)LodgeScreen.LabelFont, LodgeScreen.Houses(), Centre);
-            lodgeBox = (RectTransform)box;
-            Sprite house = VillageVisuals.HousePicture(1f);
-            for (int i = 0; i < BaseLayout.MaxHouses; i++)
-            {
-                ScreenBox slot = LodgeScreen.House(i);
-                Image picture = UiKit.MakePicture("BeaverHouse" + i, box, house, new Vector2(slot.Width, slot.Height), Centre(slot));
-                picture.raycastTarget = false; // the houses are not tappable
-                picture.gameObject.SetActive(false);
-                houseImages.Add(picture);
-            }
+            // The screen keeps the size of the reference canvas whatever the shape of the phone (made smaller to fit); its name is the one the window checks look for.
+            lodgeBox = UiKit.MakeImage("LodgeScreen", lodgePanel.transform, Color.clear, new Vector2(LodgeScreen.Width, LodgeScreen.FrameHeight), middle, Vector2.zero, false);
         }
 
-        static TMP_Text Text(Transform parent, string name, int size, ScreenBox box, System.Func<ScreenBox, Vector2> centre) =>
-            Text(parent, name, size, new Vector2(box.Width, box.Height), centre(box));
+        LodgePlace[] Places(bool burrows)
+        {
+            GameBalanceData balance = trips != null ? trips.Balance : null;
+            LodgePlace[] own = balance == null ? null : burrows ? balance.lodgeBurrows : balance.lodgeBuildings;
+            return own != null && own.Length > 0 ? own : burrows ? LodgeLayout.Burrows() : LodgeLayout.Buildings();
+        }
+
+        // The picture of a thing without its empty margin, bottom centre as the pivot. Cached.
+        readonly Dictionary<string, Sprite> cropped = new Dictionary<string, Sprite>();
+
+        Sprite Crop(string name, out float aspect)
+        {
+            aspect = 1f;
+            if (!cropped.TryGetValue(name, out Sprite sprite))
+            {
+                Texture2D texture = SmoothSprites.Load(SmoothSprites.LodgeFolder, name);
+                if (texture != null)
+                {
+                    byte[] alpha = SmoothSprites.Alpha(texture);
+                    var rect = new Rect(0f, 0f, texture.width, texture.height);
+                    if (alpha != null && SpriteCuts.TryBox(alpha, texture.width, texture.height, 0, texture.width, 40, out PixelBox box)) rect = new Rect(box.X, box.Y, box.Width, box.Height);
+                    sprite = Sprite.Create(texture, rect, new Vector2(0.5f, 0f), 100f, 0, SpriteMeshType.FullRect);
+                }
+                cropped[name] = sprite;
+            }
+            if (sprite != null) aspect = sprite.rect.height / sprite.rect.width;
+            return sprite;
+        }
+
+        // A soft black ellipse: the shadow under a building or a burrow (its colour is set where it is used).
+        static Sprite ShadowSprite()
+        {
+            if (shadowSprite != null) return shadowSprite;
+            const int w = 64, h = 16;
+            var texture = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    float dx = (x + 0.5f - w * 0.5f) / (w * 0.5f), dy = (y + 0.5f - h * 0.5f) / (h * 0.5f);
+                    float soft = Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy));
+                    texture.SetPixel(x, y, new Color(0f, 0f, 0f, soft * soft * (3f - 2f * soft)));
+                }
+            texture.Apply();
+            shadowSprite = Sprite.Create(texture, new Rect(0f, 0f, w, h), new Vector2(0.5f, 0.5f), 100f);
+            return shadowSprite;
+        }
+
+        // A picture standing on its feet (the bottom centre) at the place, with its shadow behind it.
+        Image Stand(Transform parent, string name, LodgePlace place, bool tappable, out ScreenBox where)
+        {
+            Sprite sprite = Crop(place.picture, out float aspect);
+            where = LodgeScreen.Box(place, sprite != null ? aspect : place.aspect);
+            float feetX = LodgeScreen.FeetX(place), feetY = LodgeScreen.FeetY(place), width = place.width * LodgeScreen.Width;
+            Image shadow = UiKit.MakePicture(name + "Shadow", parent, ShadowSprite(), new Vector2(width * LodgeScreen.ShadowWidth, width * LodgeScreen.ShadowHeight), new Vector2(feetX, feetY));
+            shadow.raycastTarget = false;
+            shadow.color = new Color(0f, 0f, 0f, LodgeScreen.ShadowAlpha);
+            Image picture = UiKit.MakePicture(name, parent, sprite, new Vector2(where.Width, where.Height), Vector2.zero, 0f, tappable);
+            if (sprite == null) picture.color = new Color(0.5f, 0.35f, 0.2f, 1f); // the picture is missing: a plain block
+            RectTransform rect = picture.rectTransform;
+            rect.pivot = new Vector2(0.5f, 0f);
+            rect.anchoredPosition = new Vector2(feetX, feetY);
+            if (tappable && sprite != null && sprite.texture.isReadable) picture.alphaHitTestMinimumThreshold = 0.1f; // only the building, not its empty corners
+            return picture;
+        }
+
+        // Under the screen: the same picture covering the whole screen (the proportions kept, the edges cut), blurred a lot and 40 percent darker.
+        // The sharp 16:9 picture with everything on it stands over it in the middle. The blur is made on the graphics card: the picture is
+        // shrunk in steps of one half (each step averages 2 x 2 pixels), so nothing has to be readable.
+        void BuildBackdrop(Texture2D source)
+        {
+            // The object is made with its RawImage at once: a component cannot be removed and another added in the same frame.
+            var go = new GameObject("LodgeBackdrop", typeof(RectTransform), typeof(RawImage));
+            go.transform.SetParent(lodgePanel.transform, false);
+            var rect = (RectTransform)go.transform;
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.sizeDelta = Vector2.zero;
+            rect.SetSiblingIndex(0); // the bottom layer
+            var fitter = go.AddComponent<AspectRatioFitter>();
+            fitter.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent; // as big as it takes to cover the whole screen
+            fitter.aspectRatio = LodgeLayout.BackgroundAspect;
+            var image = go.GetComponent<RawImage>();
+            image.raycastTarget = false;
+            if (source == null) { image.color = new Color(0.1f, 0.06f, 0.04f, 1f); return; }
+            int w = source.width, h = source.height;
+            Texture current = source;
+            RenderTexture last = null;
+            while (w > 56)
+            {
+                w = Mathf.Max(1, w / 2);
+                h = Mathf.Max(1, h / 2);
+                var next = new RenderTexture(w, h, 0, RenderTextureFormat.ARGB32) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+                Graphics.Blit(current, next);
+                if (last != null) { last.Release(); Destroy(last); }
+                last = next;
+                current = next;
+            }
+            image.texture = last;
+            image.color = new Color(0.6f, 0.6f, 0.6f, 1f); // 40 percent darker
+        }
+
+        // A sign's text is as big as its design says (more on a small screen), shrinks to fit the board, but never under the least size.
+        static void SignFont(TMP_Text text, float design, float least)
+        {
+            float size = Mathf.Max(design, least);
+            text.enableAutoSizing = true;
+            text.fontSizeMax = size;
+            text.fontSizeMin = least;
+            if (text.fontSize < least) text.fontSize = size;
+        }
+
+        // Which buildings are open at the level of the player.
+        bool[] OpenFlags()
+        {
+            List<ChamberDef> chambers = VillageDefaults.Chambers();
+            var open = new bool[chambers.Count];
+            for (int i = 0; i < open.Length; i++) open[i] = village != null && LodgeScreen.StateOf(chambers[i], village.PlayerLevel, village.LandPercent) == LodgeScreen.Lock.Open;
+            return open;
+        }
+
+        // The name of a sign: in the middle of the board when it stands alone, in the upper line when the writing of what opens the building is under it.
+        static float NameMiddle(bool open)
+        {
+            ScreenBox field = LodgeScreen.SignField();
+            return field.Y + field.Height * 0.5f - LodgeScreen.SignHeight * 0.5f + (open ? 0f : field.Height * 0.5f - 14.5f);
+        }
+
+        void EnsureLodgeBuilt()
+        {
+            if (houseImages.Count > 0) return;
+            Transform box = lodgeBox;
+            // The background: the whole picture with its proportions, at the width of the screen.
+            Texture2D bgTexture = SmoothSprites.Load(SmoothSprites.LodgeFolder, LodgeLayout.Background);
+            Image bg = UiKit.MakePicture("LodgeBackground", box, bgTexture == null ? null : Sprite.Create(bgTexture, new Rect(0f, 0f, bgTexture.width, bgTexture.height), new Vector2(0.5f, 0.5f), 100f),
+                                         new Vector2(LodgeScreen.Width, LodgeScreen.Height), Vector2.zero);
+            bg.raycastTarget = false;
+            if (bgTexture == null) bg.color = new Color(0.25f, 0.17f, 0.1f, 1f);
+            lodgeBackground = bg;
+            BuildBackdrop(bgTexture);
+
+            List<ChamberDef> chambers = VillageDefaults.Chambers();
+            LodgePlace[] buildings = Places(false), burrows = Places(true);
+            // From the top of the picture down: a thing lower on the screen is nearer and is drawn later.
+            var order = new List<LodgePlace>(buildings);
+            order.AddRange(burrows);
+            order = LodgeScreen.DrawOrder(order);
+            var burrowImages = new Image[burrows.Length];
+            var buildingImages = new Image[buildings.Length];
+            foreach (LodgePlace place in order)
+            {
+                int b = System.Array.IndexOf(buildings, place);
+                if (b >= 0 && b < chambers.Count)
+                {
+                    int index = b;
+                    buildingImages[b] = Stand(box, "Building" + b, place, true, out ScreenBox _);
+                    var button = buildingImages[b].gameObject.AddComponent<Button>();
+                    button.targetGraphic = buildingImages[b];
+                    button.transition = Selectable.Transition.None;
+                    button.onClick.AddListener(() => OpenBuilding(index));
+                    continue;
+                }
+                int r = System.Array.IndexOf(burrows, place);
+                if (r < 0) continue;
+                burrowImages[r] = Stand(box, "Burrow" + r, place, false, out ScreenBox _);
+                burrowImages[r].gameObject.SetActive(false);
+            }
+            houseImages.AddRange(burrowImages); // in the order of the places, not of the drawing
+            // The signs of the buildings: wooden signs on a post, as on the map, standing on the ground in front of each building, beside its door.
+            // An open building says its name; a closed one also what opens it, with a small padlock on the board.
+            ScreenBox[] signs = LodgeScreen.Signs(buildings, burrows, OpenFlags());
+            for (int i = 0; i < buildings.Length && i < chambers.Count; i++)
+            {
+                ScreenBox pic = signs[i];
+                Image sign = UiKit.MakePicture("Sign" + i, box, UiSkin.Sign, new Vector2(pic.Width, pic.Height), Centre(pic), 0f);
+                sign.raycastTarget = true;
+                int index = i;
+                var tap = sign.gameObject.AddComponent<Button>();
+                tap.targetGraphic = sign;
+                tap.transition = Selectable.Transition.None;
+                tap.onClick.AddListener(() => OpenBuilding(index));
+                ScreenBox field = LodgeScreen.SignField();
+                float middle = field.Y + field.Height * 0.5f - pic.Height * 0.5f; // the middle of the writing, from the middle of the picture
+                var name = UiKit.MakeText("Name" + i, sign.transform, Texts.Get("chamber." + chambers[i].id), LodgeScreen.SignNameFont, UiKit.Ink, new Vector2(field.Width, 28f),
+                    new Vector2(0.5f, 0.5f), new Vector2(0f, NameMiddle(false)), TextAnchor.MiddleCenter, true);
+                name.textWrappingMode = TextWrappingModes.NoWrap;
+                var need = UiKit.MakeText("Need" + i, sign.transform, "", LodgeScreen.SignNeedFont, UiKit.Ink, new Vector2(field.Width, 46f),
+                    new Vector2(0.5f, 0.5f), new Vector2(0f, middle - 13.5f), TextAnchor.MiddleCenter, true); // "Finish Willow Bend" may take two lines
+                chamberNeeds.Add(need);
+                chamberNames.Add(name);
+                chamberSigns.Add(sign);
+                chamberPlates.Add(buildingImages[i]);
+                ScreenBox lockBox = SignLock.Box(pic.Width, pic.Height);
+                Image padlock = UiKit.MakePicture("ChamberLock" + i, sign.transform, UiSkin.Padlock, new Vector2(lockBox.Width, lockBox.Height),
+                    new Vector2(lockBox.X + lockBox.Width * 0.5f, lockBox.Y + lockBox.Height * 0.5f - pic.Height * 0.5f));
+                padlock.raycastTarget = false;
+                chamberLocks.Add(padlock);
+            }
+            // Dark letters on paper plates, as on the windows: no outline, a strong contrast.
+            Image titlePlate = UiKit.MakePicture("TitlePlate", box, UiSkin.PlainWindow, new Vector2(LodgeScreen.TitleWidth, LodgeScreen.TitleHeight), Centre(LodgeScreen.Title()), 24f);
+            titlePlate.raycastTarget = false;
+            Text(titlePlate.transform, "Title", (int)LodgeScreen.TitleFont, new Vector2(LodgeScreen.TitleWidth - 40f, LodgeScreen.TitleHeight - 24f), Vector2.zero).text = Texts.Get("lodge.title");
+            Btn(box, "BackButton", Texts.Get("lodge.back"), ButtonSkin.Brown, new Vector2(LodgeScreen.BackWidth, LodgeScreen.BackHeight), Centre(LodgeScreen.Back()), 54, out _)
+                .onClick.AddListener(CloseLodge);
+            Image numbersPlate = UiKit.MakePicture("NumbersPlate", box, UiSkin.PlainWindow, new Vector2(LodgeScreen.NumbersWidth, LodgeScreen.NumbersHeight), Centre(LodgeScreen.Numbers()), 24f);
+            numbersPlate.raycastTarget = false;
+            ScreenBox numbers = LodgeScreen.Numbers();
+            ScreenBox l1 = LodgeScreen.BeaversLine(), l2 = LodgeScreen.HousesLine();
+            beaversText = Text(numbersPlate.transform, "Beavers", (int)LodgeScreen.NumbersFont, new Vector2(l1.Width, l1.Height), Centre(l1) - Centre(numbers));
+            housesText = Text(numbersPlate.transform, "Houses", (int)LodgeScreen.NumbersFont, new Vector2(l2.Width, l2.Height), Centre(l2) - Centre(numbers));
+        }
 
         void OpenBuilding(int index)
         {
@@ -332,29 +675,46 @@ namespace BeaverTown
                 LodgeScreen.Lock state = LodgeScreen.StateOf(chambers[i], level, land);
                 bool open = state == LodgeScreen.Lock.Open;
                 chamberLocks[i].gameObject.SetActive(!open);
-                chamberPlates[i].color = open ? Color.white : new Color(0.55f, 0.55f, 0.55f, 1f); // a closed building is dim
-                chamberStates[i].text = Paint(open, open ? Texts.Get("lodge.unlocked")
-                    : state == LodgeScreen.Lock.Level ? Texts.Get("lodge.lockedLevel", chambers[i].playerLevel) : Texts.Get("lodge.locked"));
+                chamberPlates[i].gameObject.SetActive(open); // a closed building is not drawn at all: only its sign stands there
+                chamberSigns[i].color = open ? Color.white : new Color(Readability.SignLockedTint, Readability.SignLockedTint, Readability.SignLockedTint, 1f);
+                chamberNeeds[i].text = open ? "" : state == LodgeScreen.Lock.Level ? Texts.Get("lodge.lockedLevel", chambers[i].playerLevel) : Texts.Get("lodge.lockedLand");
+                // One line (the name) of an open sign stands in the middle of the board; two lines (a closed one) share it.
+                ((RectTransform)chamberNames[i].transform).anchoredPosition = new Vector2(0f, NameMiddle(open));
             }
+            // The signs: a closed building's stands where the building would, an open building's beside it.
+            ScreenBox[] signs = LodgeScreen.Signs(Places(false), Places(true), OpenFlags());
+            for (int i = 0; i < chambers.Count && i < signs.Length; i++) chamberSigns[i].rectTransform.anchoredPosition = Centre(signs[i]);
             // The screen is laid out for 1920 x 1080 and made smaller when the phone shows less (a long, low screen): all of it is always seen.
             var area = ((RectTransform)lodgePanel.transform).rect;
-            float fit = Mathf.Min(1f, area.width / LodgeScreen.Width, area.height / LodgeScreen.Height);
-            if (fit > 0f) lodgeBox.localScale = new Vector3(fit, fit, 1f);
+            float fit = Mathf.Min(area.width / LodgeScreen.Width, area.height / LodgeScreen.FrameHeight);
+            if (fit > 0f)
+            {
+                lodgeBox.localScale = new Vector3(fit, fit, 1f);
+                // The letters of the signs never get smaller than 22 pixels of the screen (a canvas unit is fit x the scale of the canvas pixels); the sign is big enough for that.
+                float pixelsPerUnit = fit * Screen.width / Mathf.Max(1f, area.width);
+                float least = Mathf.Ceil(LodgeScreen.SignMinPixels / Mathf.Max(0.01f, pixelsPerUnit) * 10f) / 10f + 0.2f;
+                for (int i = 0; i < chamberNames.Count; i++)
+                {
+                    SignFont(chamberNames[i], LodgeScreen.SignNameFont, least);
+                    SignFont(chamberNeeds[i], LodgeScreen.SignNeedFont, least);
+                }
+            }
             if (trips == null) trips = FindAnyObjectByType<TripManager>();
             int beavers = trips != null && trips.Logic != null ? trips.Logic.Beavers.Count : 0;
             int houses = BaseLayout.Houses(beavers, trips != null ? trips.BeaversPerHouse : 5);
+            int shownBurrows = Mathf.Min(houses, houseImages.Count); // the places there are
             beaversText.text = Texts.Get("lodge.beavers", beavers);
-            housesText.text = Texts.Get("lodge.houses", houses);
-            if (houses != housesShown)
+            housesText.text = Texts.Get("lodge.houses", shownBurrows); // the burrows that are drawn (at most the places there are), not the houses the beavers would need
+            if (shownBurrows != housesShown)
             {
                 for (int i = 0; i < houseImages.Count; i++)
                 {
-                    bool shows = i < houses;
+                    bool shows = i < shownBurrows;
                     bool isNew = shows && !houseImages[i].gameObject.activeSelf;
                     houseImages[i].gameObject.SetActive(shows);
-                    if (isNew) SpawnDust(LodgeScreen.House(i), (RectTransform)houseImages[i].transform.parent);
+                    if (isNew) SpawnDust(LodgeScreen.Box(Places(true)[i], houseImages[i].rectTransform.rect.height / Mathf.Max(1f, houseImages[i].rectTransform.rect.width)), lodgeBox);
                 }
-                housesShown = houses;
+                housesShown = shownBurrows;
             }
         }
 

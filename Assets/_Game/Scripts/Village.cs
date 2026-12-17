@@ -418,17 +418,10 @@ namespace BeaverTown
         }
     }
 
-    /// <summary>
-    /// Where the base stands, and the houses of the beavers (no Unity code). Map pixels, rows counted downwards. The plots and the sources
-    /// are in VillageDefaults (one list with their squares of the grid); the houses of the beavers follow the number of beavers.
-    /// </summary>
+    /// <summary>How many houses of the beavers there are, and the rectangles of signs on the map.</summary>
     public static class BaseLayout
     {
-        public const int MaxHouses = 12, Columns = 4;
-        /// <summary>The distance of the places of the houses (map pixels): a house is 237 wide and 215 high, with room for the variation.</summary>
-        public const float ColumnPitch = 300f, RowPitch = 260f;
-        /// <summary>A house is up to this much bigger or smaller, and up to this many pixels away from its place.</summary>
-        public const float ScaleSpread = 0.05f, JitterPixels = 10f;
+        public const int MaxHouses = 12;
 
         /// <summary>Houses of the beavers: ceil(beavers / perHouse), at least the first one, at most MaxHouses.</summary>
         public static int Houses(int beavers, int perHouse)
@@ -436,30 +429,6 @@ namespace BeaverTown
             int per = Math.Max(1, perHouse);
             int houses = (Math.Max(0, beavers) + per - 1) / per;
             return Math.Min(MaxHouses, Math.Max(1, houses));
-        }
-
-        /// <summary>One place of a house: the shift from the first house (feet), and its scale.</summary>
-        public struct HouseSlot { public float Dx, Dy, Scale; }
-
-        static float Noise(int index, int salt)
-        {
-            double v = Math.Sin(index * 12.9898 + salt * 78.233) * 43758.5453;
-            return (float)(v - Math.Floor(v));
-        }
-
-        /// <summary>
-        /// The fixed list of places, always in this order: the first is the first house itself, the others fill a block of four columns
-        /// to the left of it (away from the water) and then the rows below.
-        /// </summary>
-        public static HouseSlot Slot(int index)
-        {
-            if (index <= 0) return new HouseSlot { Scale = 1f };
-            return new HouseSlot
-            {
-                Dx = -(index % Columns) * ColumnPitch + (Noise(index, 1) * 2f - 1f) * JitterPixels,
-                Dy = (index / Columns) * RowPitch + (Noise(index, 2) * 2f - 1f) * JitterPixels,
-                Scale = 1f + (Noise(index, 3) * 2f - 1f) * ScaleSpread
-            };
         }
 
         /// <summary>A sign stands in the middle of its square at the bottom (VillageDefaults): its rectangle.</summary>
@@ -480,59 +449,203 @@ namespace BeaverTown
     }
 
     /// <summary>
-    /// The inside of the Great Lodge (no Unity code): one full screen, laid out for the reference canvas 1920 x 1080 from its middle, y upwards.
-    /// Four buildings in a row at the top, the houses of the beavers below, "Beavers" and "Houses" beside them, Back in the top left corner.
+    /// One thing on the picture of the Great Lodge: a building or a burrow. x is from the left and y from the TOP of the picture of the
+    /// background (parts of it), y is the bottom edge of the thing (where it stands), width is a part of the width of the background.
+    /// aspect is height / width of the visible part of the picture. All of it lives in GameBalance (lodgeBuildings, lodgeBurrows): move things there.
+    /// </summary>
+    [Serializable]
+    public class LodgePlace
+    {
+        public string id;
+        public string picture;
+        public float x, y, width, aspect;
+
+        public LodgePlace(string id, string picture, float x, float y, float width, float aspect)
+        {
+            this.id = id; this.picture = picture; this.x = x; this.y = y; this.width = width; this.aspect = aspect;
+        }
+    }
+
+    /// <summary>The places of the buildings and the burrows (the defaults of GameBalance), in the order they are used.</summary>
+    public static class LodgeLayout
+    {
+        public const string Background = "great_lodge_bg";
+        /// <summary>The picture of the background is 1672 x 941.</summary>
+        public const float BackgroundAspect = 1672f / 941f;
+
+        /// <summary>Academy, Workshop, Laboratory, Factory: the same order as VillageDefaults.Chambers.</summary>
+        public static LodgePlace[] Buildings() => new[]
+        {
+            new LodgePlace("academy", "academy", 0.141f, 0.523f, 0.154f, 0.864f),
+            new LodgePlace("workshop", "workshop", 0.359f, 0.491f, 0.144f, 0.822f),
+            new LodgePlace("laboratory", "laboratory", 0.610f, 0.519f, 0.155f, 0.930f),
+            new LodgePlace("factory", "factory", 0.849f, 0.495f, 0.165f, 0.660f)
+        };
+
+        /// <summary>The five places of the burrows, in the order they are built: the first burrow is place 1.</summary>
+        public static LodgePlace[] Burrows() => new[]
+        {
+            new LodgePlace("burrow1", "burrow_1", 0.335f, 0.797f, 0.143f, 0.561f),
+            new LodgePlace("burrow2", "burrow_3", 0.628f, 0.776f, 0.122f, 0.722f),
+            new LodgePlace("burrow3", "burrow_2", 0.153f, 0.744f, 0.071f, 1.345f),
+            new LodgePlace("burrow4", "burrow_1", 0.819f, 0.834f, 0.143f, 0.561f),
+            new LodgePlace("burrow5", "burrow_3", 0.230f, 0.946f, 0.122f, 0.722f)
+        };
+    }
+
+    /// <summary>
+    /// The inside of the Great Lodge (no Unity code): a screen of the reference canvas 1920 x 1080, from its middle, y upwards, drawn over the
+    /// background picture (the whole picture, with its proportions; a screen of another shape gets bars). Buildings, burrows and their
+    /// labels stand where LodgePlace says; Back, the title and the numbers are on plates over the wall.
     /// </summary>
     public static class LodgeScreen
     {
-        public const float Width = 1920f, Height = 1080f, Margin = 40f;
-        public const float TileWidth = 440f, TileHeight = 330f, TilePitch = 460f, TileY = 170f;
-        /// <summary>The letters on a building: at least 18 percent of its height.</summary>
-        public const int NameFont = 60, StateFont = 60;
-        public const float TitleY = 465f, TitleWidth = 700f, TitleHeight = 90f, TitleFont = 64f;
-        /// <summary>Back: at least 125 canvas units each way (48 dp on a phone), this far from the corner of the safe area.</summary>
+        public const float Width = 1920f, Margin = 40f;
+        public static float Height => Width / LodgeLayout.BackgroundAspect;
+        /// <summary>The window checks know the screen as 1920 x 1080.</summary>
+        public const float FrameHeight = 1080f;
+
+        public const float TitleY = 470f, TitleWidth = 640f, TitleHeight = 100f, TitleFont = 64f;
+        /// <summary>Back: at least 125 canvas units each way (48 dp on a phone), this far from the corner.</summary>
         public const float BackWidth = 240f, BackHeight = 130f, BackMargin = 50f, MinTouch = 125f;
-        public const float HouseWidth = 143f, HouseHeight = 130f, HousePitchX = 190f, HousePitchY = 160f, ClusterX = -250f, ClusterFeetY = -170f;
-        public const float LabelX = 520f, BeaversY = -200f, HousesY = -290f, LabelWidth = 620f, LabelHeight = 80f, LabelFont = 50f;
+        /// <summary>One plate in the top right corner holds both numbers, one line each; it keeps its distance from the edge of the screen and from the plate of the Factory.</summary>
+        public const float NumbersWidth = 400f, NumbersHeight = 140f, NumbersFont = 40f, NumbersEdge = 40f, NumbersLine = 56f, NumbersLineGap = 6f;
+        /// <summary>Two things count as covering each other only if they cover by more than this in both directions (the corners of a picture are empty).</summary>
+        public const float Allowed = 12f;
+        /// <summary>The shadow under a thing: ellipse 90 percent of its width, 8 percent as high, black at 35 percent.</summary>
+        public const float ShadowWidth = 0.9f, ShadowHeight = 0.08f, ShadowAlpha = 0.35f;
 
-        public static float TileX(int index) => (index - 1.5f) * TilePitch;
-        public static ScreenBox Tile(int index) => new ScreenBox(TileX(index) - TileWidth * 0.5f, TileY - TileHeight * 0.5f, TileWidth, TileHeight);
-        public static ScreenBox Title() => new ScreenBox(-TitleWidth * 0.5f, TitleY - TitleHeight * 0.5f, TitleWidth, TitleHeight);
-        public static ScreenBox Back() => new ScreenBox(-Width * 0.5f + BackMargin, Height * 0.5f - BackMargin - BackHeight, BackWidth, BackHeight);
-        public static ScreenBox Beavers() => new ScreenBox(LabelX - LabelWidth * 0.5f, BeaversY - LabelHeight * 0.5f, LabelWidth, LabelHeight);
-        public static ScreenBox Houses() => new ScreenBox(LabelX - LabelWidth * 0.5f, HousesY - LabelHeight * 0.5f, LabelWidth, LabelHeight);
+        public static float FeetX(LodgePlace p) => (p.x - 0.5f) * Width;
+        public static float FeetY(LodgePlace p) => (0.5f - p.y) * Height;
+        public static ScreenBox Box(LodgePlace p, float aspect) => new ScreenBox(FeetX(p) - p.width * Width * 0.5f, FeetY(p), p.width * Width, p.width * Width * aspect);
+        public static ScreenBox Box(LodgePlace p) => Box(p, p.aspect);
 
-        /// <summary>The place of a house on the screen: the 12 places of BaseLayout in four columns and three rows, with their small variation.</summary>
-        public static ScreenBox House(int index)
+        /// <summary>
+        /// The sign of a building: the wooden sign of the map (a board on a post), standing on the ground in front of the building, beside its door.
+        /// The picture is SignWidth x SignHeight, its post stands on the ground at the middle of its bottom edge.
+        /// </summary>
+        public const float SignWidth = 210f, SignHeight = SignWidth * 1100f / 1230f, SignMargin = 20f, SignGap = 20f;
+        public const int SignNameFont = 26, SignNeedFont = 24;
+        /// <summary>The smallest letters on a sign, in pixels of the screen (the minimum of the game).</summary>
+        public const float SignMinPixels = 22f;
+        /// <summary>The buttons of the dev panel (Dev, Hide UI, Scenarios) take the top right corner, 66 canvas pixels high; the numbers stand below them.</summary>
+        public const float ToolBarHeight = 66f, NumbersTop = 100f;
+
+        public static ScreenBox SignPicture(float footX, float footY) => new ScreenBox(footX - SignWidth * 0.5f, footY, SignWidth, SignHeight);
+        /// <summary>The board of a sign (what is seen of it above the post and where its writing is).</summary>
+        public static ScreenBox SignBoard(ScreenBox picture) => SignLock.Board(picture);
+        /// <summary>The writing field on the board, from the middle of the bottom edge of the picture (the foot).</summary>
+        public static ScreenBox SignField() => SignLock.Field(SignWidth, SignHeight);
+
+        static ScreenBox Frame() => new ScreenBox(-Width * 0.5f + SignMargin, -FrameHeight * 0.5f + SignMargin, Width - 2f * SignMargin, FrameHeight - 2f * SignMargin);
+
+        // A sign fits where its board is whole on the screen and covers no part of a building that is drawn (4 apart), a burrow (any of the places),
+        // the title, the Back button, the numbers, and keeps SignGap from every other sign. The building of a closed one is not drawn.
+        static bool SignFits(int index, ScreenBox picture, IList<LodgePlace> buildings, IList<LodgePlace> burrows, IList<bool> open, IList<ScreenBox> others)
         {
-            BaseLayout.HouseSlot s = BaseLayout.Slot(index);
-            int column = index % BaseLayout.Columns, row = index / BaseLayout.Columns;
-            float jitterX = s.Dx + column * BaseLayout.ColumnPitch, jitterY = s.Dy - row * BaseLayout.RowPitch;
-            float w = HouseWidth * s.Scale, h = HouseHeight * s.Scale;
-            float centre = ClusterX + (column - (BaseLayout.Columns - 1) * 0.5f) * HousePitchX + jitterX;
-            return new ScreenBox(centre - w * 0.5f, ClusterFeetY - row * HousePitchY - jitterY, w, h);
+            ScreenBox board = SignBoard(picture);
+            if (!board.Inside(Frame())) return false;
+            for (int i = 0; i < buildings.Count; i++)
+            {
+                if (!open[i]) continue; // not drawn
+                ScreenBox own = Box(buildings[i]);
+                if (new ScreenBox(own.X - 4f, own.Y - 4f, own.Width + 8f, own.Height + 8f).Overlaps(board)) return false; // no visible part of a drawn building is covered
+            }
+            foreach (LodgePlace burrow in burrows) if (Covers(board, Box(burrow))) return false;
+            if (Covers(board, Title()) || Covers(board, Back()) || Covers(board, Numbers())) return false;
+            var wide = new ScreenBox(board.X - SignGap, board.Y - SignGap, board.Width + 2f * SignGap, board.Height + 2f * SignGap);
+            foreach (ScreenBox other in others) if (wide.Overlaps(SignBoard(other))) return false;
+            return true;
         }
 
-        /// <summary>Everything on the screen with a name, for this many houses.</summary>
-        public static List<KeyValuePair<string, ScreenBox>> Boxes(int houses)
+        /// <summary>
+        /// The pictures of the signs, one for each building. A closed building has no picture: its sign stands where the building would, in the middle
+        /// of its base. An open building has its sign close to it, on one side of the door or the other and a little in front, where the sign fits.
+        /// </summary>
+        public static ScreenBox[] Signs(IList<LodgePlace> buildings, IList<LodgePlace> burrows, IList<bool> open)
+        {
+            var result = new ScreenBox[buildings.Count];
+            var placed = new List<ScreenBox>();
+            for (int i = 0; i < buildings.Count; i++) // the signs of the closed buildings stand where they stand: the open ones keep away from them
+                if (!open[i]) placed.Add(SignPicture(FeetX(buildings[i]), Box(buildings[i]).Y));
+            for (int i = 0; i < buildings.Count; i++)
+            {
+                ScreenBox own = Box(buildings[i]);
+                ScreenBox found = SignPicture(FeetX(buildings[i]), own.Y);
+                if (open[i])
+                {
+                    bool ok = false;
+                    for (float front = 0f; front <= 360f && !ok; front += 10f)
+                        for (float beside = 0f; beside <= own.Width * 0.5f + SignWidth + 120f && !ok; beside += 10f)
+                            foreach (float side in new[] { 1f, -1f })
+                            {
+                                ScreenBox candidate = SignPicture(FeetX(buildings[i]) + side * beside, own.Y - front);
+                                if (!SignFits(i, candidate, buildings, burrows, open, placed)) continue;
+                                found = candidate;
+                                ok = true;
+                                break;
+                            }
+                }
+                result[i] = found;
+                if (open[i]) placed.Add(found);
+            }
+            return result;
+        }
+
+        /// <summary>How many signs do not fit where they stand (it must be 0).</summary>
+        public static int SignProblems(IList<LodgePlace> buildings, IList<LodgePlace> burrows, IList<bool> open)
+        {
+            ScreenBox[] signs = Signs(buildings, burrows, open);
+            int count = 0;
+            for (int i = 0; i < signs.Length; i++)
+            {
+                var others = new List<ScreenBox>(signs);
+                others.RemoveAt(i);
+                if (!SignFits(i, signs[i], buildings, burrows, open, others)) count++;
+            }
+            return count;
+        }
+
+        public static ScreenBox Title() => new ScreenBox(-TitleWidth * 0.5f, TitleY - TitleHeight * 0.5f, TitleWidth, TitleHeight);
+        public static ScreenBox Back() => new ScreenBox(-Width * 0.5f + BackMargin, FrameHeight * 0.5f - BackMargin - BackHeight, BackWidth, BackHeight);
+        public static ScreenBox Numbers() => new ScreenBox(Width * 0.5f - NumbersEdge - NumbersWidth, FrameHeight * 0.5f - NumbersTop - NumbersHeight, NumbersWidth, NumbersHeight);
+        /// <summary>The line of "Beavers: N" (top) and of "Houses: M" (under it), inside the plate.</summary>
+        public static ScreenBox BeaversLine() { ScreenBox n = Numbers(); return new ScreenBox(n.X + 15f, n.YMax - NumbersLineGap - NumbersLine - 6f, n.Width - 30f, NumbersLine); }
+        public static ScreenBox HousesLine() { ScreenBox n = Numbers(); return new ScreenBox(n.X + 15f, n.Y + 6f + NumbersLineGap, n.Width - 30f, NumbersLine); }
+
+        /// <summary>Everything on the screen with a name, for this many burrows.</summary>
+        public static List<KeyValuePair<string, ScreenBox>> Boxes(IList<LodgePlace> buildings, IList<LodgePlace> burrows, int shown)
         {
             var list = new List<KeyValuePair<string, ScreenBox>>();
-            for (int i = 0; i < 4; i++) list.Add(new KeyValuePair<string, ScreenBox>("building " + i, Tile(i)));
+            foreach (LodgePlace b in buildings)
+            {
+                list.Add(new KeyValuePair<string, ScreenBox>("building " + b.id, Box(b)));
+            }
             list.Add(new KeyValuePair<string, ScreenBox>("title", Title()));
             list.Add(new KeyValuePair<string, ScreenBox>("back", Back()));
-            list.Add(new KeyValuePair<string, ScreenBox>("beavers", Beavers()));
-            list.Add(new KeyValuePair<string, ScreenBox>("houses", Houses()));
-            for (int i = 0; i < houses; i++) list.Add(new KeyValuePair<string, ScreenBox>("house " + i, House(i)));
+            list.Add(new KeyValuePair<string, ScreenBox>("numbers", Numbers()));
+            for (int i = 0; i < burrows.Count && i < shown; i++) list.Add(new KeyValuePair<string, ScreenBox>("burrow " + burrows[i].id, Box(burrows[i])));
             return list;
         }
+
+        public static bool Covers(ScreenBox a, ScreenBox b) =>
+            Math.Min(a.XMax, b.XMax) - Math.Max(a.X, b.X) > Allowed && Math.Min(a.YMax, b.YMax) - Math.Max(a.Y, b.Y) > Allowed;
 
         public static int Overlaps(IList<KeyValuePair<string, ScreenBox>> boxes)
         {
             int count = 0;
             for (int i = 0; i < boxes.Count; i++)
                 for (int j = i + 1; j < boxes.Count; j++)
-                    if (boxes[i].Value.Overlaps(boxes[j].Value)) count++;
+                    if (Covers(boxes[i].Value, boxes[j].Value)) count++;
             return count;
+        }
+
+        /// <summary>The things are drawn from the top of the picture down: a thing lower on the screen (bigger y from the top) is nearer to us.</summary>
+        public static List<LodgePlace> DrawOrder(IEnumerable<LodgePlace> things)
+        {
+            var list = new List<LodgePlace>(things);
+            list.Sort((a, b) => a.y.CompareTo(b.y));
+            return list;
         }
 
         public enum Lock { Open, Level, Locked }

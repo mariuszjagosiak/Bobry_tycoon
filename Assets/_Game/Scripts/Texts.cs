@@ -90,6 +90,7 @@ namespace BeaverTown
             { "lodge.unlocked", "Unlocked" },
             { "lodge.lockedLevel", "Reach level {0}" },
             { "lodge.locked", "Locked" },
+            { "lodge.lockedLand", "Finish Willow Bend" },
             { "lodge.back", "Back" },
             { "lodge.underConstruction", "Under construction" },
             { "lodge.beavers", "Beavers: {0}" },

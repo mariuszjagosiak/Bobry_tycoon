@@ -40,6 +40,8 @@ namespace BeaverTown
         public int FreeCount => logic.FreeCount;
 
         /// <summary>How many beavers share one house (the houses of the village follow the number of beavers).</summary>
+        public GameBalanceData Balance => balance;
+
         public int BeaversPerHouse => balance != null ? Mathf.Max(1, balance.beaversPerHouse) : 5;
 
 #if UNITY_EDITOR || UNITY_ENABLE_CHECKS

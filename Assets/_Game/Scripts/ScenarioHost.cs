@@ -72,6 +72,8 @@ namespace BeaverTown
                 case "close window": return CloseWindow(1);
                 case "close all": return CloseWindow(6);
                 case "close lodge": return CloseLodge();
+                case "measure lodge": driver.MeasureWanted = a[0].ToLowerInvariant(); return null;
+                case "allow violations": driver.ViolationsAllowed = true; return null;
                 case "focus": return Focus(a[0]);
                 case "advance time":
                     if (!ScenarioParser.TryParseSeconds(a[0], out double seconds)) return "'" + a[0] + "' is not a time";
@@ -323,6 +325,24 @@ namespace BeaverTown
                 case "window load": return Number(Need<TripWindows>().DevLoad);
                 case "source panel": return Need<VillageUI>().DevSourcePanel;
                 case "lodge screen": return Bool(Need<VillageUI>().DevLodgeOpen);
+                case "lodge background difference": return driver.Measured("background");
+                case "lodge building difference": return driver.Measured("building");
+                case "lodge burrow difference": return driver.Measured("burrow");
+                case "lodge texts outside": return Need<VillageUI>().DevTextsOutside().ToString(CultureInfo.InvariantCulture);
+                case "shown window": return ShownWindow();
+                case "lodge signs": return Need<VillageUI>().DevSigns.ToString(CultureInfo.InvariantCulture);
+                case "lodge padlocks": return Need<VillageUI>().DevPadlocksOnBuildings.ToString(CultureInfo.InvariantCulture);
+                case "lodge needs": return Need<VillageUI>().DevNeeds;
+                case "lodge wrong needs": return Need<VillageUI>().DevWrongNeeds.ToString(CultureInfo.InvariantCulture);
+                case "lodge locked buildings drawn": return Need<VillageUI>().DevLockedDrawn.ToString(CultureInfo.InvariantCulture);
+                case "lodge padlocks on buildings": return Need<VillageUI>().DevPadlocksOnBuildings.ToString(CultureInfo.InvariantCulture);
+                case "lodge sign padlocks": return Need<VillageUI>().DevSignPadlocks.ToString(CultureInfo.InvariantCulture);
+                case "lodge closed buildings": return (4 - Need<VillageUI>().DevOpenBuildings).ToString(CultureInfo.InvariantCulture);
+                case "lodge numbers": return Need<VillageUI>().DevNumbers;
+                case "lodge sign covers building": return Need<VillageUI>().DevSignsCoverBuildings.ToString(CultureInfo.InvariantCulture);
+                case "lodge dev buttons over numbers": return Need<VillageUI>().DevToolsOverNumbers.ToString(CultureInfo.InvariantCulture);
+                case "lodge sign overlaps": return Need<VillageUI>().DevSignProblems.ToString(CultureInfo.InvariantCulture);
+                case "lodge sign problems": return Need<VillageUI>().DevSignProblems.ToString(CultureInfo.InvariantCulture);
                 case "lodge chambers": return Need<VillageUI>().DevChambers.ToString(CultureInfo.InvariantCulture);
                 case "plot built": return Bool(Need<VillageManager>().State.Plot(Plot(rest(2)).id).level > 0);
                 case "plots built": return Need<VillageManager>().State.Plots.Count(p => Need<VillageManager>().State.Plot(p.id).level > 0).ToString(CultureInfo.InvariantCulture);
@@ -476,7 +496,7 @@ namespace BeaverTown
         static int PlotsOverlap()
         {
             var screen = Need<VillageUI>();
-            if (screen.DevLodgeOpen) return LodgeScreen.Overlaps(screen.DevScreenBoxes);
+            if (screen.DevLodgeOpen) return LodgeScreen.Overlaps(screen.DevScreenBoxes) + screen.DevSignProblems;
             var all = VillageVisuals.DevBoxes(out _).Select(p => p.Value).ToList();
             int count = 0;
             for (int i = 0; i < all.Count; i++)
@@ -554,6 +574,22 @@ namespace BeaverTown
                 return touching.ToString(CultureInfo.InvariantCulture);
             }
             return "no: the market is not open";
+        }
+
+        // The panel of the window that is really on the screen (not only a flag that says it is open): its name, or "none".
+        static string ShownWindow()
+        {
+            var screen = new Rect(0f, 0f, Screen.width, Screen.height);
+            var corners = new Vector3[4];
+            foreach (RectTransform rect in Object.FindObjectsByType<RectTransform>())
+            {
+                if (rect.name != "MarketPanel" && rect.name != "OrdersPanel" && rect.name != "QuestPanel" && rect.name != "StoragePanel" && rect.name != "ConstructionPanel") continue;
+                if (!rect.gameObject.activeInHierarchy) continue;
+                rect.GetWorldCorners(corners);
+                var seen = new Rect(corners[0].x, corners[0].y, corners[2].x - corners[0].x, corners[2].y - corners[0].y);
+                if (seen.width > 100f && seen.height > 100f && screen.Overlaps(seen)) return rect.name;
+            }
+            return "none";
         }
 
         static bool AnyWindow() => TripWindows.IsOpen || ProgressUI.IsOpen || MarketUI.IsOpen || StorageUI.IsOpen || VillageUI.IsOpen;

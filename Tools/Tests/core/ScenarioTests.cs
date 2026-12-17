@@ -121,7 +121,7 @@ static class ScenarioTests
         Check(report.OkCount + report.FailCount == report.Results.Count && report.OkCount == 9 && report.FailCount == 8, "counts " + report.Summary);
 
         string shown = report.ToText();
-        Check(shown.StartsWith("Scenario: demo") && shown.Contains("OK   tap tree") && shown.Contains("FAIL expect level == 4") && shown.TrimEnd().EndsWith("9 OK, 8 FAIL"), "the report: " + shown);
+        Check(shown.StartsWith("Scenario: demo") && shown.Contains("OK   tap tree") && shown.Contains("FAIL expect level == 4") && shown.Contains("9 OK, 8 FAIL\nLog errors: 0\nViolations: 0") && shown.TrimEnd().EndsWith("Violations: 0"), "the report: " + shown);
         string all = ScenarioReport.Combine(new[] { report, ScenarioRunner.RunAll("other", "tap tree", host) });
         Check(all.Contains("FAIL demo: 9 OK, 8 FAIL") && all.Contains("OK   other: 1 OK, 0 FAIL") && all.Contains("Total: 10 OK, 8 FAIL"), "one report of a whole run: " + all);
     }
@@ -598,7 +598,7 @@ static class ScenarioTests
         Check(texts.IndexOf("coming soon", StringComparison.OrdinalIgnoreCase) < 0, "the texts of the game do not say coming soon");
         Check(!villageUi.Contains("comingSoon\")") && !villageUi.Contains("lockedSoon") && !villageUi.Contains("Soon\" + i"), "the windows do not ask for it");
         Check(Texts.Get("common.locked") == "Locked" && Texts.Get("quests.locked") == "Locked" && Texts.Get("lodge.lockedLevel", 3) == "Reach level 3" && Texts.Get("lodge.locked") == "Locked", "the neutral texts");
-        Check(villageUi.Contains("ChamberLock") && villageUi.Contains("chamberLocks[i].gameObject.SetActive(!open)"), "a closed chamber has a padlock");
+        Check(villageUi.Contains("ChamberLock") && villageUi.Contains("chamberLocks[i].gameObject.SetActive(!open)") && villageUi.Contains("sign.transform"), "the padlock of a closed chamber is a small one on its sign");
 
         // The sorting: a walker above the sign on the map is drawn behind it, one below it in front, whatever the sign.
         int rankSign = 4, rankBeaver = 7;
@@ -633,7 +633,7 @@ static class ScenarioTests
     static void Files(string root)
     {
         string[] wanted = { "S00_reset_check", "S01_sources_window", "S02_expedition_and_save", "S03_level_and_dev_ui", "S04_regression_core", "S05_regression_plots_and_lodge",
-                            "S06_regression_market_storage_orders", "S07_regression_save_migration", "S08_quests", "S09_looks", "S10_lodge" };
+                            "S06_regression_market_storage_orders", "S07_regression_save_migration", "S08_quests", "S09_looks", "S10_lodge", "S11_color_space" };
         foreach (string name in wanted)
         {
             string path = Path.Combine(Folder(root), name + ".txt");
@@ -945,31 +945,51 @@ static class ScenarioTests
             Check(BaseLayout.Houses(row[0], row[1]) == row[2], "houses for " + row[0] + " beavers, " + row[1] + " per house: " + BaseLayout.Houses(row[0], row[1]));
         Check(read("GameBalanceData").Contains("public int beaversPerHouse = 5;") && read("TripManager").Contains("balance.beaversPerHouse"), "beaversPerHouse = 5 is in GameBalance");
 
-        // The places: fixed, in order, the first is the first house.
-        Check(BaseLayout.Slot(0).Dx == 0f && BaseLayout.Slot(0).Dy == 0f && BaseLayout.Slot(0).Scale == 1f, "place 1 is the first house");
-        for (int i = 1; i < BaseLayout.MaxHouses; i++)
+        // The data of the places: in GameBalance (one place), as the owner gave them.
+        LodgePlace[] buildings = LodgeLayout.Buildings(), burrows = LodgeLayout.Burrows();
+        Check(buildings.Length == 4 && burrows.Length == 5, "four buildings and five burrows");
+        string[] bi = { "academy", "workshop", "laboratory", "factory" };
+        float[][] bv = { new[] { 0.141f, 0.523f, 0.154f }, new[] { 0.359f, 0.491f, 0.144f }, new[] { 0.610f, 0.519f, 0.155f }, new[] { 0.849f, 0.495f, 0.165f } };
+        for (int i = 0; i < 4; i++)
+            Check(buildings[i].id == bi[i] && buildings[i].picture == bi[i] && buildings[i].x == bv[i][0] && buildings[i].y == bv[i][1] && buildings[i].width == bv[i][2], "building " + bi[i] + " is where the owner put it");
+        string[] pic = { "burrow_1", "burrow_3", "burrow_2", "burrow_1", "burrow_3" };
+        float[][] rv = { new[] { 0.335f, 0.797f, 0.143f }, new[] { 0.628f, 0.776f, 0.122f }, new[] { 0.153f, 0.744f, 0.071f }, new[] { 0.819f, 0.834f, 0.143f }, new[] { 0.230f, 0.946f, 0.122f } };
+        for (int i = 0; i < 5; i++)
+            Check(burrows[i].picture == pic[i] && burrows[i].x == rv[i][0] && burrows[i].y == rv[i][1] && burrows[i].width == rv[i][2], "burrow place " + (i + 1) + ": " + pic[i]);
+        string balanceCode = read("GameBalanceData");
+        Check(balanceCode.Contains("public LodgePlace[] lodgeBuildings = LodgeLayout.Buildings();") && balanceCode.Contains("public LodgePlace[] lodgeBurrows = LodgeLayout.Burrows();"), "the places are in GameBalance");
+        foreach (LodgePlace p in burrows.Concat(buildings))
         {
-            BaseLayout.HouseSlot a1 = BaseLayout.Slot(i), b1 = BaseLayout.Slot(i);
-            Check(a1.Dx == b1.Dx && a1.Dy == b1.Dy && a1.Scale == b1.Scale, "place " + (i + 1) + " is the same every time");
-            Check(Math.Abs(a1.Scale - 1f) <= BaseLayout.ScaleSpread + 1e-5f, "place " + (i + 1) + ": the scale is within 5 percent: " + a1.Scale);
+            Check(p.x > 0f && p.x < 1f && p.y > 0f && p.y <= 1f && p.width > 0f && p.width < 1f, p.id + ": inside the picture");
+            Check(File.Exists(Path.Combine(root, "Assets", "_Game", "Resources", "Art", "Lodge", p.picture + ".png")) && File.Exists(Path.Combine(root, "Assets", "_Game", "Resources", "Art", "Lodge", p.picture + ".png.meta")), p.id + ": the picture and its meta are in the project");
+        }
+        Check(File.Exists(Path.Combine(root, "Assets", "_Game", "Resources", "Art", "Lodge", "great_lodge_bg.png.meta")) && File.Exists(Path.Combine(root, "Assets", "_Game", "Resources", "Art", "Lodge.meta")), "the background and the folder have their meta");
+        // The drawing order: lower on the picture is nearer, so drawn later.
+        var drawn = LodgeScreen.DrawOrder(burrows.Concat(buildings));
+        bool sorted = true;
+        for (int i = 1; i < drawn.Count; i++) if (drawn[i].y < drawn[i - 1].y) sorted = false;
+        Check(sorted && drawn[drawn.Count - 1].id == "burrow5", "things are drawn from the top of the picture down");
+        // Whole pictures: the folder is in Resources, the settings are set in the meta (bilinear, 2048 / 1024, readable for the cut).
+        foreach (string name in new[] { "great_lodge_bg", "academy", "workshop", "laboratory", "factory", "burrow_1", "burrow_2", "burrow_3" })
+        {
+            string meta = File.ReadAllText(Path.Combine(root, "Assets", "_Game", "Resources", "Art", "Lodge", name + ".png.meta"));
+            Check(meta.Contains("filterMode: 1") && meta.Contains("maxTextureSize: " + (name == "great_lodge_bg" ? "2048" : "1024")) && meta.Contains("spritePivot: {x: 0.5, y: 0}"), name + ": smooth, size limit, pivot at the bottom centre");
         }
 
-        // The screen: nothing overlaps, for every number of houses; everything lies inside it; Back and the buildings are big enough to touch.
-        var screen = new ScreenBox(-LodgeScreen.Width * 0.5f, -LodgeScreen.Height * 0.5f, LodgeScreen.Width, LodgeScreen.Height);
-        for (int houses = 1; houses <= BaseLayout.MaxHouses; houses++)
+        // The screen: nothing overlaps, for every number of burrows; everything lies inside it; Back is big enough to touch.
+        var screen = new ScreenBox(-LodgeScreen.Width * 0.5f, -LodgeScreen.FrameHeight * 0.5f, LodgeScreen.Width, LodgeScreen.FrameHeight);
+        for (int shown = 0; shown <= burrows.Length; shown++)
         {
-            var boxes = LodgeScreen.Boxes(houses);
-            Check(LodgeScreen.Overlaps(boxes) == 0, "the Lodge screen with " + houses + " houses: nothing overlaps");
-            foreach (var box in boxes) Check(box.Value.Inside(screen), "the Lodge screen: " + box.Key + " lies inside the screen");
+            var boxes = LodgeScreen.Boxes(buildings, burrows, shown);
+            Check(LodgeScreen.Overlaps(boxes) == 0, "the Lodge screen with " + shown + " burrows: nothing overlaps");
+            foreach (var box in boxes) Check(box.Value.Inside(screen), "the Lodge screen: " + box.Key + " lies inside the screen (" + shown + " burrows)");
         }
         Check(LodgeScreen.Back().Width >= LodgeScreen.MinTouch && LodgeScreen.Back().Height >= LodgeScreen.MinTouch, "Back is at least 48 dp each way");
         Check(LodgeScreen.Back().X >= screen.X + 40f && LodgeScreen.Back().YMax <= screen.YMax - 40f, "Back keeps its distance from the corner");
-        for (int i = 0; i < 4; i++)
-        {
-            Check(LodgeScreen.NameFont >= 0.18f * LodgeScreen.TileHeight && LodgeScreen.StateFont >= 0.18f * LodgeScreen.TileHeight, "the letters on a building are at least 18 percent of its height");
-            Check(LodgeScreen.Tile(i).Y > LodgeScreen.House(0).YMax, "the houses are under the buildings");
-        }
-        Check(LodgeScreen.Overlaps(new List<KeyValuePair<string, ScreenBox>> { new KeyValuePair<string, ScreenBox>("a", new ScreenBox(0, 0, 10, 10)), new KeyValuePair<string, ScreenBox>("b", new ScreenBox(5, 5, 10, 10)) }) == 1, "the overlap test finds covering boxes");
+        Check(LodgeScreen.SignNameFont >= 0.18f * LodgeScreen.SignField().Height * 0.5f && LodgeScreen.SignNeedFont >= 0.18f * LodgeScreen.SignField().Height * 0.5f && LodgeScreen.NumbersFont >= 0.18f * LodgeScreen.NumbersHeight && LodgeScreen.TitleFont >= 0.18f * LodgeScreen.TitleHeight, "the letters are at least 18 percent of the height of their plate");
+        Check(Math.Abs(LodgeScreen.FeetY(buildings[0]) - (0.5f - 0.523f) * LodgeScreen.Height) < 0.01f && Math.Abs(LodgeScreen.FeetX(buildings[0]) - (0.141f - 0.5f) * LodgeScreen.Width) < 0.01f, "x from the left and y from the top of the picture become the feet on the screen");
+        Check(Math.Abs(LodgeScreen.Box(buildings[3]).Width - 0.165f * 1920f) < 0.01f, "the width is a part of the width of the background");
+        Check(LodgeScreen.Overlaps(new List<KeyValuePair<string, ScreenBox>> { new KeyValuePair<string, ScreenBox>("a", new ScreenBox(0, 0, 100, 100)), new KeyValuePair<string, ScreenBox>("b", new ScreenBox(50, 50, 100, 100)) }) == 1, "the overlap test finds covering boxes");
 
         // The buildings open with the level of the player: 3, 5, 7; the Factory only with the whole land, which no game has.
         List<ChamberDef> chambers = VillageDefaults.Chambers();
@@ -993,7 +1013,7 @@ static class ScenarioTests
 
         // The code: the houses are only on the screen, the map keeps the house of the beginning, no tap on the houses, the old window is gone.
         string ui = read("VillageUI");
-        Check(ui.Contains("bookmark.Save(") && ui.Contains("bookmark.Restore(") && ui.Contains("picture.raycastTarget = false") && ui.Contains("\"BackButton\"") && ui.Contains("OpenBuilding") && ui.Contains("lodge.underConstruction"), "the Lodge screen: Back, the camera, buildings, houses that cannot be tapped");
+        Check(ui.Contains("bookmark.Save(") && ui.Contains("bookmark.Restore(") && ui.Contains("alphaHitTestMinimumThreshold") && ui.Contains("\"BackButton\"") && ui.Contains("OpenBuilding") && ui.Contains("lodge.underConstruction"), "the Lodge screen: Back, the camera, buildings, houses that cannot be tapped");
         Check(!ui.Contains("WindowGaps.Lodge.") && !ui.Contains("LodgeFirstRow"), "the old window of the Great Lodge is gone");
         Check(!read("SmoothVillage").Contains("BaseLayout") && !read("SmoothVillage").Contains("BeaverHomes"), "the map has no houses of the population");
         Check(!read("SaveData").Contains("houses") && !read("SaveCodec").Contains("houses"), "the saved game has no house count (it follows from the beavers)");
@@ -1002,7 +1022,7 @@ static class ScenarioTests
         foreach (string key in new[] { "lodge.title", "lodge.back", "lodge.locked", "lodge.lockedLevel", "lodge.underConstruction", "lodge.beavers", "lodge.houses" })
             Check(!string.IsNullOrEmpty(Texts.Get(key, 3)) && Texts.Get(key, 3) != key, "the text " + key + " exists");
         string s10 = File.ReadAllText(Path.Combine(root, "Tools", "Scenarios", "S10_lodge.txt"));
-        foreach (string needed in new[] { "reset save", "tap lodge", "screenshot lodge_inside_level_1", "set level 3", "set level 5", "set level 7", "screenshot lodge_inside_level_3", "screenshot lodge_inside_level_5", "screenshot lodge_inside_level_7",
+        foreach (string needed in new[] { "reset save", "tap lodge", "screenshot lodge_inside_level_1_one_burrow_all_locked", "screenshot lodge_all_5_burrows_all_open", "expect beaver houses == 5", "set level 3", "set level 5", "set level 7", "screenshot lodge_inside_level_3", "screenshot lodge_inside_level_5", "screenshot lodge_inside_level_7",
                                           "set beavers 1", "set beavers 6", "set beavers 11", "expect beaver houses == 1", "expect beaver houses == 2", "expect beaver houses == 3", "expect plots overlap == 0",
                                           "expect window buttons inside frame == yes", "expect map texts under window == 0", "expect not window open", "screenshot lodge_houses_3", "screenshot lodge_back_on_map" })
             Check(s10.Contains(needed), "S10: " + needed);
@@ -1017,7 +1037,68 @@ static class ScenarioTests
         Check(ScenarioParser.Commands.ContainsKey("close lodge") && ScenarioParser.Commands.ContainsKey("close all") && ScenarioParser.Commands.ContainsKey("focus"), "the commands close lodge, close all windows and focus exist");
         Check(s10.Contains("close lodge") && s10.Contains("screenshot lodge_under_construction_over_screen") && s10.Contains("focus beaverhome") && s10.Contains("focus lodge") && !s10.Contains("zoom in"), "S10 uses the new commands");
         Check(ui.IndexOf("BuildConstructionPanel(canvas);") > ui.IndexOf("BuildLodgePanel(canvas);"), "the Under construction window is built after the Lodge screen, so it is drawn over it");
-        Check(ui.Contains("lodgeBox.localScale") && ui.Contains("BeaversPlate") && !ui.Contains("beaversText.color"), "the Lodge screen is fitted to the phone, the numbers are dark on a plate");
+        Check(ui.Contains("lodgeBox.localScale") && ui.Contains("NumbersPlate") && ui.Contains("ShadowSprite") && ui.Contains("DrawOrder") && ui.Contains("chamberPlates[i].gameObject.SetActive(open)") && !ui.Contains("beaversText.color"), "the Lodge screen is fitted to the phone, the numbers are dark on a plate");
+
+        // The numbers: one plate in the top right corner, whole lines inside it, away from the edge of the screen and from every other plate.
+        ScreenBox numbers = LodgeScreen.Numbers();
+        Check(numbers.Inside(screen) && screen.XMax - numbers.XMax >= 40f && screen.YMax - numbers.YMax >= 40f, "the numbers plate keeps its distance from the edges");
+        Check(LodgeScreen.BeaversLine().Inside(numbers) && LodgeScreen.HousesLine().Inside(numbers) && !LodgeScreen.BeaversLine().Overlaps(LodgeScreen.HousesLine()), "both lines are inside the plate and do not touch");
+        Check(LodgeScreen.NumbersFont <= LodgeScreen.NumbersLine * 0.75f && LodgeScreen.NumbersFont >= 0.18f * LodgeScreen.NumbersHeight, "a line of the numbers is high enough for its letters and big enough to read");
+        // The signs: small, all of one size; a closed building has none drawn and its sign stands in the middle of its base, an open one has its sign beside it.
+        for (int mask = 0; mask < 16; mask++)
+        {
+            var open = new bool[4];
+            for (int i = 0; i < 4; i++) open[i] = (mask & (1 << i)) != 0;
+            ScreenBox[] signs = LodgeScreen.Signs(buildings, LodgeLayout.Burrows(), open);
+            Check(signs.Length == 4 && LodgeScreen.SignProblems(buildings, LodgeLayout.Burrows(), open) == 0, "signs " + mask + ": none over a door, a drawn building, a burrow, a plate, and 20 apart");
+            for (int i = 0; i < 4; i++)
+            {
+                ScreenBox board = LodgeScreen.SignBoard(signs[i]);
+                ScreenBox own = LodgeScreen.Box(buildings[i]);
+                Check(board.Inside(screen), "the sign of " + buildings[i].id + " is whole on the screen (" + mask + ")");
+                Check(board.Y - numbers.YMax >= 10f || numbers.Y - board.YMax >= 10f || board.X - numbers.XMax >= 10f || numbers.X - board.XMax >= 10f, "the sign of " + buildings[i].id + " is at least 10 reference pixels from the numbers (" + mask + ")");
+                if (!open[i]) Check(Math.Abs(signs[i].X + signs[i].Width * 0.5f - LodgeScreen.FeetX(buildings[i])) < 0.01f && Math.Abs(signs[i].Y - own.Y) < 0.01f, "the closed " + buildings[i].id + " has its sign in the middle of its base (" + mask + ")");
+                for (int j = i + 1; j < 4; j++)
+                {
+                    ScreenBox a = LodgeScreen.SignBoard(signs[i]), c = LodgeScreen.SignBoard(signs[j]);
+                    Check(!new ScreenBox(a.X - 20f, a.Y - 20f, a.Width + 40f, a.Height + 40f).Overlaps(c), "signs " + i + " and " + j + " are 20 apart (" + mask + ")");
+                }
+            }
+        }
+        string s10b = File.ReadAllText(Path.Combine(root, "Tools", "Scenarios", "S10_lodge.txt"));
+        Check(LodgeScreen.SignWidth >= 190f && LodgeScreen.SignWidth <= 230f && Math.Abs(LodgeScreen.SignHeight / LodgeScreen.SignWidth - 1100f / 1230f) < 0.001f, "the board is about 200 wide with the proportions of the sprite");
+        Check(screen.YMax - numbers.YMax >= LodgeScreen.ToolBarHeight / 0.8f, "the numbers stand below the buttons of the dev panel (a phone shows the frame at 0.8 at the least)");
+        Check(read("VillageUI").Contains("SignFont(chamberNames[i]") && read("VillageUI").Contains("SignMinPixels") && !read("VillageUI").Contains("UiKit.Shrink(need"), "the letters of a sign are never under 22 pixels of the screen");
+        Check(read("VillageUI").Contains("Texts.Get(\"lodge.houses\", shownBurrows)") && s10b.Contains("lodge numbers contains \"Houses: 5\"") && s10b.Contains("tap button:Sign0") && s10b.Contains("tap button:Sign3") && !s10b.Contains("tap button:Building") && s10b.Contains("expect lodge sign covers building == 0") && s10b.Contains("expect lodge dev buttons over numbers == 0"), "S10 clicks the signs, counts the houses drawn, checks the signs and the dev buttons");
+        Check(Texts.Get("lodge.lockedLand") == "Finish Willow Bend" && Texts.Get("lodge.lockedLevel", 7) == "Reach level 7", "the texts of the signs");
+        string lodgeUi = read("VillageUI");
+        Check(lodgeUi.Contains("chamberPlates[i].gameObject.SetActive(open)") && !lodgeUi.Contains("0.45f, 0.45f, 0.45f") && lodgeUi.Contains("UiSkin.Sign,") && lodgeUi.Contains("SignLock.Box(") && !lodgeUi.Contains("LodgeScreen.Label(") && !lodgeUi.Contains("\"State\" + i"), "the buildings have the wooden sign of the map, no paper plate over the roof");
+        // The colours: the pictures are copied into colour textures, the background is a layer under the screen, measured against the files.
+        string sprites = read("SmoothSprites");
+        Check(!sprites.Contains("LoadCopy") && !ui.Contains("LoadCopy"), "no colour copies of textures any more (the project draws in Gamma)");
+        string settings = File.ReadAllText(Path.Combine(root, "ProjectSettings", "ProjectSettings.asset"));
+        Check(settings.Contains("m_ActiveColorSpace: 0"), "the colour space of the project is Gamma (the pictures were drawn twice as light in Linear)");
+        foreach (string meta in Directory.GetFiles(Path.Combine(root, "Assets", "_Game", "Resources", "Art"), "*.png.meta", SearchOption.AllDirectories))
+            Check(File.ReadAllText(meta).Contains("sRGBTexture: 1") && File.ReadAllText(meta).Contains("textureType: 8"), Path.GetFileName(meta) + ": a colour picture (sRGB on, sprite)");
+        Check(File.ReadAllText(Path.Combine(root, "Assets", "_Game", "Resources", "Art", "Lodge", "great_lodge_bg.png.meta")).Contains("isReadable: 0"), "the background is not readable (the blur is made on the graphics card)");
+        Check(ui.Contains("BuildBackdrop") && ui.Contains("RawImage") && ui.Contains("Graphics.Blit") && ui.Contains("AspectRatioFitter.AspectMode.EnvelopeParent") && ui.Contains("SetSiblingIndex(0)") && ui.Contains("new Color(0.6f, 0.6f, 0.6f, 1f)"), "a blurred, 40 percent darker copy of the background covers the screen under the picture");
+        Check(read("ScenarioHost").Contains("lodge texts outside") && ui.Contains("DevTextsOutside"), "the scenario asks whether a text leaves its plate");
+        Check(s10.Contains("expect lodge signs == 4") && s10.Contains("expect lodge padlocks on buildings == 0") && s10.Contains("expect lodge locked buildings drawn == 0") && s10.Contains("expect lodge sign overlaps == 0") && s10.Contains("expect lodge sign padlocks == 4") && s10.Contains("expect lodge wrong needs == 0") && s10.Contains("expect lodge sign problems == 0") && s10.Contains("\"Finish Willow Bend\""), "S10 checks the signs of the buildings");
+        Check(s10.Contains("measure lodge background") && s10.Contains("expect lodge background difference <= 10") && s10.Contains("expect lodge texts outside == 0"), "S10 measures the colours and the texts");
+        Check(read("ScenarioDriver").Contains("no violations in checks.log during the run") && read("ScenarioDriver").Contains("ViolationsAllowed") && read("ScenarioRunner").Contains("\"Violations: \""), "a scenario fails on a violation, unless it allows them, and the report lists them");
+        string s11 = File.ReadAllText(Path.Combine(root, "Tools", "Scenarios", "S11_color_space.txt"));
+        Check(s11.Contains("expect shown window == MarketPanel") && s11.Contains("expect shown window == OrdersPanel") && s11.Contains("expect shown window == QuestPanel") && !s11.Contains("expect window open") && read("ScenarioHost").Contains("ShownWindow()"), "S11 asks for the window that is really on the screen, after a wait");
+        Check(read("ScenarioDriver").Contains("no exceptions or errors in the Unity log during the run") && read("ScenarioDriver").Contains("Application.logMessageReceived") && read("ScenarioRunner").Contains("\"Log errors: \""), "a scenario fails on an exception or an error of the Unity log; the report counts them");
+        foreach (string q in new[] { "shown window", "lodge signs", "lodge padlocks", "lodge needs", "lodge wrong needs", "lodge sign problems", "lodge locked buildings drawn", "lodge padlocks on buildings", "lodge sign padlocks", "lodge sign overlaps" })
+            Check(ScenarioParser.Question(q.Split(' '), out _) != null, "the parser knows " + q);
+        Check(!lodgeUi.Contains("RemoveComponent") && !System.Text.RegularExpressions.Regex.IsMatch(lodgeUi, "Destroy\\([^)]*GetComponent<"), "no component is destroyed and another added in the same frame");
+        Check(ScenarioParser.Commands.ContainsKey("measure lodge") && ScenarioParser.Commands.ContainsKey("allow violations"), "the commands measure lodge and allow violations exist");
+        foreach (string q in new[] { "lodge background difference", "lodge building difference", "lodge burrow difference", "lodge texts outside" })
+            Check(ScenarioParser.Question(q.Split(' '), out _) != null, "the parser knows " + q);
+        var report = new ScenarioReport { Name = "x" };
+        report.Violations.Add("a | b");
+        Check(report.ToText().Contains("Violations: 1") && report.ToText().Contains("  a | b") && ScenarioReport.Combine(new[] { report }).Contains("violations 1"), "the report lists the violations");
+        Check(read("DevInspector").Contains("Written.Add(") && read("DevInspector").Contains("bool wholeMap"), "violations are collected; a text cut by the edge of a moved view is not one");
     }
 
     // The rules around the scenarios: what is ignored, what the project says, what the panel and the game do.

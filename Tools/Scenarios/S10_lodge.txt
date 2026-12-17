@@ -24,17 +24,52 @@ expect window buttons inside frame == yes
 expect map texts under window == 0
 expect hud under window == 0
 expect plots overlap == 0
+expect lodge texts outside == 0
+# The signs on the ground in front of the buildings (as on the map): four, none over a door, a building, a burrow or a plate, no padlock on a building,
+# a closed building says what opens it on its sign (small padlock on the board), an open one only its name.
+expect lodge signs == 4
+expect lodge sign problems == 0
+expect lodge padlocks on buildings == 0
+expect lodge locked buildings drawn == 0
+expect lodge sign overlaps == 0
+expect lodge sign covers building == 0
+expect lodge sign padlocks == 4
+expect lodge wrong needs == 0
+expect lodge needs contains "Reach level 3"
+expect lodge needs contains "Reach level 5"
+expect lodge needs contains "Reach level 7"
+expect lodge needs contains "Finish Willow Bend"
 expect beaver houses == 1
-screenshot lodge_inside_level_1
-tap button:Building0
+screenshot lodge_inside_level_1_one_burrow_all_locked
+# The colours: the background (and, later, a building and a burrow) as it is on the screen against its file, at most 10 percent apart.
+# A closed building is not drawn at all: only its sign stands where it would.
+measure lodge background
+wait 1
+expect lodge background difference <= 10
+tap button:Sign0
+wait 1
+expect shown window == none
 expect not construction window
 
 # Levels 3, 5 and 7 open the Academy, the Workshop and the Laboratory; the Factory stays locked.
 set level 3
 wait 1
 expect plots overlap == 0
+expect lodge texts outside == 0
+expect lodge wrong needs == 0
+expect lodge needs contains "Reach level 5"
+expect lodge padlocks on buildings == 0
+expect lodge locked buildings drawn == 0
+expect lodge sign overlaps == 0
+expect lodge sign covers building == 0
+expect lodge sign padlocks == 3
+measure lodge open
+wait 1
+expect lodge building difference <= 10
 screenshot lodge_inside_level_3
-tap button:Building0
+tap button:Sign0
+wait 1
+expect shown window == ConstructionPanel
 expect construction window
 expect lodge screen
 expect window buttons inside frame == yes
@@ -44,11 +79,24 @@ expect not construction window
 expect lodge screen
 set level 5
 wait 1
+expect lodge wrong needs == 0
+expect lodge locked buildings drawn == 0
+expect lodge sign overlaps == 0
+expect lodge sign covers building == 0
+expect lodge sign padlocks == 2
 screenshot lodge_inside_level_5
 set level 7
 wait 1
+expect lodge wrong needs == 0
+expect lodge locked buildings drawn == 0
+expect lodge sign overlaps == 0
+expect lodge sign covers building == 0
+expect lodge sign padlocks == 1
+expect lodge padlocks on buildings == 0
 screenshot lodge_inside_level_7
-tap button:Building3
+tap button:Sign3
+wait 1
+expect shown window == none
 expect not construction window
 
 # The houses follow the beavers: 1 to 5 beavers one house, 6 to 10 two, 11 to 15 three.
@@ -69,6 +117,27 @@ expect beaver houses == 3
 expect plots overlap == 0
 expect window buttons inside frame == yes
 screenshot lodge_houses_3
+expect lodge texts outside == 0
+measure lodge burrow
+wait 1
+expect lodge burrow difference <= 10
+
+# Everything on: all five burrows (21 beavers) and every building that a level can open (the Factory needs the whole land, so it stays locked).
+set beavers 21
+wait 1
+expect beaver houses == 5
+expect plots overlap == 0
+expect window buttons inside frame == yes
+screenshot lodge_all_5_burrows_all_open
+set beavers 31
+wait 1
+expect beaver houses == 5
+expect lodge texts outside == 0
+# The number of Houses is the number of burrows drawn (5 at most); the Beavers line says how many there really are.
+expect lodge numbers contains "Beavers: 31"
+expect lodge numbers contains "Houses: 5"
+expect lodge dev buttons over numbers == 0
+screenshot lodge_more_beavers_than_places
 
 # Back: the map as it was.
 close lodge

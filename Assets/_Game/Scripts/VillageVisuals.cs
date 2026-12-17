@@ -134,7 +134,7 @@ namespace BeaverTown
             }
         }
 
-        public static Sprite HousePicture(float height)
+        static Sprite HousePicture(float height)
         {
             Texture2D texture = SmoothSprites.Load("house_closed");
             byte[] alpha = SmoothSprites.Alpha(texture);
