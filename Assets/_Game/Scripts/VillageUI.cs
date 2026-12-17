@@ -217,6 +217,8 @@ namespace BeaverTown
         public int DevBuildDustOutside => lodgeDust != null ? lodgeDust.DevOutside : 0;
         public int DevShadowsDrawn { get { int n = 0; foreach (Image s in chamberShadows) if (s != null && s.gameObject.activeSelf) n++; return n; } }
         public int DevBuildingsDrawn { get { int n = 0; foreach (Image p in chamberPlates) if (p.gameObject.activeSelf) n++; return n; } }
+        /// <summary>The solidity of the second burrow (1 = whole): it is below 1 while the builder works on it.</summary>
+        public float DevNewBurrowAlpha { get { if (houseImages.Count < 2) return 1f; CanvasGroup g = houseImages[1].GetComponent<CanvasGroup>(); return g != null ? g.alpha : 1f; } }
         public bool DevBuilderVisible { get { foreach (Image b in builders) if (b != null && b.gameObject.activeInHierarchy) return true; return false; } }
         /// <summary>The Academy can be used (it is open, built, and shown).</summary>
         public bool DevAcademyUsable => BuildingUsable(0) && chamberPlates.Count > 0 && chamberPlates[0].gameObject.activeInHierarchy;
@@ -515,7 +517,7 @@ namespace BeaverTown
             foreach (Image h in houseImages) h.gameObject.SetActive(false); // every house of the entry comes with dust
             housesShown = -1;
             quietRefresh = true;
-            for (int i = 0; i < burrowStart.Length; i++) { burrowStart[i] = -1f; if (i < houseImages.Count) BurrowAlpha(i, 1f); }
+            for (int i = 0; i < burrowStages.Length; i++) { burrowWaiting[i] = false; burrowStages[i] = LodgeBuildStage.Unknown; if (i < houseImages.Count) BurrowAlpha(i, 1f); }
             if (lodgeDust != null) lodgeDust.Clear();
 #if UNITY_EDITOR || UNITY_ENABLE_CHECKS
             pathWorst = 0f;
@@ -930,9 +932,8 @@ namespace BeaverTown
                     bool shows = i < shownBurrows;
                     bool isNew = shows && !houseImages[i].gameObject.activeSelf;
                     houseImages[i].gameObject.SetActive(shows);
-                    if (!shows) burrowStart[i] = -1f;
-                    // A burrow that comes while the player watches is built: dust over it and the picture grows, then a thick cloud.
-                    else if (isNew && !quietRefresh && BurrowBuildSeconds() > 0f && EnsureDust() != null) { burrowStart[i] = Time.unscaledTime; BurrowAlpha(i, 0f); }
+                    if (!shows) burrowWaiting[i] = false;
+                    else if (isNew) NoticeBurrow(i);
                 }
                 housesShown = shownBurrows;
             }
@@ -945,29 +946,33 @@ namespace BeaverTown
         /// <summary>Scenarios: the seconds of the building of a chamber (the walk is a quarter of it); -1 = GameBalance. The driver sets 0 for a run.</summary>
         public static float BuildSecondsOverride = -1f;
         const float BuilderHeight = 190f, BuilderBox = 1.5f;
-        readonly Image[] builders = new Image[4];
+        readonly Image[] builders = new Image[9]; // 0-3 the chambers, 4-8 the burrows (one builder at a time)
         RectTransform dustRoot; // over the buildings, under the signs and the windows
         LodgeDust lodgeDust;
-        readonly float[] burrowStart = { -1f, -1f, -1f, -1f, -1f }; // when a burrow that comes in sight started to be built
+        readonly bool[] burrowWaiting = new bool[5]; // a burrow that came in sight and waits for the builder
+        readonly LodgeBuildStage[] burrowStages = new LodgeBuildStage[5];
         readonly LodgeBuildStage[] stages = new LodgeBuildStage[4];
 #if UNITY_EDITOR || UNITY_ENABLE_CHECKS
         float pathWorst; // the farthest the builder was from its path
         int workBeavers = -1, workFree = -1; // what the work of the beavers was when the building started (the checks)
 #endif
 
-        LodgePlace[] RoutePoints(int i)
+        // k: 0-3 the chambers, 4-8 the burrows.
+        LodgePlace[] RoutePoints(int k)
         {
             GameBalanceData balance = trips != null ? trips.Balance : null;
-            LodgeRoute[] own = balance != null ? balance.lodgeRoutes : null;
-            LodgeRoute[] all = own != null && own.Length > i ? own : LodgeLayout.Routes();
+            int i = k < 4 ? k : k - 4;
+            LodgeRoute[] own = balance != null ? (k < 4 ? balance.lodgeRoutes : balance.lodgeBurrowRoutes) : null;
+            LodgeRoute[] all = own != null && own.Length > i ? own : (k < 4 ? LodgeLayout.Routes() : LodgeLayout.BurrowRoutes());
             return all[i].points;
         }
 
-        // The way of the builder: from the nearest burrow that is drawn (or the lower edge of the path) along the sandy path to the base of the building.
-        List<LodgePoint> BuilderPath(int i)
+        // The way of the builder: a chamber's from the nearest burrow that is drawn (or the lower edge of the path) along the sandy path to the base of the building; a burrow's from the lower edge of the path.
+        List<LodgePoint> BuilderPath(int k)
         {
             LodgePlace[] burrows = Places(true);
-            LodgePlace[] route = RoutePoints(i);
+            LodgePlace[] route = RoutePoints(k);
+            if (k >= 4) return LodgeScreen.BuilderPath(route, false, 0f, 0f);
             int near = -1;
             float best = float.MaxValue, tx = LodgeScreen.FeetX(route[route.Length - 1]);
             for (int r = 0; r < burrows.Length && r < houseImages.Count; r++)
@@ -978,13 +983,6 @@ namespace BeaverTown
             }
             return near >= 0 ? LodgeScreen.BuilderPath(route, true, LodgeScreen.FeetX(burrows[near]), LodgeScreen.FeetY(burrows[near]))
                              : LodgeScreen.BuilderPath(route, false, 0f, 0f);
-        }
-
-        // The seconds of the walk follow from the length of the way (constant speed, at most 6 s), the same whichever burrow it starts from.
-        float BurrowBuildSeconds()
-        {
-            GameBalanceData balance = trips != null ? trips.Balance : null;
-            return BuildSecondsOverride >= 0f ? BuildSecondsOverride : balance != null ? balance.lodgeBurrowBuildSeconds : 4f;
         }
 
         void BurrowAlpha(int i, float alpha)
@@ -1002,35 +1000,56 @@ namespace BeaverTown
             return BuildDustMath.Area(box, scale, new ScreenBox(-LodgeScreen.Width * 0.5f, -LodgeScreen.FrameHeight * 0.5f, LodgeScreen.Width, LodgeScreen.FrameHeight));
         }
 
-        // The burrows that are being built: dust as over the buildings (slots 4 to 8 of the pool), the picture grows more solid, and a thick cloud when it is done.
+        // A burrow comes in sight. What the log knows stands as it is. At the first look at the screen everything else stands too (it came while the player was away);
+        // one that comes while the player watches waits for the builder beaver.
+        void NoticeBurrow(int i)
+        {
+            if (village == null || village.State == null) return;
+            string id = "burrow" + (i + 1);
+            if (village.State.Lodge.Known(id)) return;
+            if (quietRefresh) village.State.Lodge.MarkBuilt(id);
+            else { burrowWaiting[i] = true; BurrowAlpha(i, 0f); }
+        }
+
+        // The burrows: one builder beaver at a time (a chamber being built goes first). The burrow is invisible while the beaver walks, then more solid as the work goes on,
+        // and stands with a thick cloud of dust when the work is done. Real time, kept in the save like the chambers.
         void UpdateBurrowBuilds()
         {
-            float seconds = BurrowBuildSeconds();
-            for (int i = 0; i < burrowStart.Length && i < houseImages.Count; i++)
+            if (village == null || village.State == null) return;
+            bool busy = false;
+            for (int c = 0; c < 4; c++) if (stages[c] == LodgeBuildStage.Building || (builders[c] != null && builders[c].gameObject.activeSelf)) busy = true;
+            long now = (long)System.Math.Floor(TripManager.NowSeconds() * 1000.0);
+            for (int i = 0; i < burrowStages.Length && i < houseImages.Count; i++)
             {
-                if (burrowStart[i] < 0f) continue;
-                float progress = seconds <= 0.001f ? 1f : (Time.unscaledTime - burrowStart[i]) / seconds;
-                LodgeDust dust = EnsureDust();
-                if (progress < 1f && dust != null)
+                if (!houseImages[i].gameObject.activeSelf) continue;
+                string id = "burrow" + (i + 1);
+                BuildTimes(4 + i, out float walk, out float build);
+                float total = LodgeBuildLog.Total(walk, build);
+                if (burrowWaiting[i])
                 {
-                    BurrowAlpha(i, Mathf.Lerp(0.05f, 0.6f, Mathf.Clamp01(progress)));
-                    dust.Emit(4 + i, BurrowArea(i), Mathf.Clamp01(progress), Time.unscaledDeltaTime);
-                    continue;
+                    if (busy) { BurrowAlpha(i, 0f); continue; }
+                    burrowWaiting[i] = false;
+                    village.StartLodgeBuild(id);
                 }
-                BurrowAlpha(i, 1f);
-                burrowStart[i] = -1f;
-                if (dust != null) dust.Burst(4 + i, BurrowArea(i), trips != null && trips.Balance != null ? trips.Balance.lodgeDustBurst : 20);
+                LodgeBuildStage stage = village.State.Lodge.Stage(id, now, walk, build, out float elapsed);
+                if (stage == LodgeBuildStage.Unknown) stage = LodgeBuildStage.Built;
+                float alpha = 1f;
+                if (stage == LodgeBuildStage.Building) alpha = elapsed < walk ? 0f : Mathf.Lerp(0.05f, 0.6f, Mathf.Clamp01((elapsed - walk) / Mathf.Max(0.01f, total - walk)));
+                else if (stage == LodgeBuildStage.Appearing) alpha = Mathf.Lerp(0.6f, 1f, Mathf.Clamp01((elapsed - total) / LodgeBuildLog.AppearSeconds));
+                BurrowAlpha(i, alpha);
+                if (burrowStages[i] == LodgeBuildStage.Building && stage != LodgeBuildStage.Building && EnsureDust() != null)
+                    lodgeDust.Burst(4 + i, BurrowArea(i), trips != null && trips.Balance != null ? trips.Balance.lodgeDustBurst : 20);
+                burrowStages[i] = stage;
+                if (stage == LodgeBuildStage.Building) busy = true;
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
+                if (stage == LodgeBuildStage.Building && workBeavers < 0 && trips != null && trips.Logic != null) { workBeavers = trips.Logic.Beavers.Count; workFree = trips.FreeSlots; }
+#endif
+                MoveBuilder(4 + i, elapsed, walk, total, stage);
             }
         }
 
-        void BuildTimes(int i, out float walk, out float build)
-        {
-            GameBalanceData balance = trips != null ? trips.Balance : null;
-            build = BuildSecondsOverride >= 0f ? BuildSecondsOverride : balance != null ? balance.lodgeBuildSeconds : 10f;
-            if (BuildSecondsOverride >= 0f) { walk = BuildSecondsOverride * 0.25f; return; }
-            float speed = balance != null ? balance.lodgeBuilderSpeed : 300f;
-            walk = Mathf.Min(6f, LodgeScreen.PathLength(LodgeScreen.BuilderPath(RoutePoints(i), false, 0f, 0f)) / Mathf.Max(50f, speed));
-        }
+        // The seconds of the walk follow from the length of the way (constant speed, at most 6 s), the same whichever burrow it starts from.
+        void BuildTimes(int k, out float walk, out float build) => village.LodgeTimes(k, out walk, out build);
 
         bool BuildingUsable(int index)
         {
@@ -1065,6 +1084,7 @@ namespace BeaverTown
         // The box of the building made bigger around its middle (GameBalance.lodgeDustAreaScale), kept in the screen.
         ScreenBox DustArea(int i)
         {
+            if (i >= 4) return BurrowArea(i - 4);
             Image plate = chamberPlates[i];
             ScreenBox box = LodgeScreen.Box(Places(false)[i], plate.rectTransform.rect.height / Mathf.Max(1f, plate.rectTransform.rect.width));
             float scale = trips != null && trips.Balance != null ? trips.Balance.lodgeDustAreaScale : 1.12f;
@@ -1096,7 +1116,6 @@ namespace BeaverTown
             }
             builders[i].gameObject.SetActive(shown);
             if (!shown) return;
-            LodgePlace[] at = Places(false);
             List<LodgePoint> path = BuilderPath(i);
             float length = LodgeScreen.PathLength(path);
             BeaverState state;

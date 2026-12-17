@@ -53,6 +53,44 @@ namespace BeaverTown
 
         public void WriteTo(SaveData data) => State?.WriteTo(data);
 
+        /// <summary>The seconds of the walk and of the work of the building (chamber 0-3) or the burrow (4-8) with this number: the same everywhere.</summary>
+        public void LodgeTimes(int k, out float walk, out float build)
+        {
+            build = VillageUI.BuildSecondsOverride >= 0f ? VillageUI.BuildSecondsOverride : k < 4 ? balance.lodgeBuildSeconds : balance.lodgeBurrowBuildSeconds2;
+            if (VillageUI.BuildSecondsOverride >= 0f) { walk = VillageUI.BuildSecondsOverride * 0.25f; return; }
+            int idx = k < 4 ? k : k - 4;
+            LodgeRoute[] routes = k < 4 ? balance.lodgeRoutes : balance.lodgeBurrowRoutes;
+            if (routes == null || routes.Length <= idx) routes = k < 4 ? LodgeLayout.Routes() : LodgeLayout.BurrowRoutes();
+            LodgePlace[] r = routes[idx].points;
+            walk = Mathf.Min(6f, LodgeScreen.PathLength(LodgeScreen.BuilderPath(r, false, 0f, 0f)) / Mathf.Max(50f, balance.lodgeBuilderSpeed));
+        }
+
+        /// <summary>How many chambers of the Great Lodge are built (the work is done), now.</summary>
+        public int LodgeBuiltCount()
+        {
+            if (State == null) return 0;
+            long now = (long)Math.Floor(TripManager.NowSeconds() * 1000.0);
+            int count = 0;
+            List<ChamberDef> chambers = VillageDefaults.Chambers();
+            for (int i = 0; i < chambers.Count && i < 4; i++)
+            {
+                LodgeTimes(i, out float walk, out float build);
+                if (State.Lodge.Stage(chambers[i].id, now, walk, build, out _) >= LodgeBuildStage.Appearing) count++;
+            }
+            return count;
+        }
+
+        /// <summary>Debug (scenarios): exactly the first count chambers are built.</summary>
+        public void DevSetLodgeBuilt(int count)
+        {
+            List<ChamberDef> chambers = VillageDefaults.Chambers();
+            for (int i = 0; i < chambers.Count; i++)
+            {
+                if (i < count) State.Lodge.ForceBuilt(chambers[i].id);
+                else State.Lodge.Remove(chambers[i].id);
+            }
+        }
+
         /// <summary>The player sees a chamber open for the first time: its building starts now (real time, saved).</summary>
         public void StartLodgeBuild(string id)
         {

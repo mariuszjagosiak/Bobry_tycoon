@@ -242,13 +242,25 @@ tap lodge
 wait 1
 expect not lodge builder visible
 expect lodge building usable
-# A new burrow while the player watches: built with the same dust (4 s here), the picture grows, then a thick cloud; nothing at the open.
+# A new burrow while the player watches: the builder beaver walks the path to it and works (4 s here: 1 s walking, 4 s work), dust over it, the burrow grows solid, then a thick cloud.
 set beavers 6
 wait 2
+expect lodge builder visible
 expect lodge build dust active >= 1
 expect lodge build dust outside == 0
+expect lodge new burrow alpha < 0.7
+expect lodge builder work changes == 0
+expect lodge builder path worst <= 40
 wait 6
 expect lodge build dust active == 0
 expect lodge build dust outside == 0
+expect not lodge builder visible
+expect lodge new burrow alpha >= 1
+expect lodge builder work changes == 0
+expect lodge builder path worst <= 40
 expect beaver houses == 2
+close lodge
+focus lodge
+tap lodge
+expect lodge puffs == 0
 build time 0

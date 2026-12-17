@@ -632,7 +632,7 @@ static class ScenarioTests
     static void Files(string root)
     {
         string[] wanted = { "S00_reset_check", "S01_sources_window", "S02_expedition_and_save", "S03_level_and_dev_ui", "S04_regression_core", "S05_regression_plots_and_lodge",
-                            "S06_regression_market_storage_orders", "S07_regression_save_migration", "S08_quests", "S09_looks", "S10_lodge", "S11_color_space" };
+                            "S06_regression_market_storage_orders", "S07_regression_save_migration", "S08_quests", "S09_looks", "S10_lodge", "S11_color_space", "S12_lodge_stages" };
         foreach (string name in wanted)
         {
             string path = Path.Combine(Folder(root), name + ".txt");
@@ -1123,7 +1123,7 @@ static class ScenarioTests
         Check(!cameraCode.Contains("ZoomOutToFit") && read("WorldConfig").Contains("minZoom = 0.4f") && File.ReadAllText(Path.Combine(root, "Assets", "_Game", "Resources", "WorldConfig.asset")).Contains("minZoom: 0.4"), "the far limit of the camera is the same for the player and the dev view (0.4)");
         // The builder walks along the sandy path of the background; the shadow of a building comes with it; what stands is there without dust.
         Check(balanceCode2.Contains("public LodgeRoute[] lodgeRoutes = LodgeLayout.Routes();") && balanceCode2.Contains("public float lodgeBuilderSpeed = 300f;") && !balanceCode2.Contains("lodgeBuilderWalkSeconds"), "the routes and the speed are in GameBalance");
-        Check(lodgeUi.Contains("chamberShadows[i].gameObject.SetActive(chamberPlates[i].gameObject.activeSelf)") && lodgeUi.Contains("isNew && !quietRefresh") && lodgeUi.Contains("quietRefresh = true;"), "the shadow follows the building; the dust only comes with a real change");
+        Check(lodgeUi.Contains("chamberShadows[i].gameObject.SetActive(chamberPlates[i].gameObject.activeSelf)") && lodgeUi.Contains("NoticeBurrow(i)") && lodgeUi.Contains("quietRefresh = true;"), "the shadow follows the building; the dust only comes with a real change");
         string s10d = File.ReadAllText(Path.Combine(root, "Tools", "Scenarios", "S10_lodge.txt"));
         Check(s10d.Contains("expect lodge puffs == 0") && s10d.Contains("expect lodge builder path worst <= 40") && s10d.Contains("expect lodge shadow mismatch == 0"), "S10 checks the dust, the path and the shadows");
         // The dust of the building work: the same puffs as over a bridge, in the area of the building, a pool, none at the open.
@@ -1137,9 +1137,20 @@ static class ScenarioTests
         string bridgeDust = read("BridgeDust"), plotsCode = read("VillageVisuals");
         Check(bridgeDust.Contains("BuildDustMath.Rate(settings, progress)") && bridgeDust.Contains("BuildDustMath.Grow(") && bridgeDust.Contains("Mathf.Clamp(p.X + settings.driftSpeed * dt, min.x, max.x)") && !bridgeDust.Contains("Destroy(") && !bridgeDust.Contains("Instantiate("), "the bridge dust has the common density, area and pool");
         Check(plotsCode.Contains("spot.dust.Build(") && plotsCode.Contains("spot.dust.Finish()") && plotsCode.Contains("go.AddComponent<BridgeDust>()") && read("DustMath").Contains("dustAreaScale = BuildDustMath.AreaScale"), "the plots on the map use the same dust");
-        Check(lodgeUi.Contains("UpdateBurrowBuilds()") && lodgeUi.Contains("dust.Emit(4 + i,") && lodgeUi.Contains("dust.Burst(4 + i,") && !lodgeUi.Contains("SpawnDust(LodgeScreen.Box(Places(true)") && balanceCode2.Contains("public float lodgeBurrowBuildSeconds = 4f;"), "the new burrows use the same dust");
+        Check(lodgeUi.Contains("UpdateBurrowBuilds()") && lodgeUi.Contains("lodgeDust.Emit(i, DustArea(i)") && lodgeUi.Contains("lodgeDust.Burst(4 + i,") && !lodgeUi.Contains("SpawnDust(LodgeScreen.Box(Places(true)") && balanceCode2.Contains("public float lodgeBurrowBuildSeconds2 = 10f;") && !balanceCode2.Contains("lodgeBurrowBuildSeconds ="), "the new burrows use the same dust");
         string s05d = File.ReadAllText(Directory.GetFiles(Path.Combine(root, "Tools", "Scenarios"), "S05_*.txt")[0]);
-        Check(s05d.Contains("expect map build dust active >= 1") && s05d.Contains("expect map build dust outside == 0") && s05d.Contains("expect map build dust active == 0") && s10e.Contains("set beavers 6\nwait 2\nexpect lodge build dust active >= 1".Replace("\n", s10e.Contains("\r\n") ? "\r\n" : "\n")), "S05 and S10 check the dust of the plots and the burrows");
+        Check(s05d.Contains("expect map build dust active >= 1") && s05d.Contains("expect map build dust outside == 0") && s05d.Contains("expect map build dust active == 0") && s10e.Contains("expect lodge new burrow alpha < 0.7") && s10e.Contains("expect lodge new burrow alpha >= 1"), "S05 and S10 check the dust of the plots and the burrows");
+        // The four pictures of the Great Lodge on the map: imported with their meta, one pixel size, the stage follows the built chambers, never saved apart.
+        foreach (int n in new[] { 1, 2, 3, 4 })
+        {
+            string stagePic = Path.Combine(root, "Assets", "_Game", "Resources", "Art", "Smooth", "great_lodge_stage_" + n + ".png");
+            string stageMeta = File.ReadAllText(stagePic + ".meta");
+            Check(File.Exists(stagePic) && File.Exists(Path.Combine(root, "ArtSource", "Great_Lodge_" + n + ".png")) && stageMeta.Contains("filterMode: 1") && stageMeta.Contains("sRGBTexture: 1") && stageMeta.Contains("isReadable: 1") && stageMeta.Contains("spritePivot: {x: 0.5, y: 0}"), "stage picture " + n + " is imported (the original stays in ArtSource)");
+        }
+        string visualsCode = read("VillageVisuals");
+        Check(visualsCode.Contains("GreatLodgeStage.For(village.LodgeBuiltCount())") && visualsCode.Contains("great_lodge_stage_") && visualsCode.Contains("pixelsPerUnit = boxes[sprites.Length - 1].Height / height") && visualsCode.Contains("lodgeDust.Finish()") && visualsCode.Contains("VillageUI.IsOpen") && !read("SaveData").Contains("lodgeStage"), "the stage is worked out from the built chambers, with one pixel size, dust and a fade, and is not saved");
+        string s12 = File.ReadAllText(Path.Combine(root, "Tools", "Scenarios", "S12_lodge_stages.txt"));
+        Check(s12.Contains("expect great lodge stage == 4") && s12.Contains("expect great lodge stage sprite loaded") && s12.Contains("expect great lodge stage in frame") && s12.Contains("screenshot great_lodge_stage_3_two_built"), "S12 checks the four stages");
         string worldAsset = File.ReadAllText(Path.Combine(root, "Assets", "_Game", "Resources", "WorldConfig.asset"));
         Check(worldAsset.Contains("worldRows: 2") && worldAsset.Contains("worldColumns: 3\n") && read("WorldConfig").Contains("worldRows = 2") && read("WorldConfig").Contains("worldColumns = 3f"), "the world is back at its first size: 2 map heights, 3 map widths");
         Check(ScenarioParser.Commands.ContainsKey("measure lodge") && ScenarioParser.Commands.ContainsKey("allow violations"), "the commands measure lodge and allow violations exist");

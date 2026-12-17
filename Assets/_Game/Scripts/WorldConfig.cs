@@ -44,6 +44,8 @@ namespace BeaverTown
         public Vector2 greatLodgeSpot = new Vector2(-700f, 610f);
         [Tooltip("Its height as a multiple of the height of the house.")]
         [Range(1f, 3f)] public float greatLodgeScale = 1.5f;
+        [Tooltip("The Great Lodge has four stages (pictures); the biggest one is as high as the old house picture times this; the others share its pixel size, so they are smaller.")]
+        [Range(0.5f, 2f)] public float greatLodgeStageScale = 1f;
 
         [Header("Dev grid (F8; only the editor and development builds)")]
         [Tooltip("The side of one square (world units).")]

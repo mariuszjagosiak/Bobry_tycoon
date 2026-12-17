@@ -33,6 +33,7 @@ static class WillowTests
         NoPlayerLevel();
         LodgeBuilding();
         BuilderRoutes();
+        GreatLodgeStages();
         LodgeDustLogic();
         Quests();
     }
@@ -468,6 +469,56 @@ static class WillowTests
                 Check(a.X + a.Width < b.X || b.X + b.Width < a.X, "buildings do not overlap sideways: " + i + " " + j);
             }
         Check(Math.Abs(buildings[0].width - 0.154f * 1.08f) < 0.001f && Math.Abs(buildings[1].width - 0.144f * 1.08f) < 0.001f && Math.Abs(buildings[2].width - 0.155f * 1.08f) < 0.001f && Math.Abs(buildings[3].width - 0.165f * 1.08f) < 0.001f, "the buildings are 8 percent wider");
+    }
+
+    // The Great Lodge on the map: 0 built = stage 1, 1 = 2, 2 or 3 = 3, 4 = 4. The routes to the burrows keep clear of the other burrows and the buildings.
+    static void GreatLodgeStages()
+    {
+        int[] want = { 1, 2, 3, 3, 4 };
+        for (int built = 0; built <= 4; built++) Check(GreatLodgeStage.For(built) == want[built], "stage for " + built + " built chambers");
+        Check(GreatLodgeStage.For(-1) == 1 && GreatLodgeStage.For(9) == 4, "outside 0 to 4");
+        // An open chamber that is not built is not counted: only a finished building counts.
+        var log = new LodgeBuildLog();
+        log.Start("academy", 1000);
+        Check(log.Stage("academy", 1500, 3f, 10f, out _) == LodgeBuildStage.Building, "started, not built");
+        log.ForceBuilt("workshop");
+        Check(log.Stage("workshop", 1, 3f, 10f, out _) == LodgeBuildStage.Built, "forced built");
+        log.Remove("workshop");
+        Check(!log.Known("workshop"), "removed");
+
+        LodgeRoute[] routes = LodgeLayout.BurrowRoutes();
+        LodgePlace[] buildings = LodgeLayout.Buildings(), burrows = LodgeLayout.Burrows();
+        Check(routes.Length == 5, "a route for each of the five burrow places");
+        for (int i = 0; i < 5; i++)
+        {
+            LodgePlace[] r = routes[i].points;
+            Check(Math.Abs(r[r.Length - 1].x - burrows[i].x) < 1e-4 && Math.Abs(r[r.Length - 1].y - burrows[i].y) < 1e-4, "the route ends at the base of the burrow: " + i);
+            var path = LodgeScreen.BuilderPath(r, false, 0f, 0f);
+            float seconds = LodgeScreen.PathLength(path) / 300f;
+            Check(seconds >= 1f && seconds <= 6f, "the walk is 1 to 6 s: " + i + " " + seconds);
+            for (int p = 0; p < r.Length; p++)
+            {
+                float fx = LodgeScreen.FeetX(r[p]), fy = LodgeScreen.FeetY(r[p]);
+                Check(Math.Abs(fx) <= LodgeScreen.Width * 0.5f && Math.Abs(fy) <= LodgeScreen.Height * 0.5f + 0.01f, "a point is inside the screen: " + i + " " + p);
+            }
+            // Every part of the way (but the last steps to its own base) keeps 4 units from the other burrows and from all buildings.
+            float total = LodgeScreen.PathLength(path);
+            for (float d = 0f; d <= total - 30f; d += 4f)
+            {
+                LodgePoint pt = LodgeScreen.PointAt(path, d, out _, out _);
+                for (int o = 0; o < 5; o++)
+                {
+                    if (o == i) continue;
+                    ScreenBox b = LodgeScreen.Box(burrows[o]);
+                    Check(!(pt.X > b.X - 4f && pt.X < b.X + b.Width + 4f && pt.Y > b.Y - 4f && pt.Y < b.Y + b.Height + 4f), "the way to burrow " + i + " keeps clear of burrow " + o + " at " + d);
+                }
+                foreach (LodgePlace bld in buildings)
+                {
+                    ScreenBox b = LodgeScreen.Box(bld);
+                    Check(!(pt.X > b.X - 4f && pt.X < b.X + b.Width + 4f && pt.Y > b.Y - 4f && pt.Y < b.Y + b.Height + 4f), "the way to burrow " + i + " keeps clear of " + bld.id + " at " + d);
+                }
+            }
+        }
     }
 
     // The dust over a building of the Great Lodge: thin at the start, thickest in the middle, thinner at the end; inside the building area, inside the screen.

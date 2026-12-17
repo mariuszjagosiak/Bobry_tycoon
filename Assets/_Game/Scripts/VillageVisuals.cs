@@ -60,6 +60,7 @@ namespace BeaverTown
         const float FogSoft = 1.2f;   // the soft left edge of the fog, world units
         const float FogSeconds = 1.5f;
         const float RefreshSeconds = 0.25f;
+        const float LodgeFadeSeconds = 0.5f;
 
         static readonly Color FogColor = new Color(0.86f, 0.92f, 0.95f, 1f);
         static readonly List<PlotSpot> spots = new List<PlotSpot>();
@@ -105,35 +106,135 @@ namespace BeaverTown
             spots.Clear();
             sources.Clear();
             lodge = null;
+            lodgeSprites = null;
             if (instance == this) instance = null;
         }
 
-        // A building of its own, not a plot: for now the picture of the house, bigger, with its name.
+        // ---- the Great Lodge: four pictures (stages), by how many of its chambers are built ----
+        Sprite[] lodgeSprites;
+        int lodgeStage;
+        bool lodgeChanging;
+        Transform lodgeRoot;
+        TMP_Text lodgeName;
+        NavObstacle lodgeNav;
+        SpriteRenderer lodgeFade;
+        BridgeDust lodgeDust;
+
+        // The four pictures of the Great Lodge, cut to what is drawn, with ONE pixel size (the biggest is as high as the old house picture times greatLodgeStageScale), so the bigger
+        // stages look bigger. The pivot: the middle of the picture (the same for all four) on the ground, so the foot stays at one point.
+        Sprite[] LoadLodgeStages()
+        {
+            var sprites = new Sprite[GreatLodgeStage.Count];
+            var boxes = new PixelBox[GreatLodgeStage.Count];
+            var textures = new Texture2D[GreatLodgeStage.Count];
+            for (int s = 0; s < sprites.Length; s++)
+            {
+                textures[s] = SmoothSprites.Load("great_lodge_stage_" + (s + 1));
+                byte[] alpha = SmoothSprites.Alpha(textures[s]);
+                if (alpha == null || !SpriteCuts.TryBox(alpha, textures[s].width, textures[s].height, 0, textures[s].width, 40, out boxes[s])) return null;
+            }
+            float height = (float)(art.Config.houseHeightInBeavers * SpriteSheetMath.BeaverHeight) * art.Config.greatLodgeScale * art.Config.greatLodgeStageScale;
+            float pixelsPerUnit = boxes[sprites.Length - 1].Height / height;
+            for (int s = 0; s < sprites.Length; s++)
+            {
+                float pivotX = (textures[s].width * 0.5f - boxes[s].X) / boxes[s].Width;
+                sprites[s] = SmoothSprites.Cut(textures[s], new Rect(boxes[s].X, boxes[s].Y, boxes[s].Width, boxes[s].Height), new Vector2(pivotX, 0f), pixelsPerUnit);
+            }
+            return sprites;
+        }
+
+        // A building of its own, not a plot: the picture of its stage, with its name.
         void BuildLodge(Transform world)
         {
-            Sprite sprite = HousePicture((float)(art.Config.houseHeightInBeavers * SpriteSheetMath.BeaverHeight) * art.Config.greatLodgeScale);
+            lodgeSprites = LoadLodgeStages();
+            lodgeStage = GreatLodgeStage.For(village.LodgeBuiltCount());
+            Sprite sprite = lodgeSprites != null ? lodgeSprites[lodgeStage - 1] : HousePicture((float)(art.Config.houseHeightInBeavers * SpriteSheetMath.BeaverHeight) * art.Config.greatLodgeScale);
             if (sprite == null) return;
             var root = new GameObject("GreatLodge").transform;
+            lodgeRoot = root;
             root.SetParent(world, false);
             Vector2 spot = art.Config.greatLodgeSpot;
             root.position = art.WorldPoint(spot.x, spot.y);
             lodge = new LodgeSpot { picture = ShapeFactory.Create("Picture", root, sprite, Color.white, Vector2.zero, Vector2.one, 4) };
+            lodgeFade = ShapeFactory.Create("PictureNext", root, sprite, new Color(1f, 1f, 1f, 0f), Vector2.zero, Vector2.one, 5);
+            lodgeFade.enabled = false;
             DepthSorted.Add(root.gameObject);
 
-            TMP_Text name = WorldText.Create(world, "GreatLodgeName", Vector2.zero, new Vector2(300f, 40f),
+            lodgeName = WorldText.Create(world, "GreatLodgeName", Vector2.zero, new Vector2(300f, 40f),
                 new Vector2(0.5f, 0f), TextAnchor.LowerCenter, 16, Texts.Get("lodge.title"), false);
-            name.transform.position = root.position + new Vector3(0f, sprite.bounds.size.y + 0.05f, 0f);
+            lodgeName.transform.position = root.position + new Vector3(0f, sprite.bounds.size.y + 0.05f, 0f);
 
             if (art.Nav != null)
             {
                 float wide = sprite.bounds.size.x * art.Config.mapPixelsPerUnit;
-                art.Nav.Obstacles.Add(new NavObstacle
+                lodgeNav = new NavObstacle
                 {
                     Name = "the Great Lodge", X = spot.x, Y = spot.y - art.Config.houseFootprintDepth * 0.5f,
                     HalfWidth = wide * 0.4f, HalfHeight = art.Config.houseFootprintDepth * 0.5f
-                });
+                };
+                art.Nav.Obstacles.Add(lodgeNav);
+            }
+            if (art.DustSprites != null)
+            {
+                var go = new GameObject("Dust_GreatLodge");
+                go.transform.SetParent(world, false);
+                lodgeDust = go.AddComponent<BridgeDust>();
+                lodgeDust.Init(art.Config.dust, art.DustSprites, LodgeRect(sprite));
             }
         }
+
+        Rect LodgeRect(Sprite sprite)
+        {
+            Vector3 at = lodgeRoot.position;
+            Bounds b = sprite.bounds;
+            return new Rect(at.x + b.min.x, at.y + b.min.y, b.size.x, b.size.y);
+        }
+
+        // The stage changes (a chamber was finished): a short cloud of dust and the new picture fades in. Not while the Great Lodge screen covers the map: it happens when the player is back.
+        void UpdateLodgeStage()
+        {
+            if (lodge == null || lodgeSprites == null || lodgeChanging || VillageUI.IsOpen) return;
+            int want = GreatLodgeStage.For(village.LodgeBuiltCount());
+            if (want != lodgeStage) StartCoroutine(ChangeLodge(want));
+        }
+
+        IEnumerator ChangeLodge(int want)
+        {
+            lodgeChanging = true;
+            Sprite next = lodgeSprites[want - 1];
+            lodgeFade.sprite = next;
+            lodgeFade.color = new Color(1f, 1f, 1f, 0f);
+            lodgeFade.enabled = true;
+            if (lodgeDust != null) { lodgeDust.Area(LodgeRect(next)); lodgeDust.Finish(); } // the same dust as every building: the area of the new picture, a thick cloud at the end
+            for (float t = 0f; t < LodgeFadeSeconds; t += Time.unscaledDeltaTime)
+            {
+                lodgeFade.color = new Color(1f, 1f, 1f, Mathf.SmoothStep(0f, 1f, t / LodgeFadeSeconds));
+                yield return null;
+            }
+            lodge.picture.sprite = next;
+            lodgeFade.enabled = false;
+            lodgeStage = want;
+            lodgeName.transform.position = lodgeRoot.position + new Vector3(0f, next.bounds.size.y + 0.05f, 0f);
+            if (lodgeNav != null) lodgeNav.HalfWidth = next.bounds.size.x * art.Config.mapPixelsPerUnit * 0.4f;
+            lodgeChanging = false;
+        }
+
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
+        public static int DevLodgeStage => instance != null ? instance.lodgeStage : 0;
+        /// <summary>The picture of the stage is one of the four imported pictures, not the old house or a plain block.</summary>
+        public static bool DevLodgeSpriteLoaded => instance != null && instance.lodgeSprites != null && lodge != null && !instance.lodgeChanging
+            && lodge.picture.sprite == instance.lodgeSprites[instance.lodgeStage - 1] && lodge.picture.sprite.texture.name == "great_lodge_stage_" + instance.lodgeStage;
+        public static bool DevLodgeInFrame
+        {
+            get
+            {
+                if (instance == null || lodge == null || instance.art == null) return false;
+                Rect w = instance.art.WorldBounds;
+                Bounds b = lodge.picture.bounds;
+                return b.min.x >= w.xMin && b.max.x <= w.xMax && b.min.y >= w.yMin && b.max.y <= w.yMax;
+            }
+        }
+#endif
 
         static Sprite HousePicture(float height)
         {
@@ -363,6 +464,7 @@ namespace BeaverTown
         void Refresh()
         {
             RefreshSources();
+            UpdateLodgeStage();
             bool farOpen = village.State.FarBankOpen(village.BridgeLevel);
             foreach (PlotSpot spot in spots)
             {

@@ -18,6 +18,7 @@ MonoBehaviour:
   worldColumns: 3
   greatLodgeSpot: {x: -700, y: 610}
   greatLodgeScale: 1.5
+  greatLodgeStageScale: 1
   devGridCell: 2
   devGridMajorEvery: 5
   bridgeRows:

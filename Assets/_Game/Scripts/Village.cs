@@ -71,6 +71,20 @@ namespace BeaverTown
 
     public enum LodgeBuildStage { Unknown, Building, Appearing, Built }
 
+    /// <summary>The picture of the Great Lodge on the map (1 to 4) follows how many of its four chambers are built (not only open).</summary>
+    public static class GreatLodgeStage
+    {
+        public const int Count = 4;
+
+        /// <summary>0 built = stage 1, 1 = 2, 2 or 3 = 3, all 4 = 4.</summary>
+        public static int For(int built)
+        {
+            if (built <= 0) return 1;
+            if (built == 1) return 2;
+            return built >= 4 ? 4 : 3;
+        }
+    }
+
     /// <summary>
     /// The building time of the chambers of the Great Lodge (no Unity code). A chamber that opens is built when the player first comes to the screen:
     /// a beaver walks to its place (walkSeconds), works there (buildSeconds), the building appears (appearSeconds) and the beaver goes back (walkSeconds).
@@ -104,6 +118,15 @@ namespace BeaverTown
         public void MarkBuilt(string id)
         {
             if (!Known(id)) data.Add(new LodgeBuildData { id = id, startUtcMs = 0 });
+        }
+
+        public void Remove(string id) => data.RemoveAll(d => d.id == id);
+
+        /// <summary>The chamber counts as built (no animation); a debug command of the scenarios.</summary>
+        public void ForceBuilt(string id)
+        {
+            Remove(id);
+            data.Add(new LodgeBuildData { id = id, startUtcMs = 0 });
         }
 
         public List<LodgeBuildData> Export() => data.ConvertAll(d => new LodgeBuildData { id = d.id, startUtcMs = d.startUtcMs });
@@ -589,6 +612,16 @@ namespace BeaverTown
             Route("workshop", 0.500f, 1.000f, 0.514f, 0.846f, 0.495f, 0.711f, 0.500f, 0.609f, 0.424f, 0.575f, 0.370f, 0.568f, 0.359f, 0.491f),
             Route("laboratory", 0.500f, 1.000f, 0.514f, 0.846f, 0.495f, 0.711f, 0.500f, 0.609f, 0.557f, 0.584f, 0.610f, 0.575f, 0.610f, 0.519f),
             Route("factory", 0.500f, 1.000f, 0.514f, 0.846f, 0.495f, 0.711f, 0.500f, 0.609f, 0.557f, 0.584f, 0.700f, 0.567f, 0.842f, 0.558f, 0.849f, 0.495f)
+        };
+
+        /// <summary>The way of the builder to each of the five burrow places (the order of Burrows()): from the lower edge of the path round the other burrows to the base of the burrow.</summary>
+        public static LodgeRoute[] BurrowRoutes() => new[]
+        {
+            Route("burrow1", 0.500f, 1.000f, 0.514f, 0.846f, 0.335f, 0.819f, 0.335f, 0.797f),
+            Route("burrow2", 0.500f, 1.000f, 0.514f, 0.846f, 0.628f, 0.801f, 0.628f, 0.776f),
+            Route("burrow3", 0.500f, 1.000f, 0.514f, 0.846f, 0.495f, 0.711f, 0.500f, 0.609f, 0.344f, 0.593f, 0.224f, 0.620f, 0.224f, 0.764f, 0.153f, 0.744f),
+            Route("burrow4", 0.500f, 1.000f, 0.514f, 0.846f, 0.819f, 0.866f, 0.819f, 0.834f),
+            Route("burrow5", 0.500f, 1.000f, 0.344f, 0.986f, 0.230f, 0.983f, 0.230f, 0.966f)
         };
 
         static LodgeRoute Route(string id, params float[] xy)

@@ -1,0 +1,53 @@
+# The Great Lodge on the main map has four pictures (stages), by how many of its four chambers are built (open and unbuilt do not count):
+# 0 built = stage 1, 1 = stage 2, 2 or 3 = stage 3, 4 = stage 4. "lodge built N" makes exactly the first N chambers built.
+reset save
+expect instant transitions
+focus lodge
+wait 1
+expect great lodge stage == 1
+expect great lodge stage sprite loaded
+expect great lodge stage in frame
+expect plots overlap == 0
+screenshot great_lodge_stage_1_zero_built
+
+lodge built 1
+wait 1
+expect great lodge stage == 2
+expect great lodge stage sprite loaded
+expect great lodge stage in frame
+screenshot great_lodge_stage_2_one_built
+
+lodge built 2
+wait 1
+expect great lodge stage == 3
+expect great lodge stage sprite loaded
+expect great lodge stage in frame
+screenshot great_lodge_stage_3_two_built
+
+lodge built 3
+wait 1
+expect great lodge stage == 3
+expect great lodge stage sprite loaded
+expect great lodge stage in frame
+
+lodge built 4
+wait 1
+expect great lodge stage == 4
+expect great lodge stage sprite loaded
+expect great lodge stage in frame
+expect plots overlap == 0
+expect map texts under window == 0
+# The dust of the change stays inside the area of the picture (a little bigger).
+expect map build dust outside == 0
+screenshot great_lodge_stage_4_all_built
+
+# An open chamber that is not built does not count: level 7 opens three chambers, none is built yet.
+reset save
+lodge built 0
+set level 7
+wait 1
+expect great lodge stage == 1
+# Tap the Great Lodge: its screen opens (the touch area follows the picture).
+tap lodge
+expect lodge screen
+close lodge
