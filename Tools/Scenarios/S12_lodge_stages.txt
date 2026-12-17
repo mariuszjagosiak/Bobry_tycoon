@@ -8,6 +8,11 @@ expect great lodge stage == 1
 expect great lodge stage sprite loaded
 expect great lodge stage in frame
 expect plots overlap == 0
+# The foot of the Great Lodge: square J6 of the dev grid (it may stand on the sand but not in the water).
+expect great lodge cell == J6
+# Every stage (1 to 4) is clear of the sand of the bank (0.5 margin) and touches no sign, plot, source, the Beaver Home, the edge of the world or the HUD area.
+expect great lodge clear of water
+expect great lodge overlaps == 0
 screenshot great_lodge_stage_1_zero_built
 
 lodge built 1
@@ -36,6 +41,8 @@ expect great lodge stage == 4
 expect great lodge stage sprite loaded
 expect great lodge stage in frame
 expect plots overlap == 0
+expect great lodge overlaps == 0
+expect great lodge clear of water
 expect map texts under window == 0
 # The dust of the change stays inside the area of the picture (a little bigger).
 expect map build dust outside == 0
@@ -51,3 +58,11 @@ expect great lodge stage == 1
 tap lodge
 expect lodge screen
 close lodge
+
+# The Dev panel (two or more columns of buttons) is whole on the screen.
+expect dev panel inside screen
+# Dev panel button "+5 beavers" = the command "add beavers 5": five more basic beavers (no population limit in the balance).
+set beavers 3
+add beavers 5
+expect beavers total == 8
+reset save

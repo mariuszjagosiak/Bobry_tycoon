@@ -1025,9 +1025,9 @@ static class ScenarioTests
                                           "set beavers 1", "set beavers 6", "set beavers 11", "expect beaver houses == 1", "expect beaver houses == 2", "expect beaver houses == 3", "expect plots overlap == 0",
                                           "expect window buttons inside frame == yes", "expect map texts under window == 0", "expect not window open", "screenshot lodge_houses_3", "screenshot lodge_back_on_map" })
             Check(s10.Contains(needed), "S10: " + needed);
-        foreach (string q in new[] { "plots overlap", "beaver houses", "construction window" })
+        foreach (string q in new[] { "plots overlap", "beaver houses", "construction window", "beavers total", "great lodge cell", "great lodge clear of water", "great lodge overlaps", "dev panel inside screen" })
             Check(ScenarioParser.Question(q.Split(' '), out _) != null, "the parser knows " + q);
-        Check(ScenarioParser.Commands.ContainsKey("set beavers") && ScenarioParser.Commands.ContainsKey("dump layout"), "the commands set beavers and dump layout exist");
+        Check(ScenarioParser.Commands.ContainsKey("set beavers") && ScenarioParser.Commands.ContainsKey("add beavers") && ScenarioParser.Commands.ContainsKey("dump layout"), "the commands set beavers, add beavers and dump layout exist");
         Check(WindowClose.Pick(new[] { "BackButton" }, new[] { "Back" }, "OK") == -1 && WindowClose.Pick(new[] { "BackButton", "CloseButton" }, new[] { "Back", "Close" }, "OK") == 1, "close window never presses Back");
         Check(WindowClose.PickBack(new[] { "CloseButton", "BackButton" }) == 1 && WindowClose.PickBack(new[] { "CloseButton" }) == -1, "close lodge presses only Back");
         // One "close window" closes one window; "close all windows" many; neither leaves the Great Lodge screen.

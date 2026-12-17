@@ -45,6 +45,9 @@ namespace BeaverTown
         public int BeaversPerHouse => balance != null ? Mathf.Max(1, balance.beaversPerHouse) : 5;
 
 #if UNITY_EDITOR || UNITY_ENABLE_CHECKS
+        /// <summary>The Dev panel and scenarios: this many more basic beavers (there is no limit of the population in the balance).</summary>
+        public void DevAddBeavers(int extra) => DevSetBeavers((logic != null ? logic.Beavers.Count : 0) + Mathf.Max(0, extra));
+
         /// <summary>Scenarios: the village has this many beavers (new ones are basic beavers; only free ones are taken away).</summary>
         public void DevSetBeavers(int count)
         {

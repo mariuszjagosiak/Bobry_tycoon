@@ -67,5 +67,43 @@ namespace BeaverTown
 
         public static string Cell(int column, int row) => Column(column) + (row + 1);
     }
+    /// <summary>
+    /// The layout of the Dev panel (no Unity code): the buttons in columns of equal width, read down the columns from the left, with the counter under them over the whole width.
+    /// The number of columns grows with the number of buttons so that the panel never leaves the screen (canvas units, the panel is centred in the height).
+    /// </summary>
+    public static class DevPanelLayout
+    {
+        public const float ButtonWidth = 210f, ButtonHeight = 58f, Gap = 6f, Pad = 10f, CounterHeight = 60f;
+        /// <summary>The room over and under the panel: the buttons Dev, Hide UI and Scenarios at the top.</summary>
+        public const float EdgeReserve = 80f;
+        public const int MinColumns = 2;
+
+        public static int Rows(int buttons, int columns) => buttons <= 0 ? 0 : (buttons + columns - 1) / Math.Max(1, columns);
+        public static float Width(int columns) => 2f * Pad + columns * ButtonWidth + (columns - 1) * Gap;
+        public static float Height(int buttons, int columns) => 2f * Pad + Rows(buttons, columns) * (ButtonHeight + Gap) + CounterHeight;
+
+        /// <summary>The fewest columns (at least two) with which the panel fits the canvas; if none does (up to what the width allows) the most the width allows.</summary>
+        public static int Columns(int buttons, float canvasWidth, float canvasHeight)
+        {
+            int most = Math.Max(MinColumns, (int)((canvasWidth * 0.85f - 2f * Pad + Gap) / (ButtonWidth + Gap)));
+            for (int c = MinColumns; c < most; c++) if (Height(buttons, c) <= canvasHeight - 2f * EdgeReserve) return c;
+            return most;
+        }
+
+        public static bool Fits(int buttons, int columns, float canvasWidth, float canvasHeight) =>
+            Height(buttons, columns) <= canvasHeight - 2f * EdgeReserve && Width(columns) <= canvasWidth * 0.85f;
+
+        /// <summary>The middle of button index, from the middle of the top edge of the panel (x right, y up; so y is negative).</summary>
+        public static void Place(int index, int buttons, int columns, out float x, out float y)
+        {
+            int rows = Rows(buttons, columns);
+            int column = rows > 0 ? index / rows : 0, row = rows > 0 ? index % rows : 0;
+            x = -Width(columns) * 0.5f + Pad + ButtonWidth * 0.5f + column * (ButtonWidth + Gap);
+            y = -(Pad + ButtonHeight * 0.5f + row * (ButtonHeight + Gap));
+        }
+
+        /// <summary>The middle of the counter under the buttons.</summary>
+        public static float CounterY(int buttons, int columns) => -(Pad + Rows(buttons, columns) * (ButtonHeight + Gap) + CounterHeight * 0.5f);
+    }
 }
 #endif

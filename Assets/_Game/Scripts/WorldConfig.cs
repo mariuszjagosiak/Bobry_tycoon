@@ -41,7 +41,10 @@ namespace BeaverTown
         [Range(3f, 8f)] public float worldColumns = 3f;
 
         [Header("Great Lodge (feet, map pixels; left of the map is negative)")]
-        public Vector2 greatLodgeSpot = new Vector2(-700f, 610f);
+        [Tooltip("The foot of the Great Lodge: the middle of the bottom of its picture (the same point for all four stages). Map pixels: x from the left of the map, row from its top.")]
+        public Vector2 greatLodgeFoot = new Vector2(186f, 1092f);
+        [Tooltip("The Great Lodge may stand on the sand of the bank (beavers build by the water) but its right side keeps at least this far from the water (world units).")]
+        [Range(0f, 1f)] public float greatLodgeWaterMargin = 0.15f;
         [Tooltip("Its height as a multiple of the height of the house.")]
         [Range(1f, 3f)] public float greatLodgeScale = 1.5f;
         [Tooltip("The Great Lodge has four stages (pictures); the biggest one is as high as the old house picture times this; the others share its pixel size, so they are smaller.")]

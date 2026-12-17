@@ -61,6 +61,19 @@ namespace BeaverTown
 #if UNITY_EDITOR || UNITY_ENABLE_CHECKS
         // What the development checks look at.
         public static IReadOnlyList<BridgeVisuals> DevAll => all;
+
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
+        /// <summary>The place of the sign of this bridge in the world, also when the sign is not shown (the checks of the layout).</summary>
+        public bool DevSignBox(out ScreenBox box)
+        {
+            box = default;
+            if (sign == null) return false;
+            SmoothWorld art = SmoothWorld.Instance;
+            Vector3 low = art.WorldPoint(signRect.Left, signRect.Bottom), high = art.WorldPoint(signRect.Right, signRect.Top);
+            box = new ScreenBox(low.x, low.y, high.x - low.x, high.y - low.y);
+            return true;
+        }
+#endif
         public BridgeSpot DevSpot => spot;
         public float DevHeight => height;
         public SpriteRenderer DevPicture => picture;

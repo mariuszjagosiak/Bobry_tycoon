@@ -20,6 +20,7 @@ static class WillowTests
 
     public static void Run(string asset, string config)
     {
+        GreatLodgePlace(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(asset)))), config);
         MapSigns(asset, config);
         TwoQuests();
         Migration();
@@ -277,7 +278,10 @@ static class WillowTests
               "squares of the buildings " + string.Join(" ", plots.Select(p => square(p.x, p.row))));
         Check(sources.Select(s => square(s.x, s.row)).SequenceEqual(new[] { "E5", "G5", "G2" }),
               "squares of the sources " + string.Join(" ", sources.Select(s => square(s.x, s.row))));
-        Check(square(-700, 610) == "E4", "square of the lodge " + square(-700, 610));
+        Match foot = Regex.Match(c, @"greatLodgeFoot: \{x: ([-\d.]+), y: ([-\d.]+)\}");
+        float footX = float.Parse(foot.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), footRow = float.Parse(foot.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+        Check(foot.Success && !c.Contains("greatLodgeSpot"), "the foot of the Great Lodge is in the data");
+        Check(square(footX, footRow) == "J6", "square of the lodge " + square(footX, footRow));
 
         float half = 1.3f * scale * 1230f / 1100f * 50f, tall = 1.3f * scale * 100f; // of a sign, map pixels
         Check(plots.All(p => p.x - half > 1000) && sources.All(s => s.x + half < 540), "buildings right of the river, sources left of it");
@@ -286,8 +290,8 @@ static class WillowTests
         {
             for (int k = i + 1; k < all.Count; k++)
                 Check(Math.Abs(all[i].x - all[k].x) >= 2 * half || Math.Abs(all[i].row - all[k].row) >= tall, "signs apart " + i + " " + k);
-            // The lodge is about 340 x 320 pixels over its feet.
-            Check(Math.Abs(all[i].x + 700) >= 170 + half || all[i].row - tall > 610 || all[i].row < 290, "clear of the lodge " + i);
+            // The biggest stage is about 486 x 323 pixels over its foot, its name 65 more.
+            Check(Math.Abs(all[i].x - footX) >= 243 + half || all[i].row - tall > footRow || all[i].row < footRow - 400, "clear of the lodge " + i);
         }
     }
 
@@ -469,6 +473,160 @@ static class WillowTests
                 Check(a.X + a.Width < b.X || b.X + b.Width < a.X, "buildings do not overlap sideways: " + i + " " + j);
             }
         Check(Math.Abs(buildings[0].width - 0.154f * 1.08f) < 0.001f && Math.Abs(buildings[1].width - 0.144f * 1.08f) < 0.001f && Math.Abs(buildings[2].width - 0.155f * 1.08f) < 0.001f && Math.Abs(buildings[3].width - 0.165f * 1.08f) < 0.001f, "the buildings are 8 percent wider");
+    }
+
+    // ---- where the Great Lodge stands: the real map and the real pictures of the four stages ----
+
+    static (int w, int h, int ch, byte[][] rows) ReadPng(string path)
+    {
+        byte[] d = File.ReadAllBytes(path);
+        int pos = 8, w = 0, h = 0, ch = 0;
+        var idat = new MemoryStream();
+        while (pos < d.Length)
+        {
+            int n = (d[pos] << 24) | (d[pos + 1] << 16) | (d[pos + 2] << 8) | d[pos + 3];
+            string type = System.Text.Encoding.ASCII.GetString(d, pos + 4, 4);
+            if (type == "IHDR") { w = (d[pos + 8] << 24) | (d[pos + 9] << 16) | (d[pos + 10] << 8) | d[pos + 11]; h = (d[pos + 12] << 24) | (d[pos + 13] << 16) | (d[pos + 14] << 8) | d[pos + 15]; ch = d[pos + 17] == 6 ? 4 : 3; }
+            if (type == "IDAT") idat.Write(d, pos + 8, n);
+            pos += 12 + n;
+        }
+        idat.Position = 2; // the zlib header
+        var raw = new MemoryStream();
+        using (var z = new System.IO.Compression.DeflateStream(idat, System.IO.Compression.CompressionMode.Decompress)) z.CopyTo(raw);
+        byte[] r = raw.ToArray();
+        int stride = w * ch;
+        var rows = new byte[h][];
+        byte[] prev = new byte[stride];
+        for (int y = 0; y < h; y++)
+        {
+            int f = r[y * (stride + 1)];
+            var line = new byte[stride];
+            Array.Copy(r, y * (stride + 1) + 1, line, 0, stride);
+            for (int x = 0; x < stride; x++)
+            {
+                int a = x >= ch ? line[x - ch] : 0, b = prev[x], c = x >= ch ? prev[x - ch] : 0;
+                if (f == 1) line[x] = (byte)(line[x] + a);
+                else if (f == 2) line[x] = (byte)(line[x] + b);
+                else if (f == 3) line[x] = (byte)(line[x] + (a + b) / 2);
+                else if (f == 4)
+                {
+                    int pa = Math.Abs(b - c), pb = Math.Abs(a - c), pc = Math.Abs(a + b - 2 * c);
+                    line[x] = (byte)(line[x] + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c));
+                }
+            }
+            rows[y] = line;
+            prev = line;
+        }
+        return (w, h, ch, rows);
+    }
+
+    // The Great Lodge stands near the river (it may stand on the sand, not in the water), clear of the signs, the Beaver Home and the Clay Pit, with all four stages, from the real map and the real pictures.
+    static void GreatLodgePlace(string root, string config)
+    {
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        string c = File.ReadAllText(config);
+        Func<string, float> field = name => float.Parse(Regex.Match(c, name + @": ([-\d.]+)").Groups[1].Value, inv);
+        Match foot = Regex.Match(c, @"greatLodgeFoot: \{x: ([-\d.]+), y: ([-\d.]+)\}");
+        float footX = (float.Parse(foot.Groups[1].Value, inv) - 768f) / 100f, footY = (512f - float.Parse(foot.Groups[2].Value, inv)) / 100f;
+        float margin = field("greatLodgeWaterMargin");
+        Check(margin >= 0.15f && margin <= 0.3f, "the water margin: " + margin);
+
+        var map = ReadPng(Path.Combine(root, "Assets", "_Game", "Resources", "Art", "Smooth", "map_background.png"));
+        Func<int, int, bool> water = (x, yFromTop) => { byte[] p = map.rows[yFromTop]; int r = p[x * map.ch], g = p[x * map.ch + 1], b = p[x * map.ch + 2]; return WorldMapMath.IsWater(r, g, b); };
+        RiverBanks banks = RiverBanks.Find(water, map.w, map.h);
+        Check(banks != null, "the river is found on the map");
+        if (banks == null) return;
+        // The water edge of the left bank at a world height (the lower map is the upper one, mirrored).
+        Func<float, float> edge = y => WorldMapMath.WorldX(banks.BankX(false, (int)Math.Round(map.h * 0.5f - y * 100f)), map.w, 100f);
+
+        float ppuScale = field("greatLodgeScale") * field("greatLodgeStageScale");
+        float wanted = (float)(field("houseHeightInBeavers") * SpriteSheetMath.BeaverHeight) * ppuScale;
+        var pictures = new List<(float left, float right, float height, float[] up, float[] rightEdge)>();
+        PixelBox top = default;
+        var textures = new List<(int w, int h, byte[] alpha)>();
+        for (int s = 1; s <= 4; s++)
+        {
+            var png = ReadPng(Path.Combine(root, "Assets", "_Game", "Resources", "Art", "Smooth", "great_lodge_stage_" + s + ".png"));
+            var alpha = new byte[png.w * png.h]; // from the bottom up, like the game
+            for (int y = 0; y < png.h; y++) for (int x = 0; x < png.w; x++) alpha[(png.h - 1 - y) * png.w + x] = png.rows[y][x * 4 + 3];
+            textures.Add((png.w, png.h, alpha));
+        }
+        for (int s = 0; s < 4; s++)
+        {
+            Check(SpriteCuts.TryBox(textures[s].alpha, textures[s].w, textures[s].h, 0, textures[s].w, 40, out PixelBox box), "stage " + (s + 1) + " has a picture");
+            if (s == 3) top = box;
+        }
+        float ppu = top.Height / wanted;
+        for (int s = 0; s < 4; s++)
+        {
+            SpriteCuts.TryBox(textures[s].alpha, textures[s].w, textures[s].h, 0, textures[s].w, 40, out PixelBox box);
+            GreatLodgeFit.Profile(textures[s].alpha, textures[s].w, box, 40, ppu, 4, out float[] up, out float[] right);
+            pictures.Add(((textures[s].w * 0.5f - box.X) / ppu, (box.X + box.Width - textures[s].w * 0.5f) / ppu, box.Height / ppu, up, right));
+        }
+        Check(pictures[3].left + pictures[3].right > 4.5f && pictures[3].left + pictures[3].right < 5.2f, "stage 4 is about 4.9 units wide: " + (pictures[3].left + pictures[3].right));
+        Check(pictures[0].height < pictures[1].height && pictures[1].height < pictures[2].height && pictures[2].height < pictures[3].height, "the bigger stages are higher");
+
+        // What else stands near: the Beaver Home, the signs of the two bridges, the three sources (all as the game makes them; the house is where base_layout puts it).
+        var others = new List<(string name, ScreenBox box)>();
+        float houseH = (float)(field("houseHeightInBeavers") * SpriteSheetMath.BeaverHeight);
+        others.Add(("the Beaver Home", new ScreenBox(-6.98f - houseH * BankLayout.HouseAspect * 0.5f, -0.61f, houseH * BankLayout.HouseAspect, houseH)));
+        float signH = 1.3f * field("signScale"), signW = signH * 1230f / 1100f;
+        float aspect = BridgeDeck.LayoutAspect;
+        BridgePlace[] places = BridgeRows.Fit(banks, new[] { 400, 640 }, field("bridgeMargin"), field("bridgeMinReach"), field("bridgeScaleMin"), field("bridgeScaleMax"), 0f, aspect);
+        var decks = new List<MapRect>();
+        foreach (BridgePlace p in places) { float deckHeight = p.Width * aspect; decks.Add(new MapRect(p.Left, p.Row - deckHeight * 0.5f, p.Right, p.Row + deckHeight * 0.5f)); }
+        float houseFootX = 768f + (-6.98f) * 100f, houseFootRow = 512f + 0.61f * 100f;
+        MapRect houseRect = BankLayout.House(houseFootX, houseFootRow, houseH * 100f);
+        Func<int, int, float> landX = (from, to) => banks.LandX(false, from, to);
+        List<MapRect> signs = BankLayout.Signs(landX, decks, houseRect, signW * 100f, signH * 100f, field("signWaterMargin"), field("signBridgeGap"));
+        for (int i = 0; i < signs.Count; i++)
+            others.Add(("the sign of bridge " + (i + 1), new ScreenBox((signs[i].Left - 768f) / 100f, (512f - signs[i].Bottom) / 100f, signs[i].Width / 100f, signs[i].Height / 100f)));
+        foreach (var src in new[] { (-15f, -3.8f), (-11f, -3.8f), (-11f, 2.2f) })
+            others.Add(("a source at " + src.Item1 + "," + src.Item2, new ScreenBox(src.Item1 - signW * 0.5f, src.Item2, signW, signH)));
+        float near = GreatLodgeFit.ObjectGap;
+        float worldLeft = -23f, worldBottom = -15.36f;
+
+        for (int s = 0; s < 4; s++)
+        {
+            var pic = pictures[s];
+            float clear = GreatLodgeFit.ShoreClearance(footX, footY, pic.up, pic.rightEdge, edge);
+            Check(clear >= margin, "stage " + (s + 1) + " keeps " + margin + " from the water: " + clear);
+            ScreenBox box = GreatLodgeFit.Picture(footX, footY, pic.left, pic.right, pic.height), name = GreatLodgeFit.Label(footX, footY, pic.height + 0.05f);
+            foreach (var other in others)
+            {
+                Check(!GreatLodgeFit.Near(box, other.box, near), "stage " + (s + 1) + " is clear of " + other.name);
+                Check(!GreatLodgeFit.Near(name, other.box, near), "the name of stage " + (s + 1) + " is clear of " + other.name);
+            }
+            Check(box.X > worldLeft && box.Y > worldBottom && box.XMax < 23f, "stage " + (s + 1) + " is in the world");
+        }
+        // The place is the nearest to the river that the search found (right and down from the first place, steps of 0.05): 0.05 more to the right and a stage is in the water margin.
+        Func<float, string> blocked = fx =>
+        {
+            for (int s = 0; s < 4; s++)
+            {
+                var pic = pictures[s];
+                if (GreatLodgeFit.ShoreClearance(fx, footY, pic.up, pic.rightEdge, edge) < margin) return "the water";
+                ScreenBox bx = GreatLodgeFit.Picture(fx, footY, pic.left, pic.right, pic.height), nm = GreatLodgeFit.Label(fx, footY, pic.height + 0.05f);
+                foreach (var o in others) if (GreatLodgeFit.Near(bx, o.box, near) || GreatLodgeFit.Near(nm, o.box, near)) return o.name;
+            }
+            return null;
+        };
+        Check(blocked(footX) == null, "the place is free for all four stages");
+        Check(blocked(footX + 0.05f) == "the water", "a little nearer to the river a stage is in the water margin: " + blocked(footX + 0.05f));
+        // The old place is grass now: nothing of the lodge is left there (the old data are gone).
+        Check(!c.Contains("greatLodgeSpot"), "no old spot of the lodge");
+        // The place is in square J6 (the target of the owner: x -6..-4, y -6..-4), and stage 4 fits there.
+        Check(footX >= -6f && footX < -4f && footY > -6f && footY <= -4f, "the foot is in J6: " + footX + "," + footY);
+        // The smallest stage does not stand cut off from the village: the sign of bridge 2 and the Beaver Home are near (gap, picture and name).
+        ScreenBox small = GreatLodgeFit.Picture(footX, footY, pictures[0].left, pictures[0].right, pictures[0].height), smallName = GreatLodgeFit.Label(footX, footY, pictures[0].height + 0.05f);
+        float nearest = float.MaxValue;
+        foreach (var o in others)
+            foreach (ScreenBox mine in new[] { small, smallName })
+            {
+                float dx = Math.Max(0f, Math.Max(o.box.X - mine.XMax, mine.X - o.box.XMax)), dy = Math.Max(0f, Math.Max(o.box.Y - mine.YMax, mine.Y - o.box.YMax));
+                nearest = Math.Min(nearest, (float)Math.Sqrt(dx * dx + dy * dy));
+            }
+        Check(nearest < 3f, "stage 1 is near the village (nearest object " + nearest + ")");
     }
 
     // The Great Lodge on the map: 0 built = stage 1, 1 = 2, 2 or 3 = 3, 4 = 4. The routes to the burrows keep clear of the other burrows and the buildings.

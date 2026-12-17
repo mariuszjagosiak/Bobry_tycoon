@@ -71,6 +71,48 @@ static class AnimalOrderTests
         Check(end.Finished && bridge.level == 2 && end.Total > 0 && end.Amounts.Sum() == 0, "offline upgrade without tolls");
     }
 
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
+    // The Dev panel: columns of equal buttons that always stay on the screen, read down the columns from the left, the counter under all of them.
+    static void DevPanelTests()
+    {
+        var screens = new[] { (1920, 1080), (1280, 720), (2400, 1080), (1600, 900), (960, 540), (2778, 1284), (1334, 750) };
+        foreach (var (w, h) in screens)
+        {
+            float scale = (float)Math.Sqrt(w / 1920.0 * (h / 1080.0)), cw = w / scale, ch = h / scale;
+            foreach (int buttons in new[] { 1, 2, 5, 14, 15, 20, 30, 45, 60 })
+            {
+                int columns = DevPanelLayout.Columns(buttons, cw, ch);
+                string where = w + "x" + h + " with " + buttons + " buttons";
+                Check(columns >= 2, where + ": two columns at least");
+                Check(DevPanelLayout.Fits(buttons, columns, cw, ch), where + ": the panel is " + DevPanelLayout.Width(columns) + "x" + DevPanelLayout.Height(buttons, columns) + " in " + cw + "x" + ch + ", " + columns + " columns");
+                if (columns > 2) Check(!DevPanelLayout.Fits(buttons, columns - 1, cw, ch), where + ": no more columns than needed");
+                float half = DevPanelLayout.Width(columns) * 0.5f;
+                int rows = DevPanelLayout.Rows(buttons, columns);
+                float lastBottom = 0f;
+                for (int i = 0; i < buttons; i++)
+                {
+                    DevPanelLayout.Place(i, buttons, columns, out float x, out float y);
+                    Check(x - DevPanelLayout.ButtonWidth * 0.5f >= -half && x + DevPanelLayout.ButtonWidth * 0.5f <= half && y + DevPanelLayout.ButtonHeight * 0.5f <= 0f, where + ": button " + i + " is in the panel");
+                    Check(-(y - DevPanelLayout.ButtonHeight * 0.5f) <= DevPanelLayout.Height(buttons, columns) - DevPanelLayout.CounterHeight, where + ": button " + i + " is over the counter");
+                    lastBottom = Math.Min(lastBottom, y - DevPanelLayout.ButtonHeight * 0.5f);
+                    if (i > 0)
+                    {
+                        DevPanelLayout.Place(i - 1, buttons, columns, out float px, out float py);
+                        bool sameColumn = i % rows != 0;
+                        Check(sameColumn ? (px == x && py > y) : (x > px && py <= y + 0.01f + rows * (DevPanelLayout.ButtonHeight + DevPanelLayout.Gap)), where + ": button " + i + " follows the one before it down the column");
+                        if (sameColumn) Check(py - y - DevPanelLayout.ButtonHeight >= DevPanelLayout.Gap - 0.01f, where + ": the gap between rows");
+                    }
+                }
+                Check(DevPanelLayout.CounterY(buttons, columns) + DevPanelLayout.CounterHeight * 0.5f <= lastBottom + 0.01f, where + ": the counter is under the buttons");
+            }
+        }
+        DevPanelLayout.Place(0, 14, 2, out float x0, out float y0);
+        DevPanelLayout.Place(6, 14, 2, out float x6, out float y6);
+        DevPanelLayout.Place(7, 14, 2, out float x7, out float y7);
+        Check(x0 < 0f && x7 > 0f && y0 == y7 && y6 < y0, "14 buttons: 7 in the left column, then 7 in the right one");
+    }
+#endif
+
     static void Waiting()
     {
         var s = new AnimalSettings();
@@ -472,6 +514,8 @@ static class AnimalOrderTests
 
 #if UNITY_EDITOR || UNITY_ENABLE_CHECKS
         Check(DevFold.IsOpen(0) && DevFold.Taken(0) == 320, "dev panel open at first");
+        Check(DevFold.Taken(0, 466f) == 466 && DevFold.Taken(1, 466f) == 0, "the dev panel takes the width it has");
+        DevPanelTests();
         Check(DevFold.Toggle(0) == 1 && !DevFold.IsOpen(1) && DevFold.Taken(1) == 0, "folded");
         Check(DevFold.Toggle(1) == 0, "and open again");
 #endif

@@ -69,21 +69,23 @@ namespace BeaverTown
             Transform canvas = UiKit.MakeCanvas("DevCanvas", transform, 3100);
             panel = canvas.gameObject;
             var right = new Vector2(1f, 0.5f);
-            RectTransform back = UiKit.MakeImage("DevPanel", canvas, new Color(0f, 0f, 0f, 0.55f), new Vector2(300f, 846f), right, new Vector2(-10f, 0f), true);
+            RectTransform back = UiKit.MakeImage("DevPanel", canvas, new Color(0f, 0f, 0f, 0.55f), new Vector2(DevPanelLayout.Width(2), 600f), right, new Vector2(-10f, 0f), true);
             var top = new Vector2(0.5f, 1f);
-            Add(back, "Record (F9)", -8f, () => capture.Record(false));
-            Add(back, "Zoom record (F10)", -72f, () => capture.Record(true));
-            Add(back, "Open captures folder", -136f, OpenFolder);
-            Add(back, "+500 each resource", -200f, GiveResources);
-            Add(back, "+1 level up", -264f, LevelUp);
-            Add(back, "+1 hour", -328f, () => GameClock.Clock.DevShift(3600.0));
-            counter = UiKit.MakeText("Violations", back, "", 22, Color.white, new Vector2(290f, 60f), top, new Vector2(0f, -780f), TextAnchor.MiddleCenter);
-            Add(back, "Open save folder", -392f, OpenSaveFolder);
-            offlineLabel = Add(back, "", -456f, () => Toggle(TimeSync.AllowOfflineKey));
-            noInternetLabel = Add(back, "", -520f, () => Toggle(TimeSync.NoInternetKey));
-            Add(back, "New day (dev)", -584f, () => GameClock.Clock.DevNewDay());
-            noAdLabel = Add(back, "", -648f, () => Toggle(FakeRewardedAds.SimulateNoAdKey));
-            Add(back, "Grid (F8)", -712f, () => grid.Toggle());
+            Add(back, "Record (F9)", () => capture.Record(false));
+            Add(back, "Zoom record (F10)", () => capture.Record(true));
+            Add(back, "Open captures folder", OpenFolder);
+            Add(back, "+500 each resource", GiveResources);
+            Add(back, "+1 level up", LevelUp);
+            Add(back, "+1 hour", () => GameClock.Clock.DevShift(3600.0));
+            Add(back, "Open save folder", OpenSaveFolder);
+            offlineLabel = Add(back, "", () => Toggle(TimeSync.AllowOfflineKey));
+            noInternetLabel = Add(back, "", () => Toggle(TimeSync.NoInternetKey));
+            Add(back, "New day (dev)", () => GameClock.Clock.DevNewDay());
+            noAdLabel = Add(back, "", () => Toggle(FakeRewardedAds.SimulateNoAdKey));
+            Add(back, "Grid (F8)", () => grid.Toggle());
+            Add(back, "+5 beavers", () => { var trips = FindAnyObjectByType<TripManager>(); if (trips != null) trips.DevAddBeavers(5); });
+            counter = UiKit.MakeText("Violations", back, "", 22, Color.white, new Vector2(300f, DevPanelLayout.CounterHeight), top, Vector2.zero, TextAnchor.MiddleCenter);
+            LayoutPanel(back);
             BuildScenarios(back, canvas);
             ShowToggles();
 
@@ -135,7 +137,7 @@ namespace BeaverTown
             var corner = new Vector2(1f, 1f);
             float height = 14f + (names.Count + 1) * 50f;
             RectTransform list = UiKit.MakeImage("ScenarioPanel", canvas, new Color(0f, 0f, 0f, 0.7f), new Vector2(210f, Mathf.Max(80f, height)), corner,
-                                                 new Vector2(-322f, -76f), true);
+                                                 new Vector2(-322f - (panelWidth - 300f), -76f), true);
             scenarioList = list.gameObject;
             if (names.Count == 0)
                 UiKit.MakeText("NoScenarios", list, "No files in Tools/Scenarios", 18, Color.white, new Vector2(200f, 60f), new Vector2(0.5f, 1f), new Vector2(0f, -8f), TextAnchor.MiddleCenter);
@@ -189,11 +191,11 @@ namespace BeaverTown
             });
         }
 
-        static void Fold(GameObject back)
+        void Fold(GameObject back)
         {
             int stored = PlayerPrefs.GetInt(DevFold.Key, 0);
             back.SetActive(DevFold.IsOpen(stored));
-            OrderLayout.RightTaken = DevFold.Taken(stored);
+            OrderLayout.RightTaken = DevFold.Taken(stored, panelWidth + DevFold.Room);
         }
 
         static void GiveResources()
@@ -260,12 +262,60 @@ namespace BeaverTown
             Application.OpenURL(new Uri(Application.persistentDataPath).AbsoluteUri);
         }
 
-        static TMP_Text Add(Transform back, string label, float y, UnityEngine.Events.UnityAction action)
+        // The buttons of the panel in the order they are added; LayoutPanel puts them in the columns.
+        readonly List<RectTransform> panelButtons = new List<RectTransform>();
+        float panelWidth = DevPanelLayout.Width(DevPanelLayout.MinColumns);
+
+        TMP_Text Add(Transform back, string label, UnityEngine.Events.UnityAction action)
         {
             var top = new Vector2(0.5f, 1f);
-            Button button = UiKit.MakeButton(label, back, label, ButtonSkin.Brown, new Vector2(284f, 58f), top, new Vector2(0f, y), 24, out TMP_Text text);
+            Button button = UiKit.MakeButton(label, back, label, ButtonSkin.Brown, new Vector2(DevPanelLayout.ButtonWidth, DevPanelLayout.ButtonHeight), top, Vector2.zero, 22, out TMP_Text text);
             button.onClick.AddListener(action);
+            UiKit.Shrink(text, 14f);
+            panelButtons.Add(button.GetComponent<RectTransform>());
             return text;
+        }
+
+        // Equal columns, read down from the left; more buttons mean more rows, and more columns when the rows would not fit the screen.
+        void LayoutPanel(RectTransform back)
+        {
+            float scale = CanvasScale;
+            float canvasW = Screen.width / scale, canvasH = Screen.height / scale;
+            int count = panelButtons.Count;
+            int columns = DevPanelLayout.Columns(count, canvasW, canvasH);
+            panelWidth = DevPanelLayout.Width(columns);
+            back.sizeDelta = new Vector2(panelWidth, DevPanelLayout.Height(count, columns));
+            for (int i = 0; i < count; i++)
+            {
+                DevPanelLayout.Place(i, count, columns, out float x, out float y);
+                panelButtons[i].anchoredPosition = new Vector2(x, y);
+            }
+            RectTransform counterRect = counter.rectTransform;
+            counterRect.sizeDelta = new Vector2(panelWidth - 2f * DevPanelLayout.Pad, DevPanelLayout.CounterHeight);
+            counterRect.anchoredPosition = new Vector2(0f, DevPanelLayout.CounterY(count, columns));
+            panelRect = back;
+        }
+
+        RectTransform panelRect;
+
+        /// <summary>The whole Dev panel with all its buttons is on the screen, under the buttons Dev, Hide UI and Scenarios (true while it is folded away).</summary>
+        public bool DevPanelInsideScreen
+        {
+            get
+            {
+                if (panelRect == null || !panelRect.gameObject.activeInHierarchy) return true;
+                var c = new Vector3[4];
+                panelRect.GetWorldCorners(c);
+                float reserve = DevPanelLayout.EdgeReserve * CanvasScale - 1f;
+                if (c[0].x < -1f || c[0].y < reserve || c[2].x > Screen.width + 1f || c[2].y > Screen.height - reserve) return false;
+                foreach (RectTransform button in panelButtons)
+                {
+                    var b = new Vector3[4];
+                    button.GetWorldCorners(b);
+                    if (b[0].x < c[0].x - 1f || b[0].y < c[0].y - 1f || b[2].x > c[2].x + 1f || b[2].y > c[2].y + 1f) return false;
+                }
+                return true;
+            }
         }
 
         static void OpenFolder()

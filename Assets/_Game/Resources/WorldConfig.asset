@@ -16,7 +16,8 @@ MonoBehaviour:
   grassBlendPixels: 160
   worldRows: 2
   worldColumns: 3
-  greatLodgeSpot: {x: -700, y: 610}
+  greatLodgeFoot: {x: 186, y: 1092}
+  greatLodgeWaterMargin: 0.15
   greatLodgeScale: 1.5
   greatLodgeStageScale: 1
   devGridCell: 2

@@ -112,6 +112,7 @@ namespace BeaverTown
 
         // ---- the Great Lodge: four pictures (stages), by how many of its chambers are built ----
         Sprite[] lodgeSprites;
+        float[][] lodgeUp, lodgeRight; // the outline of each stage on its right side (the checks)
         int lodgeStage;
         bool lodgeChanging;
         Transform lodgeRoot;
@@ -127,16 +128,20 @@ namespace BeaverTown
             var sprites = new Sprite[GreatLodgeStage.Count];
             var boxes = new PixelBox[GreatLodgeStage.Count];
             var textures = new Texture2D[GreatLodgeStage.Count];
+            var alphas = new byte[GreatLodgeStage.Count][];
             for (int s = 0; s < sprites.Length; s++)
             {
                 textures[s] = SmoothSprites.Load("great_lodge_stage_" + (s + 1));
-                byte[] alpha = SmoothSprites.Alpha(textures[s]);
+                byte[] alpha = alphas[s] = SmoothSprites.Alpha(textures[s]);
                 if (alpha == null || !SpriteCuts.TryBox(alpha, textures[s].width, textures[s].height, 0, textures[s].width, 40, out boxes[s])) return null;
             }
             float height = (float)(art.Config.houseHeightInBeavers * SpriteSheetMath.BeaverHeight) * art.Config.greatLodgeScale * art.Config.greatLodgeStageScale;
             float pixelsPerUnit = boxes[sprites.Length - 1].Height / height;
+            lodgeUp = new float[sprites.Length][];
+            lodgeRight = new float[sprites.Length][];
             for (int s = 0; s < sprites.Length; s++)
             {
+                GreatLodgeFit.Profile(alphas[s], textures[s].width, boxes[s], 40, pixelsPerUnit, 4, out lodgeUp[s], out lodgeRight[s]);
                 float pivotX = (textures[s].width * 0.5f - boxes[s].X) / boxes[s].Width;
                 sprites[s] = SmoothSprites.Cut(textures[s], new Rect(boxes[s].X, boxes[s].Y, boxes[s].Width, boxes[s].Height), new Vector2(pivotX, 0f), pixelsPerUnit);
             }
@@ -153,7 +158,7 @@ namespace BeaverTown
             var root = new GameObject("GreatLodge").transform;
             lodgeRoot = root;
             root.SetParent(world, false);
-            Vector2 spot = art.Config.greatLodgeSpot;
+            Vector2 spot = art.Config.greatLodgeFoot;
             root.position = art.WorldPoint(spot.x, spot.y);
             lodge = new LodgeSpot { picture = ShapeFactory.Create("Picture", root, sprite, Color.white, Vector2.zero, Vector2.one, 4) };
             lodgeFade = ShapeFactory.Create("PictureNext", root, sprite, new Color(1f, 1f, 1f, 0f), Vector2.zero, Vector2.one, 5);
@@ -220,6 +225,68 @@ namespace BeaverTown
         }
 
 #if UNITY_EDITOR || UNITY_ENABLE_CHECKS
+        /// <summary>The square of the dev grid the foot of the Great Lodge is in, like "I6" (the same numbering as F8 and base_layout).</summary>
+        public static string DevLodgeCell
+        {
+            get
+            {
+                if (instance == null || lodge == null || instance.art == null) return "none";
+                float cell = Mathf.Max(0.5f, instance.art.Config.devGridCell);
+                Rect w = instance.art.WorldBounds;
+                Vector3 foot = instance.lodgeRoot.position;
+                return DevGridMath.Cell(DevGridMath.First(foot.x, cell) - DevGridMath.First(w.xMin, cell), DevGridMath.Last(w.yMax, cell) - DevGridMath.Last(foot.y, cell));
+            }
+        }
+
+        // The least distance the picture of this stage keeps from the water of the bank (world units); negative = it is in the water.
+        static float DevShoreClearance(int stage)
+        {
+            Vector3 foot = instance.lodgeRoot.position;
+            SmoothWorld art = instance.art;
+            return GreatLodgeFit.ShoreClearance(foot.x, foot.y, instance.lodgeUp[stage], instance.lodgeRight[stage], y => art.BankX(false, y));
+        }
+
+        /// <summary>The water of the left bank is farther than the water margin from the Great Lodge, in every stage.</summary>
+        public static bool DevLodgeClearOfWater
+        {
+            get
+            {
+                if (instance == null || lodge == null || instance.lodgeSprites == null) return false;
+                for (int s = 0; s < instance.lodgeSprites.Length; s++) if (DevShoreClearance(s) < instance.art.Config.greatLodgeWaterMargin) return false;
+                return true;
+            }
+        }
+
+        /// <summary>How many things the Great Lodge touches over all four stages (the picture and the name, kept a margin apart): the signs, the plots, the sources, the Beaver Home, the edge of the world.</summary>
+        public static int DevLodgeOverlaps()
+        {
+            if (instance == null || lodge == null || instance.lodgeSprites == null) return -1;
+            float margin = GreatLodgeFit.ObjectGap;
+            var others = new List<ScreenBox>();
+            foreach (KeyValuePair<string, Bounds> p in DevBoxes(out _)) if (p.Key != "great lodge") others.Add(Box(p.Value));
+            if (BeaverHouse.Instance != null)
+            {
+                SpriteRenderer house = BeaverHouse.Instance.GetComponentInChildren<SpriteRenderer>();
+                if (house != null) others.Add(Box(house.bounds));
+            }
+            foreach (BridgeVisuals bridge in BridgeVisuals.DevAll) if (bridge.DevSignBox(out ScreenBox sign)) others.Add(sign);
+            Rect world = instance.art.WorldBounds;
+            var inside = new ScreenBox(world.xMin, world.yMin, world.width, world.height);
+            Vector3 foot = instance.lodgeRoot.position;
+            int count = 0;
+            for (int s = 0; s < instance.lodgeSprites.Length; s++)
+            {
+                Bounds b = instance.lodgeSprites[s].bounds;
+                ScreenBox picture = new ScreenBox(foot.x + b.min.x, foot.y + b.min.y, b.size.x, b.size.y);
+                ScreenBox name = GreatLodgeFit.Label(foot.x, foot.y, b.size.y + 0.05f);
+                if (!picture.Inside(inside) || !name.Inside(inside)) count++;
+                foreach (ScreenBox other in others) if (GreatLodgeFit.Near(picture, other, margin) || GreatLodgeFit.Near(name, other, margin)) count++;
+            }
+            return count;
+        }
+
+        static ScreenBox Box(Bounds b) => new ScreenBox(b.min.x, b.min.y, b.size.x, b.size.y);
+
         public static int DevLodgeStage => instance != null ? instance.lodgeStage : 0;
         /// <summary>The picture of the stage is one of the four imported pictures, not the old house or a plain block.</summary>
         public static bool DevLodgeSpriteLoaded => instance != null && instance.lodgeSprites != null && lodge != null && !instance.lodgeChanging

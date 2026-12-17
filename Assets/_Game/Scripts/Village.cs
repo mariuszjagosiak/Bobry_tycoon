@@ -71,6 +71,56 @@ namespace BeaverTown
 
     public enum LodgeBuildStage { Unknown, Building, Appearing, Built }
 
+    /// <summary>Where the Great Lodge may stand (no Unity code): clear of the water (it may stand on the sand: beavers build by the water), of the signs, the house and the map edge. Used by the game's checks and by the tests.</summary>
+    public static class GreatLodgeFit
+    {
+        /// <summary>The name over the picture: how far it reaches to each side of the foot and how high it is (world units).</summary>
+        public const float LabelHalfWidth = 1f, LabelHeight = 0.6f;
+
+        /// <summary>The least gap (world units) between the lodge, or its name, and a sign, a plot, a source or the Beaver Home.</summary>
+        public const float ObjectGap = 0.2f;
+
+        /// <summary>
+        /// The outline of a picture on its right side: for rows of the picture every step pixels, how high over the foot (up) it is and how far
+        /// right of the middle of the picture (right), in world units. alpha is read from the bottom up; box is the cut that is drawn.
+        /// </summary>
+        public static void Profile(byte[] alpha, int width, PixelBox box, int threshold, float pixelsPerUnit, int step, out float[] up, out float[] right)
+        {
+            var ups = new System.Collections.Generic.List<float>();
+            var rights = new System.Collections.Generic.List<float>();
+            for (int y = box.Y; y < box.Y + box.Height; y += Math.Max(1, step))
+            {
+                int last = -1;
+                for (int x = box.X; x < box.X + box.Width; x++) if (alpha[y * width + x] > threshold) last = x;
+                if (last < 0) continue;
+                ups.Add((y - box.Y) / pixelsPerUnit);
+                rights.Add((last + 1 - width * 0.5f) / pixelsPerUnit);
+            }
+            up = ups.ToArray();
+            right = rights.ToArray();
+        }
+
+        /// <summary>
+        /// How far the picture (foot at footX, footY) stays from the shore: the least over its rows of (the water edge at that height - the right side of the picture).
+        /// Positive: it is clear, by this much, of the water (the sand does not count: the lodge may stand on it). waterEdgeX(y) = the world x of the water edge of the left bank at world height y.
+        /// </summary>
+        public static float ShoreClearance(float footX, float footY, float[] up, float[] right, Func<float, float> waterEdgeX)
+        {
+            float least = float.MaxValue;
+            for (int i = 0; i < up.Length; i++)
+                least = Math.Min(least, waterEdgeX(footY + up[i]) - (footX + right[i]));
+            return least;
+        }
+
+        /// <summary>The boxes of the picture and of its name, as the game puts them (name just over the top).</summary>
+        public static ScreenBox Picture(float footX, float footY, float left, float right, float height) => new ScreenBox(footX - left, footY, left + right, height);
+
+        public static ScreenBox Label(float footX, float footY, float height) => new ScreenBox(footX - LabelHalfWidth, footY + height, 2f * LabelHalfWidth, LabelHeight);
+
+        /// <summary>True if the two boxes come closer than gap (they cover each other at gap 0).</summary>
+        public static bool Near(ScreenBox a, ScreenBox b, float gap) => a.X < b.XMax + gap && b.X < a.XMax + gap && a.Y < b.YMax + gap && b.Y < a.YMax + gap;
+    }
+
     /// <summary>The picture of the Great Lodge on the map (1 to 4) follows how many of its four chambers are built (not only open).</summary>
     public static class GreatLodgeStage
     {

@@ -242,7 +242,11 @@ namespace BeaverTown
 
         public static bool IsOpen(int stored) => stored != 1;
         public static int Toggle(int stored) => IsOpen(stored) ? 1 : 0;
+        /// <summary>The room beside the panel (canvas units); the panel is Room narrower than the width it takes.</summary>
+        public const float Room = 20f;
         public static float Taken(int stored) => IsOpen(stored) ? Width : 0f;
+        /// <summary>The width the panel takes when it is panelWidth wide (the panel has two or more columns).</summary>
+        public static float Taken(int stored, float width) => IsOpen(stored) ? width : 0f;
     }
 #endif
 }

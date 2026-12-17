@@ -66,6 +66,7 @@ namespace BeaverTown
                     }
                 case "add resource": Need<WoodWallet>().Store.AddUpToLimit(Resource(a[0]), Number(a[1])); return null; // as far as the store holds
                 case "tap": return Tap(a[0]);
+                case "add beavers": Need<TripManager>().DevAddBeavers((int)Number(a[0])); return null;
                 case "set beavers": Need<TripManager>().DevSetBeavers((int)Number(a[0])); return null;
                 case "dump layout": return DumpLayout(a[0]);
                 case "send beavers": return Need<TripWindows>().DevSend((int)Number(a[0]));
@@ -284,15 +285,15 @@ namespace BeaverTown
             SmoothWorld art = SmoothWorld.Instance;
             if (art == null) return "no map";
             Vector3 at;
-            float up;
+            float up, zoom = 1.5f;
             switch (what.ToLowerInvariant())
             {
                 case "beaverhome": at = art.HousePosition; up = 1.2f; break;
-                case "lodge": at = art.WorldPoint(art.Config.greatLodgeSpot.x, art.Config.greatLodgeSpot.y); up = 1.8f; break;
+                case "lodge": at = art.WorldPoint(art.Config.greatLodgeFoot.x, art.Config.greatLodgeFoot.y); up = 2f; zoom = 1.2f; break; // stage 4 is about 4.9 units wide and 3.9 high with its name
                 default: throw new ScenarioError("focus: beaverhome or lodge, not " + what);
             }
             CameraPanner panner = Need<CameraPanner>();
-            panner.DevZoom(1.5f); // the same zoom as "zoom in"
+            panner.DevZoom(zoom); // 1.5 = the same zoom as "zoom in"
             panner.DevMoveTo(new Vector2(at.x, at.y + up)); // the middle of the picture, the sign over it is in view
             return null;
         }
@@ -367,6 +368,8 @@ namespace BeaverTown
                 case "trips duplicates": return Duplicates().ToString(CultureInfo.InvariantCulture);
                 case "trips resource": return Need<TripManager>().Logic.Trips.Select(t => t.resource.ToString()).FirstOrDefault() ?? "none";
                 case "trips remaining": return Number(Need<TripManager>().Logic.Trips.Select(t => Need<TripManager>().RemainingSeconds(t)).DefaultIfEmpty(0).Max());
+                case "dev panel inside screen": return Bool(Need<DevInspector>().DevPanelInsideScreen);
+                case "beavers total": return Need<TripManager>().Logic.Beavers.Count.ToString(CultureInfo.InvariantCulture);
                 case "beavers free": return Need<TripManager>().FreeCount.ToString(CultureInfo.InvariantCulture);
                 case "beavers walking": return Object.FindObjectsByType<BeaverSpriteAnimator>().Count(b => b.DevVisible && (b.DevState == BeaverState.Walk || b.DevState == BeaverState.Carry)).ToString(CultureInfo.InvariantCulture);
                 case "orders count": return Need<ProgressManager>().Slots.Count(s => s != null && s.state == OrderState.Active).ToString(CultureInfo.InvariantCulture);
@@ -391,6 +394,9 @@ namespace BeaverTown
                 case "market preview overlaps bar": return MarketPreviewOverlaps();
                 case "grid fog overlaps": return Need<DevGrid>().DevFogOverlaps.ToString(CultureInfo.InvariantCulture);
                 case "grid shown": return Bool(Need<DevGrid>().Shown);
+                case "great lodge cell": return VillageVisuals.DevLodgeCell;
+                case "great lodge clear of water": return Bool(VillageVisuals.DevLodgeClearOfWater);
+                case "great lodge overlaps": return VillageVisuals.DevLodgeOverlaps().ToString(CultureInfo.InvariantCulture);
                 case "great lodge stage": return VillageVisuals.DevLodgeStage.ToString(CultureInfo.InvariantCulture);
                 case "great lodge stage sprite loaded": return Bool(VillageVisuals.DevLodgeSpriteLoaded);
                 case "great lodge stage in frame": return Bool(VillageVisuals.DevLodgeInFrame);
@@ -547,7 +553,7 @@ namespace BeaverTown
             sb.AppendFormat(CultureInfo.InvariantCulture, "map rows {0}, pixels per unit {1}, grid cell {2}\nworld bounds x {3:0.0}..{4:0.0} y {5:0.0}..{6:0.0}\ncamera start map ({7:0}, {8:0})\n",
                 art.MapRows, config.mapPixelsPerUnit, cell, area.xMin, area.xMax, area.yMin, area.yMax, config.cameraStart.x, config.cameraStart.y);
             sb.Append(line("start house (feet)", art.HousePosition));
-            sb.Append(line("great lodge (feet)", art.WorldPoint(config.greatLodgeSpot.x, config.greatLodgeSpot.y)));
+            sb.Append(line("great lodge (feet)", art.WorldPoint(config.greatLodgeFoot.x, config.greatLodgeFoot.y)));
             foreach (PlotDef p in VillageDefaults.Plots()) sb.Append(line("plot " + p.id, art.WorldPoint(p.x, p.row)));
             foreach (SourceDef s in VillageDefaults.Sources()) sb.Append(line("source " + s.id, art.WorldPoint(s.x, s.row)));
             for (int i = 0; i < (config.bridgeRows != null ? config.bridgeRows.Length : 0); i++)
