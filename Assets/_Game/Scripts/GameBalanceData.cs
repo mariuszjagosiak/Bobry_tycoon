@@ -20,10 +20,42 @@ namespace BeaverTown
 
         [Header("Great Lodge screen")]
         [Tooltip("The four buildings on the picture of the Great Lodge (academy, workshop, laboratory, factory, in this order). x from the left and y from the TOP of the background picture (y = where the building stands), width = a part of the width of the background; aspect = height / width of the visible picture.")]
-        public LodgePlace[] lodgeBuildings = LodgeLayout.Buildings();
+        public LodgePlace[] lodgeBuildings2 = LodgeLayout.Buildings();
+
+        // A new default gets a new name (the editor keeps old values of a loaded asset): lodgeBuildings2 = 8 percent bigger buildings.
+        [Tooltip("The way of the builder beaver to each building (the same order), along the sandy path: points as fractions of the picture (x from the left, y from the top), the last one is the base of the building.")]
+        public LodgeRoute[] lodgeRoutes = LodgeLayout.Routes();
+        [Tooltip("The dust over a chamber of the Great Lodge while it is built: the puffs rise inside the building box made this many times bigger (around its middle).")]
+        [Range(1f, 1.5f)] public float lodgeDustAreaScale = 1.12f;
+        [Tooltip("The most dust puffs on the screen of the Great Lodge at once (a pool: they are reused).")]
+        [Range(1, 200)] public int lodgeDustMaxPuffs = 60;
+        [Tooltip("Canvas units of the Great Lodge screen (1920 wide) for one world unit of the dust of the map (puff size, rise and drift).")]
+        [Min(10f)] public float lodgeDustUnit = 120f;
+        [Tooltip("After the building is finished all dust is gone in this many seconds.")]
+        [Range(0.2f, 1.4f)] public float lodgeDustSettleSeconds = 1f;
+        [Tooltip("The puffs of the cloud at the moment the building appears.")]
+        [Range(1, 60)] public int lodgeDustBurst = 20;
+
+        [Tooltip("The builder beaver walks this many canvas units (of 1920 x 1080) a second; a way is never longer than 6 seconds.")]
+        [Min(50f)] public float lodgeBuilderSpeed = 300f;
 
         [Tooltip("The five places of the burrows, in the order they are built (place 1 first). Same units as the buildings.")]
-        public LodgePlace[] lodgeBurrows = LodgeLayout.Burrows();
+        // A new default gets a new name (the editor keeps old values of a loaded asset): lodgeBurrows2 holds the first widths, lodgeBurrowScale makes them bigger.
+        public LodgePlace[] lodgeBurrows2 = LodgeLayout.BaseBurrows();
+        [Tooltip("The burrows are drawn this many times as wide as lodgeBurrows2 says (bottom centre stays).")]
+        [Range(0.5f, 2f)] public float lodgeBurrowScale = LodgeLayout.BurrowScale;
+
+        [Tooltip("The change between the map and the Great Lodge: seconds of going dark, and of coming back (real time: it does not touch the game time). 0 for both = no effect.")]
+        [Min(0f)] public float lodgeFadeSeconds = 0.22f;
+        [Tooltip("The change between the map and the Great Lodge: seconds of full dark in the middle (the screen is changed then).")]
+        [Min(0f)] public float lodgeDarkSeconds = 0.15f;
+
+        [Tooltip("The Great Lodge: seconds a beaver works on a chamber that has just opened (real time; it is kept in the save, and runs on out of the screen and offline).")]
+        [Min(0f)] public float lodgeBuildSeconds = 10f;
+
+        [Tooltip("Where the post of the sign of each building stands (the same order as the buildings): x from the left, y from the TOP of the background picture. Width and aspect are not used. The same place whatever the level.")]
+        // The name has a number: the editor keeps the values of a field of a loaded asset across a recompile, so an old list would hide a new default. A new default gets a new name (lodgeSigns2, ...).
+        public LodgePlace[] lodgeSigns2 = LodgeLayout.Signs();
 
         [Tooltip("How much wood one basic beaver carries on one trip.")]
         [Min(0f)] public double basicBeaverCapacity = 10;

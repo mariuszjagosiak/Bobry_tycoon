@@ -14,8 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   mapPixelsPerUnit: 100
   grassBlendPixels: 160
-  worldRows: 3
-  worldColumns: 4.5
+  worldRows: 2
+  worldColumns: 3
   greatLodgeSpot: {x: -700, y: 610}
   greatLodgeScale: 1.5
   devGridCell: 2
@@ -30,7 +30,7 @@ MonoBehaviour:
   bridgeScaleMax: 1.15
   bridgeWidthTolerance: 0.08
   minBridgeSpacing: 230
-  minZoom: 0.3
+  minZoom: 0.4
   walkSpeedMultiplier: 0.6
   houseFootprintWidth: 200
   houseFootprintDepth: 70

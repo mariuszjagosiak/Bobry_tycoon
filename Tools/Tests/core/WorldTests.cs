@@ -34,13 +34,16 @@ static class WorldTests
         int[] rows = Regex.Matches(c, @"(?m)^  - (\d+)").Cast<Match>().Select(m => int.Parse(m.Groups[1].Value)).ToArray();
         Check(rows.SequenceEqual(new[] { 400, 640 }) && num("mapPixelsPerUnit") == 100 && num("bridgeMargin") == 0.12f && num("maxPuffs") == 24, "config asset");
         River(bin, rows, num("bridgeMargin"), vec);
-        Check(num("worldRows") == 3 && num("worldColumns") == 4.5f && WorldMapMath.Rows == 3 && WorldMapMath.Columns == 4.5f, "world size in the config");
+        Check(num("worldRows") == 2 && num("worldColumns") == 3f && WorldMapMath.Rows == 2 && WorldMapMath.Columns == 3f, "world size in the config (the old size: the map was 1.5 times bigger for a while)");
+        WorldMapMath.SetSize(3, 4.5f);
+        WorldMapMath.Bounds(W, H, Ppu, out float bigMinX, out _, out float bigMinY, out _);
+        Check(Near(bigMinX, -34.56f) && Near(bigMinY, -25.6f), "a bigger size is a setting");
         WorldMapMath.SetSize(2, 3);
         WorldMapMath.Bounds(W, H, Ppu, out float oldMinX, out _, out float oldMinY, out _);
         Check(Near(oldMinX, -23.04f) && Near(oldMinY, -15.36f), "the size is a setting");
         WorldMapMath.SetSize(0, 0);
         Check(WorldMapMath.Rows == 1 && WorldMapMath.Columns == 1, "never less than the map");
-        WorldMapMath.SetSize(3, 4.5f);
+        WorldMapMath.SetSize(2, 3f);
         Grid(asset);
         Dust();
         Levels(asset);
@@ -50,13 +53,12 @@ static class WorldTests
     {
         var p = WorldMapMath.Layout(W, H, T, 160, Ppu);
         WorldMapMath.Bounds(W, H, Ppu, out float minX, out float maxX, out float minY, out float maxY);
-        Check(Near(minX, -34.56f) && Near(maxX, 34.56f) && Near(minY, -25.6f) && Near(maxY, 5.12f), "bounds 4.5 x 3 maps");
-        Check(Near(maxX - minX, 1.5f * 3 * 15.36f) && Near(maxY - minY, 1.5f * 2 * 10.24f) && Near(maxY, 5.12f), "1.5 times the old world, the top stays");
+        Check(Near(minX, -23.04f) && Near(maxX, 23.04f) && Near(minY, -15.36f) && Near(maxY, 5.12f), "bounds 3 x 2 maps");
+        Check(Near(maxX - minX, 3 * 15.36f) && Near(maxY - minY, 2 * 10.24f) && Near(maxY, 5.12f), "three map widths, two map heights, the top stays");
 
         var maps = p.Where(q => q.Kind == WorldPieceKind.Map).ToArray();
-        Check(maps.Length == 3 && !maps[0].FlipY && maps[1].FlipY && !maps[2].FlipY && !maps[1].FlipX && maps[0].Y == 0, "three maps, every second mirrored");
+        Check(maps.Length == 2 && !maps[0].FlipY && maps[1].FlipY && !maps[1].FlipX && maps[0].Y == 0, "two maps, the second mirrored");
         Check(Near(maps[0].Y - maps[0].Height / 2, maps[1].Y + maps[1].Height / 2), "maps touch");
-        Check(Near(maps[1].Y - maps[1].Height / 2, maps[2].Y + maps[2].Height / 2), "the third touches too");
 
         // Every point of the world is covered by exactly one map or grass tile (blends lie on top).
         var solid = p.Where(q => q.Kind != WorldPieceKind.BlendLeft && q.Kind != WorldPieceKind.BlendRight).ToArray();
@@ -71,7 +73,7 @@ static class WorldTests
         {
             var tiles = p.Where(q => q.Kind == kind).ToArray();
             float sign = kind == WorldPieceKind.GrassLeft ? -1 : 1;
-            Check(tiles.Length == 9 && tiles.All(q => Near(q.Width, 10.24f) && Near(q.Height, 10.24f)), "tile count " + kind);
+            Check(tiles.Length == 4 && tiles.All(q => Near(q.Width, 10.24f) && Near(q.Height, 10.24f)), "tile count " + kind);
             Check(Near(tiles.Min(q => sign * q.X - q.Width / 2), 7.68f), "tiles start at the map edge " + kind);
             foreach (var a in tiles)
             foreach (var b in tiles)
@@ -82,14 +84,14 @@ static class WorldTests
             Check(tiles.Where(q => Near(sign * q.X, 12.8f)).All(q => !q.FlipX) && tiles.Where(q => q.Y > -1).All(q => !q.FlipY), "first tile not mirrored");
         }
         var blends = p.Where(q => q.Kind == WorldPieceKind.BlendLeft || q.Kind == WorldPieceKind.BlendRight).ToArray();
-        Check(blends.Length == 6 && blends.All(q => Near(q.Width, 1.6f) && Near(Math.Abs(q.X) + q.Width / 2, 7.68f) && Near(q.Height, 10.24f) && q.FlipY == (Math.Round(-q.Y / 10.24f) % 2 == 1)), "soft edges");
-        Check(WorldMapMath.Layout(W, H, T, 0, Ppu).Count == p.Count - 6, "no blend when 0");
+        Check(blends.Length == 4 && blends.All(q => Near(q.Width, 1.6f) && Near(Math.Abs(q.X) + q.Width / 2, 7.68f) && Near(q.Height, 10.24f) && q.FlipY == (Math.Round(-q.Y / 10.24f) % 2 == 1)), "soft edges");
+        Check(WorldMapMath.Layout(W, H, T, 0, Ppu).Count == p.Count - 4, "no blend when 0");
         Check(WorldMapMath.BlendAlpha(0, 160) > 0.99f && WorldMapMath.BlendAlpha(159, 160) < 0.01f
               && Enumerable.Range(1, 159).All(d => WorldMapMath.BlendAlpha(d, 160) <= WorldMapMath.BlendAlpha(d - 1, 160)) && WorldMapMath.BlendAlpha(3, 0) == 0, "blend alpha");
         Check(WorldMapMath.Tint(100, 100) == 1 && WorldMapMath.Tint(0, 100) == 0.5f && WorldMapMath.Tint(200, 1) == 1.5f && WorldMapMath.Tint(5, 0) == 1, "tint");
         Check(WorldMapMath.SourceRow(1023, H) == 1023 && WorldMapMath.SourceRow(1024, H) == 1023 && WorldMapMath.SourceRow(2047, H) == 0
-              && WorldMapMath.SourceRow(2048, H) == 0 && WorldMapMath.SourceRow(3071, H) == 1023
-              && WorldMapMath.SourceRow(-5, H) == 0 && WorldMapMath.SourceRow(9999, H) == 1023, "mirrored rows");
+              && WorldMapMath.SourceRow(2048, H) == 0 && WorldMapMath.SourceRow(3071, H) == 0
+              && WorldMapMath.SourceRow(-5, H) == 0 && WorldMapMath.SourceRow(9999, H) == 0, "mirrored rows");
     }
 
     // The dev grid: its numbering, and nothing of it in a released game.
@@ -220,7 +222,7 @@ static class WorldTests
             }
         }
         Check(spots[0].CenterY > spots[1].CenterY, "bridge 1 above bridge 2");
-        Check(WorldMapMath.BridgeRow(rows, 2, H) == 960 && WorldMapMath.BridgeRow(rows, 99, H) == 3071 && WorldMapMath.BridgeRow(null, 0, H) == 400, "more bridges");
+        Check(WorldMapMath.BridgeRow(rows, 2, H) == 960 && WorldMapMath.BridgeRow(rows, 99, H) == 2047 && WorldMapMath.BridgeRow(null, 0, H) == 400, "more bridges");
         Check(!WorldMapMath.TryFindRiver((x, y) => false, W, H, 400, 40, out _, out _), "no water");
 
         // The five bridge pictures: box, shape and size.
@@ -285,7 +287,7 @@ static class WorldTests
         float safeTop = num("houseSafeTop") * 2f * halfH / 1080f;
         float houseRow = BankLayout.HouseRow(wantedRow, num("houseShiftUp") * H, top, safeTop, houseTall);
         Check(Near(wantedRow - houseRow, num("houseShiftUp") * H, 0.01f) && houseRow - houseTall >= top + safeTop, "house higher, under the counter " + houseRow);
-        Check(Near(num("houseShiftUp"), 0.065f) && num("signWaterMargin") == 60 && num("minZoom") == 0.3f, "new settings");
+        Check(Near(num("houseShiftUp"), 0.065f) && num("signWaterMargin") == 60 && num("minZoom") == 0.4f, "new settings");
         Check(BankLayout.HouseRow(640, 500, 295, 60, 215) == 570 && BankLayout.HouseRow(640, 0, 295, 60, 215) == 640
               && BankLayout.HouseRow(500, 60, 295, 60, 215) == 500, "the safe top stops the house");
         int work = ForestMath.Nearest(forest, houseX, houseRow);

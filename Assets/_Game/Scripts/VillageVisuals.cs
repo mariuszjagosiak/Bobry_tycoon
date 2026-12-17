@@ -158,17 +158,8 @@ namespace BeaverTown
             sources.Add(spot);
         }
 
-        // The padlock of a locked sign hangs on the top edge of the board, above the writing (SignLock), and never over a letter.
-        SpriteRenderer Padlock(Transform sign)
-        {
-            Sprite lockSprite = UiSkin.Padlock;
-            if (lockSprite == null || sign == null) return null;
-            ScreenBox box = SignLock.Box(signWidth, signHeight);
-            float scale = box.Height / lockSprite.bounds.size.y;
-            SpriteRenderer padlock = ShapeFactory.Create("Padlock", sign, lockSprite, Color.white, new Vector2(box.X + box.Width * 0.5f, box.Y + box.Height * 0.5f), new Vector2(scale, scale), 6);
-            padlock.enabled = false;
-            return padlock;
-        }
+        // (The padlock of a locked sign was here: it hung on the top edge of the board. The map has none now.)
+        SpriteRenderer Padlock(Transform sign) => null; // no padlock on the map: a closed sign has its name and what opens it, and a greyer board
 
         // A board on a post with its writing, and the ground the post takes from the ways.
         Transform Signpost(string kind, string id, float x, float row, Transform world, float grow, out Transform sign,

@@ -40,9 +40,9 @@ namespace BeaverTown
     public static class WorldMapMath
     {
         /// <summary>How many maps there are on top of each other (WorldConfig.worldRows).</summary>
-        public static int Rows = 3;
+        public static int Rows = 2;
         /// <summary>The width of the world in map widths: the map in the middle, grass beside it (WorldConfig.worldColumns).</summary>
-        public static float Columns = 4.5f;
+        public static float Columns = 3f;
 
         public static void SetSize(int rows, float columns)
         {

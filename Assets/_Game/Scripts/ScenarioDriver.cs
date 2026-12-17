@@ -244,6 +244,8 @@ namespace BeaverTown
                     catch (Exception e) { steps = ScenarioParser.Parse("expect \"cannot read the file\" == \"" + e.Message.Replace('"', '\'') + "\""); }
                     ScenarioParser.MarkUnknownQuestions(steps);
                     var runner = new ScenarioRunner(host);
+                    VillageUI.BuildSecondsOverride = 0f; // a chamber is built at once, unless a scenario asks for the time
+                    VillageUI.InstantTransitions = true; // the change to the Great Lodge takes no time in a run
                     int violationsFrom = DevInspector.Written.Count;
                     var logErrors = new List<string>();
                     Application.LogCallback listener = (text, stack, type) =>
@@ -294,6 +296,8 @@ namespace BeaverTown
                         if (restartWanted) yield return Restart(false); // a command that wants it has saved already
                         else { yield return null; yield return null; } // the game shows what the step did
                     }
+                    VillageUI.InstantTransitions = false;
+                    VillageUI.BuildSecondsOverride = -1f;
                     Application.logMessageReceived -= listener;
                     report.LogErrors.AddRange(logErrors);
                     report.Results.Add(new StepResult

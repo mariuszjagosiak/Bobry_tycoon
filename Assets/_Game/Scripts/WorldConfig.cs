@@ -36,9 +36,9 @@ namespace BeaverTown
         [Tooltip("Width of the soft edge between the map and the grass on the sides (map pixels).")]
         [Min(0)] public int grassBlendPixels = 160;
         [Tooltip("The height of the world in map heights (the copies go downwards).")]
-        [Range(1, 6)] public int worldRows = 3;
+        [Range(1, 6)] public int worldRows = 2;
         [Tooltip("The width of the world in map widths: the map in the middle, grass on both sides.")]
-        [Range(3f, 8f)] public float worldColumns = 4.5f;
+        [Range(3f, 8f)] public float worldColumns = 3f;
 
         [Header("Great Lodge (feet, map pixels; left of the map is negative)")]
         public Vector2 greatLodgeSpot = new Vector2(-700f, 610f);
@@ -70,7 +70,7 @@ namespace BeaverTown
         [Min(0f)] public float minBridgeSpacing = 230f;
 
         [Header("Zoom (1 = the view of 10 x 5.6 units; smaller shows more)")]
-        [Range(0.1f, 1f)] public float minZoom = 0.3f;
+        [Range(0.1f, 1f)] public float minZoom = 0.4f;
         [Tooltip("Farther out than this the numbers over the working beavers are hidden.")]
         [Range(0.3f, 1f)] public float smallLabelsMinZoom = 0.55f;
         [Range(1f, 4f)] public float maxZoom = 2f;

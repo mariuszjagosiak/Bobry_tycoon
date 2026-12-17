@@ -1,5 +1,7 @@
 # The last touches of the looks: trip list, window titles, windows of every kind close, quests, signs, map texts and the bottom bar near windows.
 reset save
+# A reset loads the scene again: the changes between the map and the Great Lodge stay instant in a run.
+expect instant transitions
 # The forest is open from the start: the window of a trip (the trip is sent in the open window), then the trip list beside the buildings.
 tap tree
 expect window open
@@ -14,8 +16,8 @@ expect trips list overlaps == 0
 screenshot trip_list_free
 close all windows
 expect not window open
-# Every sign that is locked has a padlock (the sources before bridge 1, the plots that are not open).
-expect locked signs without padlock == 0
+# No padlock on the signs of the map (a locked sign has its name, what opens it and a greyer board).
+expect map padlocks == 0
 # A place that is not open shows the window "Locked", which closes and leaves no window behind; "bridge" does not stand alone.
 tap claypit
 expect window open
@@ -73,7 +75,7 @@ expect empty bubbles visible == 0
 screenshot quests_requirements
 close all windows
 expect not window open
-# The Great Lodge screen: the closed buildings say what opens them, with a padlock (its layout is checked in S10).
+# The Great Lodge screen: the closed buildings say what opens them, without a padlock (its layout is checked in S10).
 tap lodge
 expect lodge screen
 expect coming soon texts == 0
@@ -108,8 +110,10 @@ expect empty bubbles visible == 0
 screenshot storage_full_message
 close all windows
 expect not window open
-# The signs: long names on two lines, locked signs with a padlock above the writing and no third line, no repeated word on the source signs.
-expect locked signs without padlock == 0
+# The signs: long names on two lines, locked signs without a padlock and no third line, no repeated word on the source signs.
+expect map padlocks == 0
+# The pictures show the map, not the inside of the Great Lodge.
+expect not lodge screen
 camera to source:foresters_lodge
 screenshot sign_foresters_lodge
 camera to source:clay_pit

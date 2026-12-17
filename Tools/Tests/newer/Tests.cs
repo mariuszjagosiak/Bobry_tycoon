@@ -302,7 +302,7 @@ static class Tests
 
         string config = File.ReadAllText(args[0]).Replace("\r\n", "\n");
         foreach (string line in new[] { "minTextPixels: 22", "signScale: 1.25", "tripListMarginLeft: 20", "tripListMarginRight: 20",
-                                        "tripListMarginTop: 140", "tripListMarginBottom: 175", "minZoom: 0.3", "smallLabelsMinZoom: 0.55" })
+                                        "tripListMarginTop: 140", "tripListMarginBottom: 175", "minZoom: 0.4", "smallLabelsMinZoom: 0.55" })
             Check(config.Contains("\n  " + line + "\n"), "asset " + line);
         Check(config.Contains("cameraStart: {x: -130, y: 640}"), "asset camera");
 

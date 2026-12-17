@@ -41,7 +41,7 @@ namespace BeaverTown
         float nextSlow;
         ScenarioDriver driver;
         CameraPanner panner;
-        // The dev view that shows the whole map is farther out than a player may go: what is "on screen" or "too small" there says nothing.
+        // A view that shows the whole map (a big screen) may cut texts at its edge; only that view has to show every text whole.
         bool wideView;
         TMP_Text scenarioStatus, hideLabel;
         readonly List<CanvasGroup> devButtons = new List<CanvasGroup>(); // hidden for the pictures of the whole map

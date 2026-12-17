@@ -1,5 +1,7 @@
 # The signs: sources and the Great Lodge on the left bank, six plots on the right, no old signs.
 reset save
+# A reset loads the scene again: the changes between the map and the Great Lodge stay instant in a run.
+expect instant transitions
 expect signs left count == 4
 expect signs left contains "Great Lodge"
 expect signs left contains "Forester's Lodge"
@@ -47,6 +49,7 @@ expect window buttons inside frame == yes
 expect map texts under window == 0
 expect hud under window == 0
 expect empty signs visible == 0
+expect not lodge screen
 screenshot mouse_house_panel
 tap button:Workshop
 expect lodge screen

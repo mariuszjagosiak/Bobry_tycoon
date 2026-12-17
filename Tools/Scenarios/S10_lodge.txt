@@ -2,11 +2,13 @@
 # The map shows only the house of the beginning. The layout of the map is written to Captures (base_layout_start.txt).
 # "close window" closes one window (Under construction), "close lodge" is Back on the Great Lodge screen.
 reset save
+# A reset loads the scene again: the changes between the map and the Great Lodge stay instant in a run.
+expect instant transitions
 dump layout start
 grid on
 zoom out
 wait 1
-expect whole map
+expect farthest view
 screenshot lodge_map_whole_with_grid
 grid off
 focus beaverhome
@@ -19,21 +21,32 @@ screenshot lodge_map_start_house_only
 focus lodge
 tap lodge
 expect lodge screen
+# What already stands is there at once: no cloud of dust and no appearing when the screen opens.
+expect lodge puffs == 0
+expect lodge shadows drawn == 0
+expect lodge shadow mismatch == 0
 expect lodge chambers == 4
 expect window buttons inside frame == yes
 expect map texts under window == 0
 expect hud under window == 0
 expect plots overlap == 0
 expect lodge texts outside == 0
-# The signs on the ground in front of the buildings (as on the map): four, none over a door, a building, a burrow or a plate, no padlock on a building,
-# a closed building says what opens it on its sign (small padlock on the board), an open one only its name.
+# The signs of the closed buildings only (as on the map, without a padlock): each stands where its building will stand, at every level, over no building, burrow or plate.
+# An open building has no sign: it is seen and touched itself. The writing of a sign is centred on its board.
 expect lodge signs == 4
 expect lodge sign problems == 0
 expect lodge padlocks on buildings == 0
 expect lodge locked buildings drawn == 0
 expect lodge sign overlaps == 0
+expect lodge sign lines <= 2
+expect lodge name lines == 1
 expect lodge sign covers building == 0
-expect lodge sign padlocks == 4
+expect lodge sign padlocks == 0
+expect lodge open signs drawn == 0
+expect lodge sign at building base <= 12
+expect lodge closed signs drawn == 4
+expect lodge sign text margins <= 6
+expect lodge sign least margin >= 8
 expect lodge wrong needs == 0
 expect lodge needs contains "Reach level 3"
 expect lodge needs contains "Reach level 5"
@@ -42,7 +55,7 @@ expect lodge needs contains "Finish Willow Bend"
 expect beaver houses == 1
 screenshot lodge_inside_level_1_one_burrow_all_locked
 # The colours: the background (and, later, a building and a burrow) as it is on the screen against its file, at most 10 percent apart.
-# A closed building is not drawn at all: only its sign stands where it would.
+# A closed building is not drawn at all: only its sign stands where it would; touching the sign opens nothing.
 measure lodge background
 wait 1
 expect lodge background difference <= 10
@@ -61,13 +74,22 @@ expect lodge needs contains "Reach level 5"
 expect lodge padlocks on buildings == 0
 expect lodge locked buildings drawn == 0
 expect lodge sign overlaps == 0
+expect lodge sign lines <= 2
+expect lodge name lines == 1
 expect lodge sign covers building == 0
-expect lodge sign padlocks == 3
+expect lodge sign padlocks == 0
+expect lodge open signs drawn == 0
+expect lodge sign at building base <= 12
+expect lodge closed signs drawn == 3
+expect lodge shadows drawn == 1
+expect lodge shadow mismatch == 0
+expect lodge sign text margins <= 6
+expect lodge sign least margin >= 8
 measure lodge open
 wait 1
 expect lodge building difference <= 10
 screenshot lodge_inside_level_3
-tap button:Sign0
+tap button:Building0
 wait 1
 expect shown window == ConstructionPanel
 expect construction window
@@ -82,16 +104,34 @@ wait 1
 expect lodge wrong needs == 0
 expect lodge locked buildings drawn == 0
 expect lodge sign overlaps == 0
+expect lodge sign lines <= 2
+expect lodge name lines == 1
 expect lodge sign covers building == 0
-expect lodge sign padlocks == 2
+expect lodge sign padlocks == 0
+expect lodge open signs drawn == 0
+expect lodge sign at building base <= 12
+expect lodge closed signs drawn == 2
+expect lodge shadows drawn == 2
+expect lodge shadow mismatch == 0
+expect lodge sign text margins <= 6
+expect lodge sign least margin >= 8
 screenshot lodge_inside_level_5
 set level 7
 wait 1
 expect lodge wrong needs == 0
 expect lodge locked buildings drawn == 0
 expect lodge sign overlaps == 0
+expect lodge sign lines <= 2
+expect lodge name lines == 1
 expect lodge sign covers building == 0
-expect lodge sign padlocks == 1
+expect lodge sign padlocks == 0
+expect lodge open signs drawn == 0
+expect lodge sign at building base <= 12
+expect lodge closed signs drawn == 1
+expect lodge shadows drawn == 3
+expect lodge shadow mismatch == 0
+expect lodge sign text margins <= 6
+expect lodge sign least margin >= 8
 expect lodge padlocks on buildings == 0
 screenshot lodge_inside_level_7
 tap button:Sign3
@@ -139,6 +179,12 @@ expect lodge numbers contains "Houses: 5"
 expect lodge dev buttons over numbers == 0
 screenshot lodge_more_beavers_than_places
 
+# Coming back to the screen with everything standing: no dust again.
+close lodge
+focus lodge
+tap lodge
+expect lodge puffs == 0
+
 # Back: the map as it was.
 close lodge
 expect not window open
@@ -146,3 +192,54 @@ expect not lodge screen
 expect map texts under window == 0
 focus lodge
 screenshot lodge_back_on_map
+
+# The builder beaver: a chamber that has just opened is built in front of the player (a picture only: no work slot, no population).
+# A run builds at once; here 4 seconds (1 s of walking, 4 s of work), then the building appears and can be used.
+reset save
+expect instant transitions
+build time 4
+set level 3
+focus lodge
+tap lodge
+wait 1
+expect lodge screen
+expect lodge builder visible
+expect lodge shadow mismatch == 0
+expect lodge shadows drawn == 0
+expect not lodge building usable
+# The dust of the work: the same puffs as over a bridge, only inside the building area (a little bigger than the building) and the screen.
+wait 2
+expect lodge build dust active >= 1
+expect lodge build dust outside == 0
+expect lodge tap building == 0
+expect not construction window
+expect lodge builder work changes == 0
+screenshot lodge_builder_working
+wait 5
+expect not lodge builder visible
+# 1.5 s after the end of the work no puff is left.
+expect lodge build dust active == 0
+expect lodge build dust outside == 0
+# The beaver kept to the sandy path (never farther than 40 units from it).
+expect lodge builder path worst <= 40
+expect lodge shadows drawn == 1
+expect lodge building usable
+expect lodge builder work changes == 0
+expect lodge tap building == 1
+close window
+expect not construction window
+# Out of the screen the time runs on: back after the end, the building stands and no beaver is drawn.
+close lodge
+set level 5
+focus lodge
+tap lodge
+wait 1
+expect lodge builder visible
+close lodge
+advance time 20s
+focus lodge
+tap lodge
+wait 1
+expect not lodge builder visible
+expect lodge building usable
+build time 0

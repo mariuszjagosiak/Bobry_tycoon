@@ -31,7 +31,7 @@ expect grid shown
 expect grid fog overlaps == 0
 # The dashes of the grid do not run through that text either.
 expect grid fog line overlaps == 0
-expect whole map
+expect farthest view
 screenshot whole_map_with_grid
 
 show ui

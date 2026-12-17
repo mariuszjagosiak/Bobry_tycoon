@@ -38,6 +38,10 @@ namespace BeaverTown
         public void Load(SaveData data)
         {
             State = new VillageState(balance.GetPlots(), balance.GetQuests(), data);
+            // A save from before the building time: every chamber that is open stands (no animation). Later ones are built when the player sees them open.
+            if (data != null && data.version < 14)
+                foreach (ChamberDef c in VillageDefaults.Chambers())
+                    if (LodgeScreen.StateOf(c, PlayerLevel, LandPercent) == LodgeScreen.Lock.Open) State.Lodge.MarkBuilt(c.id);
         }
 
         /// <summary>Call after the bridges have started: the plots and quests depend on their levels.</summary>
@@ -48,6 +52,14 @@ namespace BeaverTown
         }
 
         public void WriteTo(SaveData data) => State?.WriteTo(data);
+
+        /// <summary>The player sees a chamber open for the first time: its building starts now (real time, saved).</summary>
+        public void StartLodgeBuild(string id)
+        {
+            if (State == null || State.Lodge.Known(id)) return;
+            State.Lodge.Start(id, (long)Math.Floor(TripManager.NowSeconds() * 1000.0));
+            saveSystem?.SaveNow();
+        }
 
         public double Remaining(PlotData plot) => VillageState.Remaining(plot, TripManager.NowSeconds());
 

@@ -56,6 +56,32 @@ namespace BeaverTown
         }
     }
 
+    /// <summary>The dust over a building of the Great Lodge while it is built (no Unity code): the same puffs and curves as over a bridge, in the area of the building.</summary>
+    public static class LodgeDustMath
+    {
+        /// <summary>How thick the dust is at this progress of the work (0..1): thin at the start, thickest in the middle, thinner towards the end.</summary>
+        public static float Density(float progress)
+        {
+            float p = float.IsNaN(progress) ? 0f : Math.Max(0f, Math.Min(1f, progress));
+            return 0.2f + 0.8f * (float)Math.Sin(Math.PI * p);
+        }
+
+        /// <summary>New puffs per second at this progress (the bridge rate at its end, times the density curve and dustDensityMultiplier).</summary>
+        public static float Rate(DustSettings s, float progress) => s.endRate * Math.Max(0f, s.dustDensityMultiplier) * Density(progress);
+
+        /// <summary>The building box (x, y of the lower left corner, y up) made bigger around its middle, and kept inside the frame.</summary>
+        public static ScreenBox Area(ScreenBox building, float scale, ScreenBox frame)
+        {
+            float w = building.Width * scale, h = building.Height * scale;
+            float x = building.X + building.Width * 0.5f - w * 0.5f, y = building.Y + building.Height * 0.5f - h * 0.5f;
+            float x2 = Math.Min(frame.X + frame.Width, x + w), y2 = Math.Min(frame.Y + frame.Height, y + h);
+            x = Math.Max(frame.X, x); y = Math.Max(frame.Y, y);
+            return new ScreenBox(x, y, Math.Max(0f, x2 - x), Math.Max(0f, y2 - y));
+        }
+
+        public static bool Inside(ScreenBox area, float x, float y) => x >= area.X - 0.001f && x <= area.X + area.Width + 0.001f && y >= area.Y - 0.001f && y <= area.Y + area.Height + 0.001f;
+    }
+
     /// <summary>The curves of the dust (no Unity code).</summary>
     public static class DustMath
     {

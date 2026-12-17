@@ -39,10 +39,7 @@ namespace BeaverTown
             get
             {
                 float half = SpriteSheetMath.OrthographicSize(view.pixelWidth, view.pixelHeight);
-#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
-                if (DevView.ZoomOutToFit)
-                    return DevView.WholeWorldZoom(config.minZoom, half * view.aspect, half, world.width, world.height);
-#endif
+                // The same far limit for the player and the dev view (the texts of the map stay at least 22 px at it): WorldConfig.minZoom.
                 return ZoomMath.Smallest(config.minZoom, half * view.aspect, half, world.width, world.height);
             }
         }
@@ -75,6 +72,8 @@ namespace BeaverTown
             DevMoveTo(devHome.Value);
             devHome = null;
         }
+
+        public bool DevFarthest => zoom <= MinZoom + 0.001f;
 
         public bool DevWholeWorldVisible => view != null && 2f * view.orthographicSize * view.aspect >= world.width - 0.01f
                                                           && 2f * view.orthographicSize >= world.height - 0.01f;

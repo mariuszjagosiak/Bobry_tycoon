@@ -137,6 +137,7 @@ namespace BeaverTown
             }
             sb.Append(first ? "],\n" : "\n  ],\n");
             sb.Append("  \"questsDone\": [").Append(string.Join(", ", (data.questsDone ?? new List<string>()).ConvertAll(x => Str(x)))).Append("],\n");
+            sb.Append("  \"lodgeBuilds\": [").Append(string.Join(", ", (data.lodgeBuilds ?? new List<LodgeBuildData>()).ConvertAll(b => "{ \"id\": " + Str(b.id) + ", \"startUtcMs\": " + Int(b.startUtcMs) + " }"))).Append("],\n");
         }
 
         // Version 13: the plots and the finished quests.
@@ -161,6 +162,20 @@ namespace BeaverTown
             {
                 if (!(item is string id) || id.Length == 0) { error = "bad quest id"; return false; }
                 result.questsDone.Add(id);
+            }
+            return true;
+        }
+
+        // Version 14: when the chambers of the Great Lodge were started.
+        static bool ReadLodge(Dictionary<string, object> root, SaveData result, out string error)
+        {
+            error = null;
+            if (!(Get(root, "lodgeBuilds") is List<object> list)) { error = "missing lodge builds list"; return false; }
+            foreach (object item in list)
+            {
+                var d = item as Dictionary<string, object>;
+                if (d == null || !(Get(d, "id") is string id) || id.Length == 0 || !GetLong(d, "startUtcMs", out long start) || start < 0) { error = "bad lodge build"; return false; }
+                result.lodgeBuilds.Add(new LodgeBuildData { id = id, startUtcMs = start });
             }
             return true;
         }
@@ -237,6 +252,7 @@ namespace BeaverTown
                 if (version >= 2 && !ReadVersion2(root, result, (int)version, out error)) return false;
                 if (version >= 3 && !ReadVersion3(root, result, (int)version, out error)) return false;
                 if (version >= 13 && !ReadVillage(root, result, out error)) return false;
+                if (version >= 14 && !ReadLodge(root, result, out error)) return false;
                 if (version >= 5 && !ReadVersion5(root, result, out error)) return false;
                 if (version >= 6 && !ReadVersion6(root, result, out error)) return false;
                 if (version >= 7)

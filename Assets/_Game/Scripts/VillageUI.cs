@@ -40,6 +40,7 @@ namespace BeaverTown
         RectTransform lodgeBox;
         Image lodgeBackground;
         int housesShown;
+        bool quietRefresh; // the first look at the screen: what already stands appears without dust
         readonly CameraBookmark bookmark = new CameraBookmark();
         static Sprite puffSprite, shadowSprite;
 
@@ -54,7 +55,7 @@ namespace BeaverTown
         readonly List<Image> chamberSigns = new List<Image>();
         readonly List<TMP_Text> chamberNames = new List<TMP_Text>();
         readonly List<Image> chamberPlates = new List<Image>();
-        readonly List<Image> chamberLocks = new List<Image>(); // the small padlock on the sign of a chamber that is not open
+        readonly List<Image> chamberShadows = new List<Image>(); // the shadow of a building comes and goes with it
         Button buildButton;
         readonly List<Line> lines = new List<Line>();
         readonly List<TMP_Text> questTitles = new List<TMP_Text>();
@@ -208,9 +209,29 @@ namespace BeaverTown
             return count;
         }
 
+        /// <summary>The farthest the builder has been from its way, in canvas units (since the last reset).</summary>
+        public float DevBuilderPathWorst => pathWorst;
+        public int DevPuffs => puffs.Count + (lodgeDust != null ? lodgeDust.Active : 0);
+        public int DevBuildDustActive => lodgeDust != null ? lodgeDust.Active : 0;
+        /// <summary>Puffs of the building dust seen outside their area or the screen (it must be 0).</summary>
+        public int DevBuildDustOutside => lodgeDust != null ? lodgeDust.DevOutside : 0;
+        public int DevShadowsDrawn { get { int n = 0; foreach (Image s in chamberShadows) if (s != null && s.gameObject.activeSelf) n++; return n; } }
+        public int DevBuildingsDrawn { get { int n = 0; foreach (Image p in chamberPlates) if (p.gameObject.activeSelf) n++; return n; } }
+        public bool DevBuilderVisible { get { foreach (Image b in builders) if (b != null && b.gameObject.activeInHierarchy) return true; return false; } }
+        /// <summary>The Academy can be used (it is open, built, and shown).</summary>
+        public bool DevAcademyUsable => BuildingUsable(0) && chamberPlates.Count > 0 && chamberPlates[0].gameObject.activeInHierarchy;
+        /// <summary>A touch on the Academy: 1 if it opened its window, else 0.</summary>
+        public int DevTapAcademy()
+        {
+            bool before = constructionPanel.activeSelf;
+            OpenBuilding(0);
+            return constructionPanel.activeSelf && !before ? 1 : 0;
+        }
+        /// <summary>How many of the beavers and the free work slots differ from when the building started (the builder takes none: 0).</summary>
+        public int DevWorkChanges => workBeavers < 0 || trips == null || trips.Logic == null ? 0 : (trips.Logic.Beavers.Count != workBeavers ? 1 : 0) + (trips.FreeSlots != workFree ? 1 : 0);
         public bool DevLodgeOpen => lodgePanel != null && lodgePanel.activeInHierarchy;
         public int DevChambers => chamberNeeds.Count;
-        public int DevSignProblems => LodgeScreen.SignProblems(Places(false), Places(true), OpenFlags());
+        public int DevSignProblems => LodgeScreen.SignProblems(SignPlaces(), Places(false), Places(true), OpenFlags());
         /// <summary>Buildings that are drawn although they are closed (it must be 0).</summary>
         public int DevLockedDrawn
         {
@@ -222,14 +243,33 @@ namespace BeaverTown
                 return count;
             }
         }
-        /// <summary>The small padlocks on the boards of the signs that are shown.</summary>
+        /// <summary>The padlocks on the signs (the Great Lodge has none: it must be 0).</summary>
         public int DevSignPadlocks
         {
             get
             {
                 int count = 0;
-                foreach (Image p in chamberLocks) if (p.gameObject.activeSelf) count++;
+                if (lodgeBox != null) foreach (Image im in lodgeBox.GetComponentsInChildren<Image>(true)) if (im.name.StartsWith("ChamberLock") || im.sprite == UiSkin.Padlock) count++;
                 return count;
+            }
+        }
+        /// <summary>The most lines the requirement or the name of a sign takes (it must be 2 at the most for the requirement, 1 for the name).</summary>
+        public int DevSignLines
+        {
+            get
+            {
+                int most = 0;
+                foreach (TMP_Text t in chamberNeeds) { t.ForceMeshUpdate(); if (t.text.Length > 0) most = Mathf.Max(most, t.textInfo.lineCount); }
+                return most;
+            }
+        }
+        public int DevNameLines
+        {
+            get
+            {
+                int most = 0;
+                foreach (TMP_Text t in chamberNames) { t.ForceMeshUpdate(); most = Mathf.Max(most, t.textInfo.lineCount); }
+                return most;
             }
         }
         public int DevOpenBuildings { get { int n = 0; foreach (bool o in OpenFlags()) if (o) n++; return n; } }
@@ -247,24 +287,85 @@ namespace BeaverTown
         public int DevSigns => chamberSigns.Count;
         /// <summary>The two lines of the numbers plate, "|" between.</summary>
         public string DevNumbers => beaversText == null ? "" : beaversText.text + "|" + housesText.text;
-        /// <summary>Open buildings that have a sign board over a visible part of them (4 reference pixels of margin); it must be 0.</summary>
+        /// <summary>
+        /// How far (reference units) the foot of each shown sign is from the middle of the bottom edge of its building (the building picture is there even when it is
+        /// not drawn): measured on the screen, the worst of them. It must be 12 at the most.
+        /// </summary>
+        public float DevSignBaseDistance
+        {
+            get
+            {
+                float worst = 0f;
+                var a = new Vector3[4];
+                var b = new Vector3[4];
+                float unit = lodgeBox == null ? 1f : Mathf.Max(0.001f, lodgeBox.lossyScale.x);
+                for (int i = 0; i < chamberSigns.Count && i < chamberPlates.Count; i++)
+                {
+                    if (!chamberSigns[i].gameObject.activeInHierarchy) continue;
+                    chamberSigns[i].rectTransform.GetWorldCorners(a);
+                    chamberPlates[i].rectTransform.GetWorldCorners(b);
+                    Vector3 foot = (a[0] + a[3]) * 0.5f, baseMiddle = (b[0] + b[3]) * 0.5f;
+                    worst = Mathf.Max(worst, Vector2.Distance(foot, baseMiddle) / unit);
+                }
+                return worst;
+            }
+        }
+        /// <summary>Signs that stand on the screen although their building is open (it must be 0), or signs that are shown for a closed one.</summary>
+        public int DevSignsDrawn(bool openBuildings)
+        {
+            int count = 0;
+            bool[] open = OpenFlags();
+            for (int i = 0; i < chamberSigns.Count && i < open.Length; i++) if (open[i] == openBuildings && chamberSigns[i].gameObject.activeSelf) count++;
+            return count;
+        }
+        /// <summary>Signs (board and post, 4 clear) that cover a building that is drawn or a place of the burrows (it must be 0).</summary>
         public int DevSignsCoverBuildings
         {
             get
             {
                 int count = 0;
                 bool[] open = OpenFlags();
-                ScreenBox[] signs = LodgeScreen.Signs(Places(false), Places(true), OpenFlags());
+                ScreenBox[] signs = LodgeScreen.Signs(SignPlaces());
                 LodgePlace[] places = Places(false);
-                for (int i = 0; i < open.Length && i < places.Length; i++)
+                var covered = new List<ScreenBox>();
+                for (int i = 0; i < open.Length && i < places.Length; i++) if (open[i]) covered.Add(LodgeScreen.Box(places[i]));
+                foreach (LodgePlace burrow in Places(true)) covered.Add(LodgeScreen.Box(burrow));
+                for (int j = 0; j < signs.Length; j++)
                 {
-                    if (!open[i]) continue;
-                    ScreenBox own = LodgeScreen.Box(places[i]);
-                    var wide = new ScreenBox(own.X - 4f, own.Y - 4f, own.Width + 8f, own.Height + 8f);
-                    for (int j = 0; j < signs.Length; j++) if (wide.Overlaps(LodgeScreen.SignBoard(signs[j]))) count++;
+                    if (j < open.Length && open[j]) continue; // not shown
+                    foreach (ScreenBox part in LodgeScreen.SignParts(signs[j]))
+                        foreach (ScreenBox c in covered)
+                            if (new ScreenBox(c.X - 4f, c.Y - 4f, c.Width + 8f, c.Height + 8f).Overlaps(part)) count++;
                 }
                 return count;
             }
+        }
+        /// <summary>
+        /// The room over the name and under the requirement on the shown signs, in reference units: the worst difference between the two (it must be 6 at the most)
+        /// and the least room (8 at the least).
+        /// </summary>
+        public void DevSignMargins(out float difference, out float least)
+        {
+            difference = 0f;
+            least = float.MaxValue;
+            var corners = new Vector3[4];
+            float unit = lodgeBox == null ? 1f : Mathf.Max(0.001f, lodgeBox.lossyScale.x);
+            for (int i = 0; i < chamberSigns.Count; i++)
+            {
+                if (!chamberSigns[i].gameObject.activeInHierarchy) continue;
+                chamberSigns[i].rectTransform.GetWorldCorners(corners);
+                ScreenBox board = BoardOf(new ScreenBox(corners[0].x, corners[0].y, corners[2].x - corners[0].x, corners[2].y - corners[0].y));
+                chamberNames[i].ForceMeshUpdate();
+                chamberNeeds[i].ForceMeshUpdate();
+                float top = board.YMax - chamberNames[i].transform.TransformPoint(chamberNames[i].textBounds.max).y;
+                float bottom = chamberNeeds[i].text.Length > 0 ? chamberNeeds[i].transform.TransformPoint(chamberNeeds[i].textBounds.min).y - board.Y
+                                                               : chamberNames[i].transform.TransformPoint(chamberNames[i].textBounds.min).y - board.Y;
+                top /= unit;
+                bottom /= unit;
+                difference = Mathf.Max(difference, Mathf.Abs(top - bottom));
+                least = Mathf.Min(least, Mathf.Min(top, bottom));
+            }
+            if (least == float.MaxValue) least = 0f;
         }
         /// <summary>Buttons of the dev panel that touch the plate of the numbers (it must be 0).</summary>
         public int DevToolsOverNumbers
@@ -399,6 +500,12 @@ namespace BeaverTown
         /// </summary>
         public void OpenScreen(VillageScreen screen)
         {
+            if (transition != null) return; // a change is going on: a touch now is ignored
+            Fade(() => OpenScreenNow(screen), true);
+        }
+
+        void OpenScreenNow(VillageScreen screen)
+        {
             Camera view = Camera.main;
             if (view != null && !lodgePanel.activeSelf) bookmark.Save(view.transform.position.x, view.transform.position.y, view.orthographicSize);
             IsOpen = true;
@@ -407,16 +514,94 @@ namespace BeaverTown
             lodgePanel.SetActive(true);
             foreach (Image h in houseImages) h.gameObject.SetActive(false); // every house of the entry comes with dust
             housesShown = -1;
+            quietRefresh = true;
+            if (lodgeDust != null) lodgeDust.Clear();
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
+            pathWorst = 0f;
+#endif
+            for (int i = 0; i < stages.Length; i++) stages[i] = LodgeBuildStage.Unknown; // what finished out of sight stands without a cloud
             RefreshLodge();
         }
 
         // Back: to the plot window if the screen was opened over it, else to the map, the camera where it was.
         void CloseLodge()
         {
+            if (transition != null) return;
+            Fade(CloseLodgeNow, false);
+        }
+
+        // ---- the change between the map and the Great Lodge: dark brown in and out with a little zoom ----
+
+        /// <summary>Scenarios and tests: the change takes no time (the driver sets it for a run).</summary>
+        public static bool InstantTransitions;
+        const float TransitionZoom = 1.04f;
+        static readonly Color TransitionColour = new Color(0.03f, 0.02f, 0.01f, 1f); // nearly black
+        Coroutine transition;
+        Image transitionDim;
+        float lodgeZoom = 1f;
+
+        void Fade(System.Action change, bool entering)
+        {
+            GameBalanceData balance = trips != null ? trips.Balance : null;
+            float fade = balance != null ? balance.lodgeFadeSeconds : 0.22f, dark = balance != null ? balance.lodgeDarkSeconds : 0.15f;
+            if (InstantTransitions || fade + dark <= 0.001f) { change(); return; }
+            transition = StartCoroutine(FadeRoutine(change, entering, fade, dark));
+        }
+
+        System.Collections.IEnumerator FadeRoutine(System.Action change, bool entering, float fade, float dark)
+        {
+            if (transitionDim == null)
+            {
+                Transform overlay = UiKit.MakeCanvas("LodgeTransitionCanvas", transform, 2400);
+                var rect = (RectTransform)UiKit.MakeImage("TransitionDim", overlay, TransitionColour, Vector2.zero, new Vector2(0.5f, 0.5f), Vector2.zero, true);
+                UiKit.Stretch(rect);
+                transitionDim = rect.GetComponent<Image>();
+            }
+            transitionDim.gameObject.SetActive(true);
+            transitionDim.raycastTarget = true; // a touch during the change is ignored
+            for (float t = 0f; t < fade; t += Time.unscaledDeltaTime)
+            {
+                float k = Mathf.SmoothStep(0f, 1f, t / fade);
+                transitionDim.color = new Color(TransitionColour.r, TransitionColour.g, TransitionColour.b, k);
+                if (!entering) lodgeZoom = Mathf.Lerp(1f, TransitionZoom, k); // leaving: the Lodge comes a little nearer as it goes dark
+                if (lodgePanel.activeSelf) RefreshLodgeScale();
+                yield return null;
+            }
+            transitionDim.color = TransitionColour; // full dark, not see-through at all
+            for (float t = 0f; t < dark * 0.5f; t += Time.unscaledDeltaTime) yield return null;
+            change(); // in the middle of the dark
+            lodgeZoom = entering ? TransitionZoom : 1f;
+            if (lodgePanel.activeSelf) RefreshLodgeScale();
+            for (float t = 0f; t < dark * 0.5f; t += Time.unscaledDeltaTime) yield return null;
+            for (float t = 0f; t < fade; t += Time.unscaledDeltaTime)
+            {
+                float k = Mathf.SmoothStep(0f, 1f, t / fade);
+                transitionDim.color = new Color(TransitionColour.r, TransitionColour.g, TransitionColour.b, 1f - k);
+                if (entering) lodgeZoom = Mathf.Lerp(TransitionZoom, 1f, k); // entering: the Lodge settles back to its size
+                if (lodgePanel.activeSelf) RefreshLodgeScale();
+                yield return null;
+            }
+            lodgeZoom = 1f;
+            if (lodgePanel.activeSelf) RefreshLodgeScale();
+            transitionDim.gameObject.SetActive(false);
+            transition = null;
+        }
+
+        // The size of the screen: fits the phone, times the zoom of the change.
+        void RefreshLodgeScale()
+        {
+            var area = ((RectTransform)lodgePanel.transform).rect;
+            float fit = Mathf.Min(area.width / LodgeScreen.Width, area.height / LodgeScreen.FrameHeight);
+            if (fit > 0f) lodgeBox.localScale = new Vector3(fit * lodgeZoom, fit * lodgeZoom, 1f);
+        }
+
+        void CloseLodgeNow()
+        {
             constructionPanel.SetActive(false);
             lodgePanel.SetActive(false);
             foreach (Puff p in puffs) if (p.image != null) Destroy(p.image.gameObject);
             puffs.Clear();
+            if (lodgeDust != null) lodgeDust.Clear();
             Camera view = Camera.main;
             if (bookmark.Restore(out float x, out float y, out float size) && view != null)
             {
@@ -440,11 +625,22 @@ namespace BeaverTown
             lodgeBox = UiKit.MakeImage("LodgeScreen", lodgePanel.transform, Color.clear, new Vector2(LodgeScreen.Width, LodgeScreen.FrameHeight), middle, Vector2.zero, false);
         }
 
+        LodgePlace[] SignPlaces()
+        {
+            GameBalanceData balance = trips != null ? trips.Balance : null;
+            return balance != null && balance.lodgeSigns2 != null && balance.lodgeSigns2.Length >= 4 ? balance.lodgeSigns2 : LodgeLayout.Signs();
+        }
+
         LodgePlace[] Places(bool burrows)
         {
             GameBalanceData balance = trips != null ? trips.Balance : null;
-            LodgePlace[] own = balance == null ? null : burrows ? balance.lodgeBurrows : balance.lodgeBuildings;
-            return own != null && own.Length > 0 ? own : burrows ? LodgeLayout.Burrows() : LodgeLayout.Buildings();
+            if (burrows)
+            {
+                LodgePlace[] first = balance == null ? null : balance.lodgeBurrows2;
+                return first != null && first.Length > 0 ? LodgeLayout.Scaled(first, balance.lodgeBurrowScale) : LodgeLayout.Burrows();
+            }
+            LodgePlace[] own = balance == null ? null : balance.lodgeBuildings2;
+            return own != null && own.Length > 0 ? own : LodgeLayout.Buildings();
         }
 
         // The picture of a thing without its empty margin, bottom centre as the pivot. Cached.
@@ -559,11 +755,25 @@ namespace BeaverTown
             return open;
         }
 
-        // The name of a sign: in the middle of the board when it stands alone, in the upper line when the writing of what opens the building is under it.
-        static float NameMiddle(bool open)
+        // The writing of a sign is one block (the name, and under it what opens the building) in the middle of the board: the same room over and under it.
+        void LayoutSignText(int i)
         {
             ScreenBox field = LodgeScreen.SignField();
-            return field.Y + field.Height * 0.5f - LodgeScreen.SignHeight * 0.5f + (open ? 0f : field.Height * 0.5f - 14.5f);
+            float middle = field.Y + field.Height * 0.5f - LodgeScreen.SignHeight * 0.5f;
+            TMP_Text name = chamberNames[i], need = chamberNeeds[i];
+            foreach (TMP_Text t in new[] { name, need }) // room enough to measure the text at its own size
+            {
+                ((RectTransform)t.transform).sizeDelta = new Vector2(field.Width, field.Height);
+                ((RectTransform)t.transform).anchoredPosition = new Vector2(0f, middle);
+                t.ForceMeshUpdate();
+            }
+            const float Pad = 4f, Gap = 2f;
+            float hn = name.textBounds.size.y + Pad, hh = need.text.Length > 0 ? need.textBounds.size.y + Pad : 0f;
+            float total = hn + (hh > 0f ? Gap + hh : 0f);
+            ((RectTransform)name.transform).sizeDelta = new Vector2(field.Width, hn);
+            ((RectTransform)name.transform).anchoredPosition = new Vector2(0f, middle + total * 0.5f - hn * 0.5f);
+            ((RectTransform)need.transform).sizeDelta = new Vector2(field.Width, Mathf.Max(1f, hh));
+            ((RectTransform)need.transform).anchoredPosition = new Vector2(0f, middle - total * 0.5f + hh * 0.5f);
         }
 
         void EnsureLodgeBuilt()
@@ -606,9 +816,14 @@ namespace BeaverTown
                 burrowImages[r].gameObject.SetActive(false);
             }
             houseImages.AddRange(burrowImages); // in the order of the places, not of the drawing
+            var dustObject = new GameObject("LodgeDustLayer", typeof(RectTransform));
+            dustRoot = (RectTransform)dustObject.transform;
+            dustRoot.SetParent(box, false);
+            dustRoot.anchorMin = dustRoot.anchorMax = new Vector2(0.5f, 0.5f);
+            dustRoot.sizeDelta = Vector2.zero;
             // The signs of the buildings: wooden signs on a post, as on the map, standing on the ground in front of each building, beside its door.
             // An open building says its name; a closed one also what opens it, with a small padlock on the board.
-            ScreenBox[] signs = LodgeScreen.Signs(buildings, burrows, OpenFlags());
+            ScreenBox[] signs = LodgeScreen.Signs(SignPlaces());
             for (int i = 0; i < buildings.Length && i < chambers.Count; i++)
             {
                 ScreenBox pic = signs[i];
@@ -622,19 +837,17 @@ namespace BeaverTown
                 ScreenBox field = LodgeScreen.SignField();
                 float middle = field.Y + field.Height * 0.5f - pic.Height * 0.5f; // the middle of the writing, from the middle of the picture
                 var name = UiKit.MakeText("Name" + i, sign.transform, Texts.Get("chamber." + chambers[i].id), LodgeScreen.SignNameFont, UiKit.Ink, new Vector2(field.Width, 28f),
-                    new Vector2(0.5f, 0.5f), new Vector2(0f, NameMiddle(false)), TextAnchor.MiddleCenter, true);
+                    new Vector2(0.5f, 0.5f), Vector2.zero, TextAnchor.MiddleCenter, true);
                 name.textWrappingMode = TextWrappingModes.NoWrap;
                 var need = UiKit.MakeText("Need" + i, sign.transform, "", LodgeScreen.SignNeedFont, UiKit.Ink, new Vector2(field.Width, 46f),
-                    new Vector2(0.5f, 0.5f), new Vector2(0f, middle - 13.5f), TextAnchor.MiddleCenter, true); // "Finish Willow Bend" may take two lines
+                    new Vector2(0.5f, 0.5f), Vector2.zero, TextAnchor.MiddleCenter, true);
+                need.textWrappingMode = TextWrappingModes.NoWrap; // one line; "Finish Willow Bend" gets a smaller font to fit, never under 22 px
                 chamberNeeds.Add(need);
                 chamberNames.Add(name);
                 chamberSigns.Add(sign);
                 chamberPlates.Add(buildingImages[i]);
-                ScreenBox lockBox = SignLock.Box(pic.Width, pic.Height);
-                Image padlock = UiKit.MakePicture("ChamberLock" + i, sign.transform, UiSkin.Padlock, new Vector2(lockBox.Width, lockBox.Height),
-                    new Vector2(lockBox.X + lockBox.Width * 0.5f, lockBox.Y + lockBox.Height * 0.5f - pic.Height * 0.5f));
-                padlock.raycastTarget = false;
-                chamberLocks.Add(padlock);
+                Transform shadow = box.Find("Building" + i + "Shadow");
+                chamberShadows.Add(shadow != null ? shadow.GetComponent<Image>() : null);
             }
             // Dark letters on paper plates, as on the windows: no outline, a strong contrast.
             Image titlePlate = UiKit.MakePicture("TitlePlate", box, UiSkin.PlainWindow, new Vector2(LodgeScreen.TitleWidth, LodgeScreen.TitleHeight), Centre(LodgeScreen.Title()), 24f);
@@ -654,6 +867,7 @@ namespace BeaverTown
         {
             ChamberDef chamber = VillageDefaults.Chambers()[index];
             if (LodgeScreen.StateOf(chamber, village.PlayerLevel, village.LandPercent) != LodgeScreen.Lock.Open) return;
+            if (!BuildingUsable(index)) return; // it is still being built
             constructionPanel.SetActive(true);
         }
 
@@ -674,22 +888,24 @@ namespace BeaverTown
             {
                 LodgeScreen.Lock state = LodgeScreen.StateOf(chambers[i], level, land);
                 bool open = state == LodgeScreen.Lock.Open;
-                chamberLocks[i].gameObject.SetActive(!open);
-                chamberPlates[i].gameObject.SetActive(open); // a closed building is not drawn at all: only its sign stands there
-                chamberSigns[i].color = open ? Color.white : new Color(Readability.SignLockedTint, Readability.SignLockedTint, Readability.SignLockedTint, 1f);
+                LodgeBuildStage stage = open ? UpdateBuild(i, chambers[i]) : LodgeBuildStage.Unknown;
+                chamberPlates[i].gameObject.SetActive(open && stage >= LodgeBuildStage.Appearing); // a closed building is not drawn at all: only its sign stands there; one that is being built is not there yet
+                if (chamberShadows[i] != null)
+                {
+                    chamberShadows[i].gameObject.SetActive(chamberPlates[i].gameObject.activeSelf);
+                    CanvasGroup g = chamberPlates[i].GetComponent<CanvasGroup>();
+                    chamberShadows[i].color = new Color(0f, 0f, 0f, LodgeScreen.ShadowAlpha * (g != null ? g.alpha : 1f));
+                }
+                chamberSigns[i].gameObject.SetActive(!open); // an open building has no sign: it is seen and can be touched itself
+                chamberSigns[i].color = new Color(Readability.SignLockedTint, Readability.SignLockedTint, Readability.SignLockedTint, 1f);
                 chamberNeeds[i].text = open ? "" : state == LodgeScreen.Lock.Level ? Texts.Get("lodge.lockedLevel", chambers[i].playerLevel) : Texts.Get("lodge.lockedLand");
-                // One line (the name) of an open sign stands in the middle of the board; two lines (a closed one) share it.
-                ((RectTransform)chamberNames[i].transform).anchoredPosition = new Vector2(0f, NameMiddle(open));
             }
-            // The signs: a closed building's stands where the building would, an open building's beside it.
-            ScreenBox[] signs = LodgeScreen.Signs(Places(false), Places(true), OpenFlags());
-            for (int i = 0; i < chambers.Count && i < signs.Length; i++) chamberSigns[i].rectTransform.anchoredPosition = Centre(signs[i]);
             // The screen is laid out for 1920 x 1080 and made smaller when the phone shows less (a long, low screen): all of it is always seen.
             var area = ((RectTransform)lodgePanel.transform).rect;
             float fit = Mathf.Min(area.width / LodgeScreen.Width, area.height / LodgeScreen.FrameHeight);
             if (fit > 0f)
             {
-                lodgeBox.localScale = new Vector3(fit, fit, 1f);
+                lodgeBox.localScale = new Vector3(fit * lodgeZoom, fit * lodgeZoom, 1f);
                 // The letters of the signs never get smaller than 22 pixels of the screen (a canvas unit is fit x the scale of the canvas pixels); the sign is big enough for that.
                 float pixelsPerUnit = fit * Screen.width / Mathf.Max(1f, area.width);
                 float least = Mathf.Ceil(LodgeScreen.SignMinPixels / Mathf.Max(0.01f, pixelsPerUnit) * 10f) / 10f + 0.2f;
@@ -697,6 +913,7 @@ namespace BeaverTown
                 {
                     SignFont(chamberNames[i], LodgeScreen.SignNameFont, least);
                     SignFont(chamberNeeds[i], LodgeScreen.SignNeedFont, least);
+                    if (chamberSigns[i].gameObject.activeSelf) LayoutSignText(i);
                 }
             }
             if (trips == null) trips = FindAnyObjectByType<TripManager>();
@@ -712,10 +929,163 @@ namespace BeaverTown
                     bool shows = i < shownBurrows;
                     bool isNew = shows && !houseImages[i].gameObject.activeSelf;
                     houseImages[i].gameObject.SetActive(shows);
-                    if (isNew) SpawnDust(LodgeScreen.Box(Places(true)[i], houseImages[i].rectTransform.rect.height / Mathf.Max(1f, houseImages[i].rectTransform.rect.width)), lodgeBox);
+                    if (isNew && !quietRefresh) SpawnDust(LodgeScreen.Box(Places(true)[i], houseImages[i].rectTransform.rect.height / Mathf.Max(1f, houseImages[i].rectTransform.rect.width)), lodgeBox);
                 }
                 housesShown = shownBurrows;
             }
+            quietRefresh = false;
+        }
+
+        // ---- the builder beaver: a chamber that has just opened is built by a beaver in front of the player (only a picture: no work slot, no population, not saved) ----
+
+        /// <summary>Scenarios: the seconds of the building of a chamber (the walk is a quarter of it); -1 = GameBalance. The driver sets 0 for a run.</summary>
+        public static float BuildSecondsOverride = -1f;
+        const float BuilderHeight = 190f, BuilderBox = 1.5f;
+        readonly Image[] builders = new Image[4];
+        RectTransform dustRoot; // over the buildings, under the signs and the windows
+        LodgeDust lodgeDust;
+        readonly LodgeBuildStage[] stages = new LodgeBuildStage[4];
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
+        float pathWorst; // the farthest the builder was from its path
+        int workBeavers = -1, workFree = -1; // what the work of the beavers was when the building started (the checks)
+#endif
+
+        LodgePlace[] RoutePoints(int i)
+        {
+            GameBalanceData balance = trips != null ? trips.Balance : null;
+            LodgeRoute[] own = balance != null ? balance.lodgeRoutes : null;
+            LodgeRoute[] all = own != null && own.Length > i ? own : LodgeLayout.Routes();
+            return all[i].points;
+        }
+
+        // The way of the builder: from the nearest burrow that is drawn (or the lower edge of the path) along the sandy path to the base of the building.
+        List<LodgePoint> BuilderPath(int i)
+        {
+            LodgePlace[] burrows = Places(true);
+            LodgePlace[] route = RoutePoints(i);
+            int near = -1;
+            float best = float.MaxValue, tx = LodgeScreen.FeetX(route[route.Length - 1]);
+            for (int r = 0; r < burrows.Length && r < houseImages.Count; r++)
+            {
+                if (!houseImages[r].gameObject.activeSelf) continue;
+                float d = Mathf.Abs(LodgeScreen.FeetX(burrows[r]) - tx);
+                if (d < best) { best = d; near = r; }
+            }
+            return near >= 0 ? LodgeScreen.BuilderPath(route, true, LodgeScreen.FeetX(burrows[near]), LodgeScreen.FeetY(burrows[near]))
+                             : LodgeScreen.BuilderPath(route, false, 0f, 0f);
+        }
+
+        // The seconds of the walk follow from the length of the way (constant speed, at most 6 s), the same whichever burrow it starts from.
+        void BuildTimes(int i, out float walk, out float build)
+        {
+            GameBalanceData balance = trips != null ? trips.Balance : null;
+            build = BuildSecondsOverride >= 0f ? BuildSecondsOverride : balance != null ? balance.lodgeBuildSeconds : 10f;
+            if (BuildSecondsOverride >= 0f) { walk = BuildSecondsOverride * 0.25f; return; }
+            float speed = balance != null ? balance.lodgeBuilderSpeed : 300f;
+            walk = Mathf.Min(6f, LodgeScreen.PathLength(LodgeScreen.BuilderPath(RoutePoints(i), false, 0f, 0f)) / Mathf.Max(50f, speed));
+        }
+
+        bool BuildingUsable(int index)
+        {
+            if (index < 0 || index >= stages.Length || village == null || village.State == null) return false;
+            return stages[index] >= LodgeBuildStage.Appearing;
+        }
+
+        // Starts the building when the player first sees the chamber open, and moves the builder, the dust and the appearing of the building.
+        LodgeBuildStage UpdateBuild(int i, ChamberDef chamber)
+        {
+            if (village.State == null || i >= stages.Length) return LodgeBuildStage.Built;
+            long now = (long)System.Math.Floor(TripManager.NowSeconds() * 1000.0);
+            if (!village.State.Lodge.Known(chamber.id)) village.StartLodgeBuild(chamber.id);
+            BuildTimes(i, out float walk, out float build);
+            LodgeBuildStage stage = village.State.Lodge.Stage(chamber.id, now, walk, build, out float elapsed);
+            float total = LodgeBuildLog.Total(walk, build);
+            Image plate = chamberPlates[i];
+            CanvasGroup group = plate.GetComponent<CanvasGroup>();
+            if (group == null) group = plate.gameObject.AddComponent<CanvasGroup>();
+            group.alpha = stage == LodgeBuildStage.Appearing ? Mathf.Clamp01((elapsed - total) / LodgeBuildLog.AppearSeconds) : 1f;
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
+            if (stage == LodgeBuildStage.Building && workBeavers < 0 && trips != null && trips.Logic != null) { workBeavers = trips.Logic.Beavers.Count; workFree = trips.FreeSlots; }
+#endif
+            // The building appears with a cloud of dust, when it is seen being finished.
+            if (stages[i] == LodgeBuildStage.Building && stage != LodgeBuildStage.Building && houseImages.Count > 0 && EnsureDust() != null)
+                lodgeDust.Burst(i, DustArea(i), trips != null && trips.Balance != null ? trips.Balance.lodgeDustBurst : 20);
+            stages[i] = stage;
+            MoveBuilder(i, elapsed, walk, total, stage);
+            return stage;
+        }
+
+        // The box of the building made bigger around its middle (GameBalance.lodgeDustAreaScale), kept in the screen.
+        ScreenBox DustArea(int i)
+        {
+            Image plate = chamberPlates[i];
+            ScreenBox box = LodgeScreen.Box(Places(false)[i], plate.rectTransform.rect.height / Mathf.Max(1f, plate.rectTransform.rect.width));
+            float scale = trips != null && trips.Balance != null ? trips.Balance.lodgeDustAreaScale : 1.12f;
+            return LodgeDustMath.Area(box, scale, new ScreenBox(-LodgeScreen.Width * 0.5f, -LodgeScreen.FrameHeight * 0.5f, LodgeScreen.Width, LodgeScreen.FrameHeight));
+        }
+
+        LodgeDust EnsureDust()
+        {
+            if (lodgeDust != null) return lodgeDust;
+            SmoothWorld world = SmoothWorld.Instance;
+            if (world == null || world.DustSprites == null || world.DustSprites.Length == 0 || dustRoot == null) return null;
+            GameBalanceData b = trips != null ? trips.Balance : null;
+            lodgeDust = new LodgeDust(dustRoot, world.Config.dust, world.DustSprites, b != null ? b.lodgeDustMaxPuffs : 60, b != null ? b.lodgeDustUnit : 120f, b != null ? b.lodgeDustSettleSeconds : 1f);
+            return lodgeDust;
+        }
+
+        void MoveBuilder(int i, float elapsed, float walk, float total, LodgeBuildStage stage)
+        {
+            // The beaver is there from the start of the walk until it is back in its burrow (the walk again), while the player watches.
+            bool shown = total > 0f && elapsed < total + walk && stage != LodgeBuildStage.Unknown && elapsed != float.MaxValue;
+            if (builders[i] == null)
+            {
+                if (!shown) return;
+                builders[i] = UiKit.MakePicture("Builder" + i, lodgeBox, null, new Vector2(BuilderHeight * BuilderBox, BuilderHeight), Vector2.zero, 0f);
+                builders[i].raycastTarget = false;
+                builders[i].preserveAspect = true;
+                builders[i].rectTransform.pivot = new Vector2(0.5f, 0f);
+                SmoothBeaverArt.TryLoad();
+            }
+            builders[i].gameObject.SetActive(shown);
+            if (!shown) return;
+            LodgePlace[] at = Places(false);
+            List<LodgePoint> path = BuilderPath(i);
+            float length = LodgeScreen.PathLength(path);
+            BeaverState state;
+            Vector2 where, facing;
+            float time;
+            if (elapsed < total) // there (the walk) and the work
+            {
+                float k = walk > 0f ? Mathf.Clamp01(elapsed / walk) : 1f;
+                LodgePoint p = LodgeScreen.PointAt(path, length * k, out float dx, out float dy);
+                where = new Vector2(p.X, p.Y);
+                bool working = elapsed >= walk;
+                facing = working ? Vector2.up : new Vector2(dx, dy);
+                state = working ? BeaverState.Chop : BeaverState.Walk;
+                time = working ? elapsed - walk : elapsed;
+            }
+            else // back along the same way
+            {
+                float k = walk > 0f ? Mathf.Clamp01((elapsed - total) / walk) : 1f;
+                LodgePoint p = LodgeScreen.PointAt(path, length * (1f - k), out float dx, out float dy);
+                where = new Vector2(p.X, p.Y);
+                facing = new Vector2(-dx, -dy);
+                state = BeaverState.Walk;
+                time = elapsed - total;
+            }
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
+            pathWorst = Mathf.Max(pathWorst, LodgeScreen.DistanceToPath(path, where.x, where.y));
+#endif
+            // Dust over the work: the same as over a bridge, thickest in the middle of the work.
+            if (state == BeaverState.Chop && stage == LodgeBuildStage.Building && EnsureDust() != null)
+                lodgeDust.Emit(i, DustArea(i), Mathf.Clamp01((elapsed - walk) / Mathf.Max(0.01f, total - walk)), Time.unscaledDeltaTime);
+            builders[i].rectTransform.anchoredPosition = where;
+            BeaverFrame frame = BeaverFrames.Choose(state, facing.x, facing.y, time);
+            Sprite sprite = SmoothBeaverArt.TryLoad() ? SmoothBeaverArt.Get(frame.Sheet, frame.Cell) : null;
+            builders[i].sprite = sprite;
+            builders[i].color = sprite == null ? new Color(0.5f, 0.32f, 0.16f, 1f) : Color.white;
+            builders[i].rectTransform.localScale = new Vector3(frame.FlipX ? -1f : 1f, 1f, 1f);
         }
 
         // A short cloud of dust where a house appears: small round puffs that grow and fade (a few tenths of a second).
@@ -744,6 +1114,7 @@ namespace BeaverTown
 
         void AnimateDust()
         {
+            if (lodgeDust != null) lodgeDust.Tick(Time.unscaledDeltaTime);
             for (int i = puffs.Count - 1; i >= 0; i--)
             {
                 Puff p = puffs[i];

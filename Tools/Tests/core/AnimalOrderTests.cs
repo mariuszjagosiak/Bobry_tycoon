@@ -239,7 +239,7 @@ static class AnimalOrderTests
         board.TryBoost(1, 1000, 0.5);
         var data = new SaveData { beavers = new List<Beaver>(), orders = board.ToSave(), xp = 900 };
         string json = SaveCodec.ToJson(data);
-        Check(json.Contains("\"version\": 13") && SaveCodec.TryParse(json, out SaveData back, out _) && SaveCodec.ToJson(back) == json, "orders saved");
+        Check(json.Contains("\"version\": 14") && SaveCodec.TryParse(json, out SaveData back, out _) && SaveCodec.ToJson(back) == json, "orders saved");
         SaveCodec.TryParse(json, out back, out _);
         var loaded = OrderBoard.FromData(back, 3);
         Check(loaded.Slots[0].animal == board.Slots[0].animal && loaded.Slots[0].rewards[0].amount == board.Slots[0].rewards[0].amount && loaded.Slots[2].animal == board.Slots[2].animal, "same orders");
@@ -410,7 +410,7 @@ static class AnimalOrderTests
         Check(RefillDaily(board, Noon, 1, 1) && board.Slots.Count(s => s.daily) == 1, "and a new daily one today");
         var data = new SaveData { beavers = new List<Beaver>() };
         board.WriteTo(data);
-        Check(SaveCodec.TryParse(SaveCodec.ToJson(data), out SaveData again, out _) && again.version == 13 && again.orders.Count == 3 && again.daily == null, "written with three");
+        Check(SaveCodec.TryParse(SaveCodec.ToJson(data), out SaveData again, out _) && again.version == 14 && again.orders.Count == 3 && again.daily == null, "written with three");
         Check(OrderBoard.FromData(new SaveData { version = 12, orders = a.orders.Concat(a.orders).ToList() }, 3).Slots.Count == 3, "never more than three");
     }
 

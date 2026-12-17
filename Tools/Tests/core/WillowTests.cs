@@ -31,6 +31,9 @@ static class WillowTests
         Plots();
         Lodge();
         NoPlayerLevel();
+        LodgeBuilding();
+        BuilderRoutes();
+        LodgeDustLogic();
         Quests();
     }
 
@@ -46,7 +49,7 @@ static class WillowTests
         order.requirements.Add(new OrderRequirement { resource = ResourceType.Wood, amount = 20 });
         order.rewards.Add(new OrderRequirement { resource = ResourceType.Nuts, amount = 3 });
         before.orders = new List<OrderSlot> { order };
-        string old = SaveCodec.ToJson(before).Replace("\"version\": 13", "\"version\": 12")
+        string old = SaveCodec.ToJson(before).Replace("\"version\": 14", "\"version\": 12")
             .Replace("\"nuts\": 30", "\"acorns\": 12.5, \"nuts\": 30").Replace("\"resource\": \"Nuts\"", "\"resource\": \"Acorns\"");
         Check(old.Contains("\"acorns\": 12.5") && old.Contains("\"Acorns\""), "the old save is built");
         bool read = SaveCodec.TryParse(old, out SaveData data, out string error);
@@ -57,8 +60,8 @@ static class WillowTests
         Check(data.orders.Count == 1 && data.orders[0].rewards[0].resource == ResourceType.Nuts, "an order that gave acorns gives nuts");
         Check(data.plots.Count == 0 && data.questsDone.Count == 0, "no plots and quests yet");
         string json = SaveCodec.ToJson(data);
-        Check(SaveData.CurrentVersion == 13 && json.Contains("\"version\": 13") && !json.Contains("acorns") && !json.Contains("Acorns"),
-              "written as version 13 without acorns");
+        Check(SaveData.CurrentVersion == 14 && json.Contains("\"version\": 14") && !json.Contains("acorns") && !json.Contains("Acorns"),
+              "written as version 14 without acorns");
         Check(SaveCodec.TryParse(json, out SaveData again, out error) && again.nuts == 42.5, "no second adding up: " + error);
     }
 
@@ -269,11 +272,11 @@ static class WillowTests
         Check(sources.Select(s => Texts.Get("source." + s.id)).SequenceEqual(new[] { "Forester's Lodge", "Clay Pit", "Flint Field" }), "three sources");
         Check(sources.Select(s => s.goods).SequenceEqual(new[] { ResourceType.Wood, ResourceType.Clay, ResourceType.Flint }),
               "one resource for each place");
-        Check(plots.Select(p => square(p.x, p.row)).SequenceEqual(new[] { "U2", "U5", "W2", "W5", "Y2", "Y5" }),
+        Check(plots.Select(p => square(p.x, p.row)).SequenceEqual(new[] { "O2", "O5", "Q2", "Q5", "S2", "S5" }),
               "squares of the buildings " + string.Join(" ", plots.Select(p => square(p.x, p.row))));
-        Check(sources.Select(s => square(s.x, s.row)).SequenceEqual(new[] { "K5", "M5", "M2" }),
+        Check(sources.Select(s => square(s.x, s.row)).SequenceEqual(new[] { "E5", "G5", "G2" }),
               "squares of the sources " + string.Join(" ", sources.Select(s => square(s.x, s.row))));
-        Check(square(-700, 610) == "K4", "square of the lodge " + square(-700, 610));
+        Check(square(-700, 610) == "E4", "square of the lodge " + square(-700, 610));
 
         float half = 1.3f * scale * 1230f / 1100f * 50f, tall = 1.3f * scale * 100f; // of a sign, map pixels
         Check(plots.All(p => p.x - half > 1000) && sources.All(s => s.x + half < 540), "buildings right of the river, sources left of it");
@@ -309,7 +312,7 @@ static class WillowTests
         }
         var building = new SaveData { plots = new List<PlotData> { new PlotData { id = "beaver_house", unlocked = true, buildEndUtc = 500, buildTotalSeconds = 120 } } };
         Check(Village(building).Plot("squirrel_house").buildEndUtc == 500, "a house under construction goes on");
-        Check(SaveData.CurrentVersion == 13, "no new save version is needed");
+        Check(SaveData.CurrentVersion == 14, "the save version of the Lodge building time");
 
         var dam = VillageDefaults.Quests()[7];
         Check(dam.id == "willow_dam" && dam.goals.Single().kind == RequirementKind.Building && dam.goals[0].name == "willow_dam"
@@ -373,10 +376,118 @@ static class WillowTests
         float width = maxX - minX, height = maxY - minY;
         foreach (var (w, h) in new[] { (10f, 5.6f), (12.2f, 5.6f), (7.5f, 5.6f) })
         {
-            float zoom = DevView.WholeWorldZoom(0.3f, w / 2, h / 2, width, height);
+            float zoom = DevView.WholeWorldZoom(0.4f, w / 2, h / 2, width, height);
             Check(w / zoom >= width - 0.001f && h / zoom >= height - 0.001f, "all of the world in view");
-            Check(zoom < 0.3f, "farther than the player may go");
+            Check(zoom < 0.4f, "farther than the player may go");
         }
+    }
+
+    // The building time of the Great Lodge chambers: a beaver walks, works, the building appears, and the time is real time kept in the save.
+    static void LodgeBuilding()
+    {
+        var log = new LodgeBuildLog();
+        float elapsed;
+        Func<double, double, bool> Near = (a, b) => Math.Abs(a - b) < 0.001;
+        Check(log.Stage("academy", 0, 3f, 10f, out elapsed) == LodgeBuildStage.Unknown, "an unknown chamber has no stage");
+        log.Start("academy", 100000);
+        Check(log.Stage("academy", 100000, 3f, 10f, out elapsed) == LodgeBuildStage.Building && elapsed == 0f, "just started");
+        Check(log.Stage("academy", 112900, 3f, 10f, out elapsed) == LodgeBuildStage.Building && Near(elapsed, 12.9f), "12.9 s: still building (13 s = walk 3 + work 10)");
+        Check(log.Stage("academy", 113100, 3f, 10f, out elapsed) == LodgeBuildStage.Appearing && Near(elapsed, 13.1f), "13.1 s: the building appears");
+        Check(log.Stage("academy", 113400, 3f, 10f, out _) == LodgeBuildStage.Built, "13.4 s: built");
+        Check(log.Stage("academy", 100000 + 86400000L, 3f, 10f, out _) == LodgeBuildStage.Built, "a day offline: it just stands");
+        log.Start("academy", 999999999);
+        Check(log.Stage("academy", 100000, 3f, 10f, out _) == LodgeBuildStage.Building, "a second start does not move the first");
+        Check(log.Stage("academy", 50000, 3f, 10f, out elapsed) == LodgeBuildStage.Building && elapsed == 0f && log.Stage("academy", 62000, 3f, 10f, out elapsed) == LodgeBuildStage.Building && Near(elapsed, 12f), "a clock put back starts the time again from now");
+        var quick = new LodgeBuildLog();
+        quick.Start("workshop", 5000);
+        Check(quick.Stage("workshop", 5000, 0f, 0f, out _) == LodgeBuildStage.Built, "time 0 (a scenario run): built at once");
+        Check(LodgeBuildLog.Total(3f, 10f) == 13f && LodgeBuildLog.Total(-1f, 10f) == 10f, "walk and work add up");
+        var old = new LodgeBuildLog();
+        old.MarkBuilt("laboratory");
+        Check(old.Stage("laboratory", 1, 3f, 10f, out _) == LodgeBuildStage.Built, "an old chamber is built");
+
+        // Save: the starts are kept, one for each chamber; version 14.
+        var data = new SaveData();
+        var state = Village(data);
+        state.Lodge.Start("academy", 123456);
+        state.Lodge.MarkBuilt("workshop");
+        state.WriteTo(data);
+        string json = SaveCodec.ToJson(data);
+        string error = null;
+        SaveData back = null;
+        Check(json.Contains("\"lodgeBuilds\"") && SaveCodec.TryParse(json, out back, out error), "the lodge builds are written and read: " + error);
+        Check(back.lodgeBuilds.Count == 2 && back.lodgeBuilds[0].id == "academy" && back.lodgeBuilds[0].startUtcMs == 123456 && back.lodgeBuilds[1].startUtcMs == 0, "the starts come back");
+        Check(Village(back).Lodge.Known("academy") && Village(back).Lodge.Known("workshop") && !Village(back).Lodge.Known("laboratory"), "the state is made from the save");
+        // Migration: a version 13 save has no builds (it reads as none; the game marks every open chamber built when it loads such a save).
+        string v13 = json.Replace("\"version\": 14", "\"version\": 13");
+        int cut = v13.IndexOf("  \"lodgeBuilds\"", StringComparison.Ordinal);
+        v13 = v13.Remove(cut, v13.IndexOf('\n', cut) - cut + 1);
+        Check(SaveCodec.TryParse(v13, out SaveData old13, out error) && old13.version == 13 && old13.lodgeBuilds.Count == 0, "a version 13 save is read: " + error);
+        string v14bad = json.Replace("\"startUtcMs\": 123456", "\"startUtcMs\": -5");
+        Check(!SaveCodec.TryParse(v14bad, out _, out _), "a bad start is refused");
+        Check(!SaveCodec.TryParse(json.Replace("\"lodgeBuilds\"", "\"lodgeBuildz\""), out _, out _), "a version 14 save needs the list");
+    }
+
+    // The way of the builder beaver: along the path, inside the screen, not through the buildings and burrows, 3 to 6 seconds.
+    static void BuilderRoutes()
+    {
+        LodgeRoute[] routes = LodgeLayout.Routes();
+        LodgePlace[] buildings = LodgeLayout.Buildings(), signs = LodgeLayout.Signs(), burrows = LodgeLayout.Burrows();
+        Check(routes.Length == 4, "a route for each of the four chambers");
+        for (int i = 0; i < routes.Length; i++)
+        {
+            LodgePlace[] r = routes[i].points;
+            Check(r.Length >= 4 && Math.Abs(r[r.Length - 1].x - signs[i].x) < 1e-4 && Math.Abs(r[r.Length - 1].y - signs[i].y) < 1e-4, "the route ends at the base of the building: " + routes[i].id);
+            Check(Math.Abs(r[0].y - 1f) < 1e-4, "the route starts at the lower edge of the path: " + routes[i].id);
+            for (int p = 0; p < r.Length; p++)
+            {
+                float fx = LodgeScreen.FeetX(r[p]), fy = LodgeScreen.FeetY(r[p]);
+                Check(Math.Abs(fx) <= LodgeScreen.Width * 0.5f && Math.Abs(fy) <= LodgeScreen.Height * 0.5f + 0.01f, "a point is inside the screen: " + routes[i].id + " " + p);
+                if (p == r.Length - 1) continue;
+                // No point inside a building or a burrow that is drawn (4 units of margin).
+                foreach (LodgePlace o in buildings.Concat(burrows))
+                {
+                    ScreenBox b = LodgeScreen.Box(o);
+                    Check(!(fx > b.X - 4f && fx < b.X + b.Width + 4f && fy > b.Y - 4f && fy < b.Y + b.Height + 4f), "a point of the route is not in " + o.id + ": " + routes[i].id + " " + p);
+                }
+            }
+            var path = LodgeScreen.BuilderPath(r, false, 0f, 0f);
+            float seconds = LodgeScreen.PathLength(path) / 300f;
+            Check(seconds >= 2f && seconds <= 6f, "the walk takes 2 to 6 s at 300 units a second: " + routes[i].id + " " + seconds);
+            LodgePoint mid = LodgeScreen.PointAt(path, LodgeScreen.PathLength(path) * 0.5f, out _, out _);
+            Check(LodgeScreen.DistanceToPath(path, mid.X, mid.Y) < 0.01f && LodgeScreen.DistanceToPath(path, mid.X + 400f, mid.Y + 400f) > 1f, "the distance to the path");
+            // From a burrow it joins the route and ends at the same place.
+            var fromBurrow = LodgeScreen.BuilderPath(r, true, LodgeScreen.FeetX(burrows[0]), LodgeScreen.FeetY(burrows[0]));
+            Check(fromBurrow.Count >= 2 && Math.Abs(fromBurrow[fromBurrow.Count - 1].X - path[path.Count - 1].X) < 0.01f, "a burrow start ends at the building");
+        }
+        // The buildings do not cover each other, and they are bigger by 8 percent.
+        for (int i = 0; i < buildings.Length; i++)
+            for (int j = i + 1; j < buildings.Length; j++)
+            {
+                ScreenBox a = LodgeScreen.Box(buildings[i]), b = LodgeScreen.Box(buildings[j]);
+                Check(a.X + a.Width < b.X || b.X + b.Width < a.X, "buildings do not overlap sideways: " + i + " " + j);
+            }
+        Check(Math.Abs(buildings[0].width - 0.154f * 1.08f) < 0.001f && Math.Abs(buildings[1].width - 0.144f * 1.08f) < 0.001f && Math.Abs(buildings[2].width - 0.155f * 1.08f) < 0.001f && Math.Abs(buildings[3].width - 0.165f * 1.08f) < 0.001f, "the buildings are 8 percent wider");
+    }
+
+    // The dust over a building of the Great Lodge: thin at the start, thickest in the middle, thinner at the end; inside the building area, inside the screen.
+    static void LodgeDustLogic()
+    {
+        var s = new DustSettings();
+        Check(LodgeDustMath.Density(0f) < LodgeDustMath.Density(0.5f) && LodgeDustMath.Density(1f) < LodgeDustMath.Density(0.5f) && Math.Abs(LodgeDustMath.Density(0.5f) - 1f) < 1e-5, "the dust is thickest in the middle");
+        Check(LodgeDustMath.Density(0.25f) > LodgeDustMath.Density(0f) && LodgeDustMath.Density(0.75f) > LodgeDustMath.Density(1f) && LodgeDustMath.Density(float.NaN) == LodgeDustMath.Density(0f), "it grows and then falls");
+        Check(LodgeDustMath.Rate(s, 0.5f) > LodgeDustMath.Rate(s, 0f) && LodgeDustMath.Rate(s, 0.5f) > LodgeDustMath.Rate(s, 1f) && LodgeDustMath.Rate(s, 0.5f) <= s.endRate * s.dustDensityMultiplier + 0.001f, "the rate follows the density");
+        var frame = new ScreenBox(-960f, -540f, 1920f, 1080f);
+        foreach (LodgePlace b in LodgeLayout.Buildings())
+        {
+            ScreenBox box = LodgeScreen.Box(b);
+            ScreenBox area = LodgeDustMath.Area(box, 1.12f, frame);
+            Check(area.Width >= box.Width - 0.01f && area.Width <= box.Width * 1.12f + 0.01f && area.Height >= box.Height - 0.01f, "the area is the building, a little bigger: " + b.id);
+            Check(LodgeDustMath.Inside(frame, area.X, area.Y) && LodgeDustMath.Inside(frame, area.X + area.Width, area.Y + area.Height), "the area is inside the screen: " + b.id);
+            Check(LodgeDustMath.Inside(area, box.X + box.Width * 0.5f, box.Y + box.Height * 0.5f) && !LodgeDustMath.Inside(area, area.X - 1f, area.Y), "inside and outside of the area");
+        }
+        ScreenBox edge = LodgeDustMath.Area(new ScreenBox(900f, 500f, 100f, 100f), 1.5f, frame);
+        Check(edge.X + edge.Width <= 960.01f && edge.Y + edge.Height <= 540.01f, "an area at the edge is cut by the screen");
     }
 
     static void NoPlayerLevel()

@@ -72,6 +72,7 @@ namespace BeaverTown
                 case "close window": return CloseWindow(1);
                 case "close all": return CloseWindow(6);
                 case "close lodge": return CloseLodge();
+                case "build time": VillageUI.BuildSecondsOverride = (float)Number(a[0]); return null;
                 case "measure lodge": driver.MeasureWanted = a[0].ToLowerInvariant(); return null;
                 case "allow violations": driver.ViolationsAllowed = true; return null;
                 case "focus": return Focus(a[0]);
@@ -338,6 +339,13 @@ namespace BeaverTown
                 case "lodge padlocks on buildings": return Need<VillageUI>().DevPadlocksOnBuildings.ToString(CultureInfo.InvariantCulture);
                 case "lodge sign padlocks": return Need<VillageUI>().DevSignPadlocks.ToString(CultureInfo.InvariantCulture);
                 case "lodge closed buildings": return (4 - Need<VillageUI>().DevOpenBuildings).ToString(CultureInfo.InvariantCulture);
+                case "lodge sign lines": return Need<VillageUI>().DevSignLines.ToString(CultureInfo.InvariantCulture);
+                case "lodge name lines": return Need<VillageUI>().DevNameLines.ToString(CultureInfo.InvariantCulture);
+                case "lodge open signs drawn": return Need<VillageUI>().DevSignsDrawn(true).ToString(CultureInfo.InvariantCulture);
+                case "lodge closed signs drawn": return Need<VillageUI>().DevSignsDrawn(false).ToString(CultureInfo.InvariantCulture);
+                case "lodge sign text margins": { Need<VillageUI>().DevSignMargins(out float d, out _); return d.ToString("0.0", CultureInfo.InvariantCulture); }
+                case "lodge sign least margin": { Need<VillageUI>().DevSignMargins(out _, out float m); return m.ToString("0.0", CultureInfo.InvariantCulture); }
+                case "lodge sign at building base": return Need<VillageUI>().DevSignBaseDistance.ToString("0.0", CultureInfo.InvariantCulture);
                 case "lodge numbers": return Need<VillageUI>().DevNumbers;
                 case "lodge sign covers building": return Need<VillageUI>().DevSignsCoverBuildings.ToString(CultureInfo.InvariantCulture);
                 case "lodge dev buttons over numbers": return Need<VillageUI>().DevToolsOverNumbers.ToString(CultureInfo.InvariantCulture);
@@ -377,11 +385,23 @@ namespace BeaverTown
                 case "plots overlap": return PlotsOverlap().ToString(CultureInfo.InvariantCulture);
                 case "empty signs visible": return WorldText.DevEmptySigns().ToString(CultureInfo.InvariantCulture);
                 case "empty bubbles visible": return WorldText.DevEmptyBubbles().ToString(CultureInfo.InvariantCulture);
-                case "locked signs without padlock": return LockedWithoutPadlock().ToString(CultureInfo.InvariantCulture);
+                case "map padlocks": return MapPadlocks().ToString(CultureInfo.InvariantCulture);
                 case "coming soon texts": return Object.FindObjectsByType<TMP_Text>().Count(t => t.gameObject.activeInHierarchy && t.text != null && t.text.IndexOf("coming soon", StringComparison.OrdinalIgnoreCase) >= 0).ToString(CultureInfo.InvariantCulture);
                 case "market preview overlaps bar": return MarketPreviewOverlaps();
                 case "grid fog overlaps": return Need<DevGrid>().DevFogOverlaps.ToString(CultureInfo.InvariantCulture);
                 case "grid shown": return Bool(Need<DevGrid>().Shown);
+                case "lodge build dust active": return Need<VillageUI>().DevBuildDustActive.ToString(CultureInfo.InvariantCulture);
+                case "lodge build dust outside": return Need<VillageUI>().DevBuildDustOutside.ToString(CultureInfo.InvariantCulture);
+                case "lodge puffs": return Need<VillageUI>().DevPuffs.ToString(CultureInfo.InvariantCulture);
+                case "lodge builder path worst": return Need<VillageUI>().DevBuilderPathWorst.ToString("0.0", CultureInfo.InvariantCulture);
+                case "lodge shadows drawn": return Need<VillageUI>().DevShadowsDrawn.ToString(CultureInfo.InvariantCulture);
+                case "lodge shadow mismatch": return Math.Abs(Need<VillageUI>().DevShadowsDrawn - Need<VillageUI>().DevBuildingsDrawn).ToString(CultureInfo.InvariantCulture);
+                case "lodge builder visible": return Bool(Need<VillageUI>().DevBuilderVisible);
+                case "lodge building usable": return Bool(Need<VillageUI>().DevAcademyUsable);
+                case "lodge tap building": return Need<VillageUI>().DevTapAcademy().ToString(CultureInfo.InvariantCulture);
+                case "lodge builder work changes": return Need<VillageUI>().DevWorkChanges.ToString(CultureInfo.InvariantCulture);
+                case "instant transitions": return Bool(VillageUI.InstantTransitions);
+                case "farthest view": return Bool(Need<CameraPanner>().DevFarthest);
                 case "whole map": return Bool(Need<CameraPanner>().DevWholeWorldVisible);
             }
             if (key == "bridge" && q.Length >= 3)
@@ -536,19 +556,12 @@ namespace BeaverTown
             return "ok: " + file;
         }
 
-        // The signs that are shown and locked (a source not fetched from yet, a plot that is not open) but have no padlock.
-        static int LockedWithoutPadlock()
+        // The padlocks that are shown on the signs of the map (there are none: it must be 0).
+        static int MapPadlocks()
         {
             int count = 0;
-            foreach (VillageVisuals.SourceSpot s in VillageVisuals.Sources)
-                if (s.root.gameObject.activeInHierarchy && !VillageVisuals.Fetches(s.def) && (s.padlock == null || !s.padlock.enabled)) count++;
-            var village = Object.FindAnyObjectByType<VillageManager>();
-            foreach (VillageVisuals.PlotSpot p in VillageVisuals.Plots)
-            {
-                if (village == null || !p.root.gameObject.activeInHierarchy || !p.sign.gameObject.activeInHierarchy) continue;
-                PlotData data = village.State.Plot(p.def.id);
-                if (!data.Building && (p.def.comingSoon || !data.unlocked) && (p.padlock == null || !p.padlock.enabled)) count++;
-            }
+            foreach (VillageVisuals.SourceSpot s in VillageVisuals.Sources) if (s.padlock != null && s.padlock.enabled) count++;
+            foreach (VillageVisuals.PlotSpot p in VillageVisuals.Plots) if (p.padlock != null && p.padlock.enabled) count++;
             return count;
         }
 

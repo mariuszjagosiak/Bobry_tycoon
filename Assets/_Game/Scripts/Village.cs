@@ -60,6 +60,72 @@ namespace BeaverTown
         public bool Building => buildEndUtc > 0;
     }
 
+    /// <summary>When the building of a chamber of the Great Lodge started (version 14). 0 = it stood before there was a building time: no animation.</summary>
+    [Serializable]
+    public class LodgeBuildData
+    {
+        public string id = "";
+        /// <summary>Real (trusted) time, UTC milliseconds.</summary>
+        public long startUtcMs;
+    }
+
+    public enum LodgeBuildStage { Unknown, Building, Appearing, Built }
+
+    /// <summary>
+    /// The building time of the chambers of the Great Lodge (no Unity code). A chamber that opens is built when the player first comes to the screen:
+    /// a beaver walks to its place (walkSeconds), works there (buildSeconds), the building appears (appearSeconds) and the beaver goes back (walkSeconds).
+    /// The time is real time, kept in the save: out of the screen or offline it runs on, and what is finished stands.
+    /// </summary>
+    public class LodgeBuildLog
+    {
+        public const float AppearSeconds = 0.3f;
+        readonly List<LodgeBuildData> data = new List<LodgeBuildData>();
+
+        public LodgeBuildLog() { }
+
+        public LodgeBuildLog(IEnumerable<LodgeBuildData> saved)
+        {
+            if (saved == null) return;
+            foreach (LodgeBuildData d in saved)
+                if (d != null && !string.IsNullOrEmpty(d.id) && !Known(d.id)) data.Add(new LodgeBuildData { id = d.id, startUtcMs = Math.Max(0L, d.startUtcMs) });
+        }
+
+        public bool Known(string id) => Find(id) != null;
+        LodgeBuildData Find(string id) => data.Find(d => d.id == id);
+
+        /// <summary>The building starts now (a chamber that is known keeps its time).</summary>
+        public void Start(string id, long nowMs)
+        {
+            if (Known(id)) return;
+            data.Add(new LodgeBuildData { id = id, startUtcMs = Math.Max(1L, nowMs) });
+        }
+
+        /// <summary>The chamber stood before: built, no animation (also: every chamber that is open in a save of an older version).</summary>
+        public void MarkBuilt(string id)
+        {
+            if (!Known(id)) data.Add(new LodgeBuildData { id = id, startUtcMs = 0 });
+        }
+
+        public List<LodgeBuildData> Export() => data.ConvertAll(d => new LodgeBuildData { id = d.id, startUtcMs = d.startUtcMs });
+
+        /// <summary>Where the chamber is in its building; elapsed = seconds since it started (a clock put back counts as the start).</summary>
+        public LodgeBuildStage Stage(string id, long nowMs, float walkSeconds, float buildSeconds, out float elapsed)
+        {
+            elapsed = 0f;
+            LodgeBuildData d = Find(id);
+            if (d == null) return LodgeBuildStage.Unknown;
+            if (d.startUtcMs == 0) { elapsed = float.MaxValue; return LodgeBuildStage.Built; }
+            if (nowMs < d.startUtcMs) d.startUtcMs = Math.Max(1L, nowMs); // the clock went back: it starts again from now
+            elapsed = (float)((nowMs - d.startUtcMs) / 1000.0);
+            float total = Total(walkSeconds, buildSeconds);
+            if (total <= 0f || elapsed >= total + AppearSeconds) return LodgeBuildStage.Built;
+            return elapsed < total ? LodgeBuildStage.Building : LodgeBuildStage.Appearing;
+        }
+
+        /// <summary>The time from the start of the walk to the finished building.</summary>
+        public static float Total(float walkSeconds, float buildSeconds) => Math.Max(0f, walkSeconds) + Math.Max(0f, buildSeconds);
+    }
+
     [Serializable]
     public class QuestDef
     {
@@ -251,6 +317,8 @@ namespace BeaverTown
         public readonly IList<QuestDef> Quests;
         readonly List<PlotData> data = new List<PlotData>(); // also unknown plots (of a newer game): kept as they are
         readonly List<string> done = new List<string>();
+        /// <summary>The building of the chambers of the Great Lodge (version 14).</summary>
+        public LodgeBuildLog Lodge = new LodgeBuildLog();
 
         public VillageState(IList<PlotDef> plots, IList<QuestDef> quests, SaveData save = null)
         {
@@ -268,6 +336,7 @@ namespace BeaverTown
                 }
             foreach (string id in save.questsDone ?? new List<string>())
                 if (!done.Contains(id)) done.Add(id);
+            Lodge = new LodgeBuildLog(save.lodgeBuilds);
         }
 
         static bool Retired(string id) => VillageDefaults.Retired(id);
@@ -301,6 +370,7 @@ namespace BeaverTown
         {
             save.plots = data.ConvertAll(Copy);
             save.questsDone = new List<string>(done);
+            save.lodgeBuilds = Lodge.Export();
         }
 
         /// <summary>The far bank is seen once a bridge stands (or a plot there was open already).</summary>
@@ -466,6 +536,20 @@ namespace BeaverTown
         }
     }
 
+    /// <summary>The way of the builder beaver to one building (points as in LodgePlace: x, y of the picture).</summary>
+    [Serializable]
+    public class LodgeRoute
+    {
+        public string id;
+        public LodgePlace[] points;
+    }
+
+    public struct LodgePoint
+    {
+        public float X, Y;
+        public LodgePoint(float x, float y) { X = x; Y = y; }
+    }
+
     /// <summary>The places of the buildings and the burrows (the defaults of GameBalance), in the order they are used.</summary>
     public static class LodgeLayout
     {
@@ -476,20 +560,66 @@ namespace BeaverTown
         /// <summary>Academy, Workshop, Laboratory, Factory: the same order as VillageDefaults.Chambers.</summary>
         public static LodgePlace[] Buildings() => new[]
         {
-            new LodgePlace("academy", "academy", 0.141f, 0.523f, 0.154f, 0.864f),
-            new LodgePlace("workshop", "workshop", 0.359f, 0.491f, 0.144f, 0.822f),
-            new LodgePlace("laboratory", "laboratory", 0.610f, 0.519f, 0.155f, 0.930f),
-            new LodgePlace("factory", "factory", 0.849f, 0.495f, 0.165f, 0.660f)
+            new LodgePlace("academy", "academy", 0.141f, 0.523f, 0.166f, 0.864f),
+            new LodgePlace("workshop", "workshop", 0.359f, 0.491f, 0.156f, 0.822f),
+            new LodgePlace("laboratory", "laboratory", 0.610f, 0.519f, 0.167f, 0.930f),
+            new LodgePlace("factory", "factory", 0.849f, 0.495f, 0.178f, 0.660f)
         };
 
+        /// <summary>
+        /// The places of the signs of the buildings (the same order): where the foot of the post stands, in the units of the buildings (x from the left, y from the top
+        /// of the background picture; width and aspect are not used). They do not depend on the level: a closed building has its sign where the open one will.
+        /// Only a closed building has its sign: it stands at the foot of the building that will stand there (the middle of its base), over no other building, burrow or plate, 20 from the other signs.
+        /// </summary>
+        public static LodgePlace[] Signs() => new[]
+        {
+            new LodgePlace("academy_sign", "", 0.141f, 0.523f, 0f, 0f),
+            new LodgePlace("workshop_sign", "", 0.359f, 0.491f, 0f, 0f),
+            new LodgePlace("laboratory_sign", "", 0.610f, 0.519f, 0f, 0f),
+            new LodgePlace("factory_sign", "", 0.849f, 0.495f, 0f, 0f)
+        };
+
+        /// <summary>
+        /// The way of the builder beaver to each building (the same order), along the sandy path of the background: points as fractions of the picture (x from the left, y from the top),
+        /// from the lower edge of the path to the middle of the base of the building (the last point = the foot of its sign). Only x and y are used.
+        /// </summary>
+        public static LodgeRoute[] Routes() => new[]
+        {
+            Route("academy", 0.500f, 1.000f, 0.514f, 0.846f, 0.495f, 0.711f, 0.500f, 0.609f, 0.424f, 0.575f, 0.272f, 0.570f, 0.200f, 0.541f, 0.141f, 0.541f, 0.141f, 0.523f),
+            Route("workshop", 0.500f, 1.000f, 0.514f, 0.846f, 0.495f, 0.711f, 0.500f, 0.609f, 0.424f, 0.575f, 0.370f, 0.568f, 0.359f, 0.491f),
+            Route("laboratory", 0.500f, 1.000f, 0.514f, 0.846f, 0.495f, 0.711f, 0.500f, 0.609f, 0.557f, 0.584f, 0.610f, 0.575f, 0.610f, 0.519f),
+            Route("factory", 0.500f, 1.000f, 0.514f, 0.846f, 0.495f, 0.711f, 0.500f, 0.609f, 0.557f, 0.584f, 0.700f, 0.567f, 0.842f, 0.558f, 0.849f, 0.495f)
+        };
+
+        static LodgeRoute Route(string id, params float[] xy)
+        {
+            var points = new LodgePlace[xy.Length / 2];
+            for (int i = 0; i < points.Length; i++) points[i] = new LodgePlace(id + "_" + i, "", xy[2 * i], xy[2 * i + 1], 0f, 0f);
+            return new LodgeRoute { id = id, points = points };
+        }
+
         /// <summary>The five places of the burrows, in the order they are built: the first burrow is place 1.</summary>
-        public static LodgePlace[] Burrows() => new[]
+        public static LodgePlace[] Burrows() => Scaled(BaseBurrows(), BurrowScale);
+
+        /// <summary>The burrows are this many times wider than their first widths (BaseBurrows); GameBalance.lodgeBurrowScale starts from it.</summary>
+        public const float BurrowScale = 1.15f;
+
+        /// <summary>The same places with the widths times scale (the feet stay where they are).</summary>
+        public static LodgePlace[] Scaled(LodgePlace[] places, float scale)
+        {
+            var result = new LodgePlace[places.Length];
+            for (int i = 0; i < places.Length; i++)
+                result[i] = new LodgePlace(places[i].id, places[i].picture, places[i].x, places[i].y, places[i].width * scale, places[i].aspect);
+            return result;
+        }
+
+        public static LodgePlace[] BaseBurrows() => new[]
         {
             new LodgePlace("burrow1", "burrow_1", 0.335f, 0.797f, 0.143f, 0.561f),
             new LodgePlace("burrow2", "burrow_3", 0.628f, 0.776f, 0.122f, 0.722f),
             new LodgePlace("burrow3", "burrow_2", 0.153f, 0.744f, 0.071f, 1.345f),
             new LodgePlace("burrow4", "burrow_1", 0.819f, 0.834f, 0.143f, 0.561f),
-            new LodgePlace("burrow5", "burrow_3", 0.230f, 0.946f, 0.122f, 0.722f)
+            new LodgePlace("burrow5", "burrow_3", 0.230f, 0.966f, 0.122f, 0.722f)
         };
     }
 
@@ -501,6 +631,70 @@ namespace BeaverTown
     public static class LodgeScreen
     {
         public const float Width = 1920f, Margin = 40f;
+
+        /// <summary>The way of the builder in canvas units: from the burrow (if there is one; it joins the route at the point nearest to it) or the lower edge of the path, to the base of the building.</summary>
+        public static List<LodgePoint> BuilderPath(LodgePlace[] route, bool fromBurrow, float burrowX, float burrowY)
+        {
+            var points = new List<LodgePoint>();
+            if (route == null || route.Length == 0) return points;
+            int first = 0;
+            if (fromBurrow && route.Length > 1)
+            {
+                float best = float.MaxValue;
+                for (int i = 0; i < route.Length - 1; i++)
+                {
+                    float dx = FeetX(route[i]) - burrowX, dy = FeetY(route[i]) - burrowY, d = dx * dx + dy * dy;
+                    if (d < best) { best = d; first = i; }
+                }
+                points.Add(new LodgePoint(burrowX, burrowY));
+            }
+            for (int i = first; i < route.Length; i++) points.Add(new LodgePoint(FeetX(route[i]), FeetY(route[i])));
+            return points;
+        }
+
+        public static float PathLength(IList<LodgePoint> path)
+        {
+            float length = 0f;
+            for (int i = 1; i < path.Count; i++) length += (float)Math.Sqrt((path[i].X - path[i - 1].X) * (path[i].X - path[i - 1].X) + (path[i].Y - path[i - 1].Y) * (path[i].Y - path[i - 1].Y));
+            return length;
+        }
+
+        /// <summary>The point at this distance along the path (clamped) and the direction of the part it is on.</summary>
+        public static LodgePoint PointAt(IList<LodgePoint> path, float distance, out float dirX, out float dirY)
+        {
+            dirX = 0f; dirY = 0f;
+            if (path.Count == 0) return new LodgePoint();
+            if (path.Count == 1) return path[0];
+            distance = Math.Max(0f, distance);
+            for (int i = 1; i < path.Count; i++)
+            {
+                float dx = path[i].X - path[i - 1].X, dy = path[i].Y - path[i - 1].Y, part = (float)Math.Sqrt(dx * dx + dy * dy);
+                if (part <= 0.0001f) continue;
+                dirX = dx / part; dirY = dy / part;
+                if (distance <= part || i == path.Count - 1)
+                {
+                    float k = Math.Min(1f, distance / part);
+                    return new LodgePoint(path[i - 1].X + dx * k, path[i - 1].Y + dy * k);
+                }
+                distance -= part;
+            }
+            return path[path.Count - 1];
+        }
+
+        /// <summary>How far a point is from the path (the nearest point of any part).</summary>
+        public static float DistanceToPath(IList<LodgePoint> path, float x, float y)
+        {
+            float best = float.MaxValue;
+            for (int i = 0; i < path.Count; i++)
+            {
+                LodgePoint a = path[i], b = i + 1 < path.Count ? path[i + 1] : path[i];
+                float dx = b.X - a.X, dy = b.Y - a.Y, len2 = dx * dx + dy * dy;
+                float t = len2 <= 0.0001f ? 0f : Math.Max(0f, Math.Min(1f, ((x - a.X) * dx + (y - a.Y) * dy) / len2));
+                float px = a.X + dx * t - x, py = a.Y + dy * t - y;
+                best = Math.Min(best, (float)Math.Sqrt(px * px + py * py));
+            }
+            return best;
+        }
         public static float Height => Width / LodgeLayout.BackgroundAspect;
         /// <summary>The window checks know the screen as 1920 x 1080.</summary>
         public const float FrameHeight = 1080f;
@@ -524,7 +718,7 @@ namespace BeaverTown
         /// The sign of a building: the wooden sign of the map (a board on a post), standing on the ground in front of the building, beside its door.
         /// The picture is SignWidth x SignHeight, its post stands on the ground at the middle of its bottom edge.
         /// </summary>
-        public const float SignWidth = 210f, SignHeight = SignWidth * 1100f / 1230f, SignMargin = 20f, SignGap = 20f;
+        public const float SignWidth = 230f, SignHeight = SignWidth * 1100f / 1230f, SignMargin = 20f, SignGap = 20f;
         public const int SignNameFont = 26, SignNeedFont = 24;
         /// <summary>The smallest letters on a sign, in pixels of the screen (the minimum of the game).</summary>
         public const float SignMinPixels = 22f;
@@ -539,70 +733,55 @@ namespace BeaverTown
 
         static ScreenBox Frame() => new ScreenBox(-Width * 0.5f + SignMargin, -FrameHeight * 0.5f + SignMargin, Width - 2f * SignMargin, FrameHeight - 2f * SignMargin);
 
-        // A sign fits where its board is whole on the screen and covers no part of a building that is drawn (4 apart), a burrow (any of the places),
-        // the title, the Back button, the numbers, and keeps SignGap from every other sign. The building of a closed one is not drawn.
-        static bool SignFits(int index, ScreenBox picture, IList<LodgePlace> buildings, IList<LodgePlace> burrows, IList<bool> open, IList<ScreenBox> others)
+        /// <summary>The post of a sign is this part of its width.</summary>
+        public const float SignPostWidth = 0.14f;
+
+        /// <summary>What is seen of a sign: its board and its post (the picture has empty corners).</summary>
+        public static ScreenBox[] SignParts(ScreenBox picture)
         {
             ScreenBox board = SignBoard(picture);
-            if (!board.Inside(Frame())) return false;
-            for (int i = 0; i < buildings.Count; i++)
-            {
-                if (!open[i]) continue; // not drawn
-                ScreenBox own = Box(buildings[i]);
-                if (new ScreenBox(own.X - 4f, own.Y - 4f, own.Width + 8f, own.Height + 8f).Overlaps(board)) return false; // no visible part of a drawn building is covered
-            }
-            foreach (LodgePlace burrow in burrows) if (Covers(board, Box(burrow))) return false;
-            if (Covers(board, Title()) || Covers(board, Back()) || Covers(board, Numbers())) return false;
-            var wide = new ScreenBox(board.X - SignGap, board.Y - SignGap, board.Width + 2f * SignGap, board.Height + 2f * SignGap);
-            foreach (ScreenBox other in others) if (wide.Overlaps(SignBoard(other))) return false;
-            return true;
+            float post = picture.Width * SignPostWidth;
+            return new[] { board, new ScreenBox(picture.X + (picture.Width - post) * 0.5f, picture.Y, post, board.Y - picture.Y) };
         }
 
-        /// <summary>
-        /// The pictures of the signs, one for each building. A closed building has no picture: its sign stands where the building would, in the middle
-        /// of its base. An open building has its sign close to it, on one side of the door or the other and a little in front, where the sign fits.
-        /// </summary>
-        public static ScreenBox[] Signs(IList<LodgePlace> buildings, IList<LodgePlace> burrows, IList<bool> open)
+        /// <summary>The pictures of the signs: their feet stand where the data say, whatever the level.</summary>
+        public static ScreenBox[] Signs(IList<LodgePlace> places)
         {
-            var result = new ScreenBox[buildings.Count];
-            var placed = new List<ScreenBox>();
-            for (int i = 0; i < buildings.Count; i++) // the signs of the closed buildings stand where they stand: the open ones keep away from them
-                if (!open[i]) placed.Add(SignPicture(FeetX(buildings[i]), Box(buildings[i]).Y));
-            for (int i = 0; i < buildings.Count; i++)
-            {
-                ScreenBox own = Box(buildings[i]);
-                ScreenBox found = SignPicture(FeetX(buildings[i]), own.Y);
-                if (open[i])
-                {
-                    bool ok = false;
-                    for (float front = 0f; front <= 360f && !ok; front += 10f)
-                        for (float beside = 0f; beside <= own.Width * 0.5f + SignWidth + 120f && !ok; beside += 10f)
-                            foreach (float side in new[] { 1f, -1f })
-                            {
-                                ScreenBox candidate = SignPicture(FeetX(buildings[i]) + side * beside, own.Y - front);
-                                if (!SignFits(i, candidate, buildings, burrows, open, placed)) continue;
-                                found = candidate;
-                                ok = true;
-                                break;
-                            }
-                }
-                result[i] = found;
-                if (open[i]) placed.Add(found);
-            }
+            var result = new ScreenBox[places.Count];
+            for (int i = 0; i < result.Length; i++) result[i] = SignPicture(FeetX(places[i]), FeetY(places[i]));
             return result;
         }
 
-        /// <summary>How many signs do not fit where they stand (it must be 0).</summary>
-        public static int SignProblems(IList<LodgePlace> buildings, IList<LodgePlace> burrows, IList<bool> open)
+        static bool Touches(ScreenBox[] parts, ScreenBox other, float margin)
         {
-            ScreenBox[] signs = Signs(buildings, burrows, open);
+            var wide = new ScreenBox(other.X - margin, other.Y - margin, other.Width + 2f * margin, other.Height + 2f * margin);
+            foreach (ScreenBox p in parts) if (p.Overlaps(wide)) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// Whether a sign (board and post) is whole on the screen, 4 clear of every building that is drawn and of the five places of the burrows, clear of the title,
+        /// the Back button and the numbers, and SignGap from every other sign.
+        /// </summary>
+        public static bool SignFits(int index, IList<ScreenBox> signs, IList<LodgePlace> buildings, IList<LodgePlace> burrows, IList<bool> open)
+        {
+            ScreenBox[] parts = SignParts(signs[index]);
+            foreach (ScreenBox part in parts) if (!part.Inside(Frame())) return false;
+            if (open[index]) return true; // an open building has no sign
+            for (int i = 0; i < buildings.Count; i++) if (i != index && open[i] && Touches(parts, Box(buildings[i]), 4f)) return false;
+            foreach (LodgePlace burrow in burrows) if (Touches(parts, Box(burrow), 4f)) return false;
+            if (Touches(parts, Title(), 0f) || Touches(parts, Back(), 0f) || Touches(parts, Numbers(), 0f)) return false;
+            for (int j = 0; j < signs.Count; j++)
+                if (j != index && !open[j]) foreach (ScreenBox other in SignParts(signs[j])) if (Touches(parts, other, SignGap)) return false;
+            return true;
+        }
+
+        /// <summary>How many signs do not fit where they stand (it must be 0).</summary>
+        public static int SignProblems(IList<LodgePlace> signPlaces, IList<LodgePlace> buildings, IList<LodgePlace> burrows, IList<bool> open)
+        {
+            ScreenBox[] signs = Signs(signPlaces);
             int count = 0;
-            for (int i = 0; i < signs.Length; i++)
-            {
-                var others = new List<ScreenBox>(signs);
-                others.RemoveAt(i);
-                if (!SignFits(i, signs[i], buildings, burrows, open, others)) count++;
-            }
+            for (int i = 0; i < signs.Length; i++) if (!SignFits(i, signs, buildings, burrows, open)) count++;
             return count;
         }
 

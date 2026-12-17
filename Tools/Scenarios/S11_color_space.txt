@@ -2,9 +2,11 @@
 # The pictures named cs_... are also written to Captures/ColorSpaceCheck as before_linear_... or after_gamma_..., by the colour space the project has now.
 # Run it once in Gamma (after_); to get before_ pictures run it again with Color Space = Linear (Project Settings, Player).
 reset save
+# A reset loads the scene again: the changes between the map and the Great Lodge stay instant in a run.
+expect instant transitions
 zoom out
 wait 1
-expect whole map
+expect farthest view
 screenshot cs_whole_map_no_grid
 focus beaverhome
 screenshot cs_start_house
