@@ -1,0 +1,400 @@
+{
+ "drawing": "ArtSource/lodge_burrow_with_tracks.png",
+ "rect": [
+  82.0,
+  45.0,
+  1405.0,
+  649.0
+ ],
+ "canvas": [
+  207.6111111111112,
+  45.0,
+  1153.7777777777776,
+  649.0
+ ],
+ "nodes": [
+  {
+   "id": "door:academy",
+   "frac": [
+    0.141,
+    0.523
+   ]
+  },
+  {
+   "id": "door:burrow1",
+   "frac": [
+    0.3096,
+    0.7775
+   ]
+  },
+  {
+   "id": "door:burrow2",
+   "frac": [
+    0.628,
+    0.791
+   ]
+  },
+  {
+   "id": "door:burrow3",
+   "frac": [
+    0.153,
+    0.757
+   ]
+  },
+  {
+   "id": "door:burrow4",
+   "frac": [
+    0.819,
+    0.834
+   ]
+  },
+  {
+   "id": "door:burrow5",
+   "frac": [
+    0.23,
+    0.985
+   ]
+  },
+  {
+   "id": "door:factory",
+   "frac": [
+    0.849,
+    0.495
+   ]
+  },
+  {
+   "id": "door:laboratory",
+   "frac": [
+    0.61,
+    0.519
+   ]
+  },
+  {
+   "id": "door:workshop",
+   "frac": [
+    0.359,
+    0.491
+   ]
+  },
+  {
+   "id": "p1",
+   "frac": [
+    0.8537,
+    0.5421
+   ]
+  },
+  {
+   "id": "p10",
+   "frac": [
+    0.4692,
+    0.6826
+   ]
+  },
+  {
+   "id": "p11",
+   "frac": [
+    0.1468,
+    0.8028
+   ]
+  },
+  {
+   "id": "p12",
+   "frac": [
+    0.204,
+    0.8028
+   ]
+  },
+  {
+   "id": "p13",
+   "frac": [
+    0.476,
+    0.821
+   ]
+  },
+  {
+   "id": "p14",
+   "frac": [
+    0.3089,
+    0.8213
+   ]
+  },
+  {
+   "id": "p15",
+   "frac": [
+    0.575,
+    0.8659
+   ]
+  },
+  {
+   "id": "p16",
+   "frac": [
+    0.8055,
+    0.8767
+   ]
+  },
+  {
+   "id": "p17",
+   "frac": [
+    0.4753,
+    0.9923
+   ]
+  },
+  {
+   "id": "p2",
+   "frac": [
+    0.705,
+    0.5532
+   ]
+  },
+  {
+   "id": "p3",
+   "frac": [
+    0.8237,
+    0.5532
+   ]
+  },
+  {
+   "id": "p4",
+   "frac": [
+    0.1849,
+    0.5578
+   ]
+  },
+  {
+   "id": "p5",
+   "frac": [
+    0.6859,
+    0.5609
+   ]
+  },
+  {
+   "id": "p6",
+   "frac": [
+    0.124,
+    0.5617
+   ]
+  },
+  {
+   "id": "p7",
+   "frac": [
+    0.4779,
+    0.5641
+   ]
+  },
+  {
+   "id": "p8",
+   "frac": [
+    0.36,
+    0.5655
+   ]
+  },
+  {
+   "id": "p9",
+   "frac": [
+    0.4779,
+    0.624
+   ]
+  },
+  {
+   "id": "work:academy",
+   "frac": [
+    0.141,
+    0.5468
+   ]
+  },
+  {
+   "id": "work:burrow1",
+   "frac": [
+    0.335,
+    0.8294
+   ]
+  },
+  {
+   "id": "work:burrow2",
+   "frac": [
+    0.628,
+    0.8234
+   ]
+  },
+  {
+   "id": "work:burrow3",
+   "frac": [
+    0.153,
+    0.7894
+   ]
+  },
+  {
+   "id": "work:burrow4",
+   "frac": [
+    0.819,
+    0.8664
+   ]
+  },
+  {
+   "id": "work:burrow5",
+   "frac": [
+    0.3434,
+    0.985
+   ]
+  },
+  {
+   "id": "work:factory",
+   "frac": [
+    0.849,
+    0.5274
+   ]
+  },
+  {
+   "id": "work:laboratory",
+   "frac": [
+    0.61,
+    0.5514
+   ]
+  },
+  {
+   "id": "work:workshop",
+   "frac": [
+    0.359,
+    0.5234
+   ]
+  }
+ ],
+ "edges": [
+  [
+   "door:academy",
+   "p6"
+  ],
+  [
+   "door:burrow1",
+   "p14"
+  ],
+  [
+   "door:burrow2",
+   "work:burrow2"
+  ],
+  [
+   "door:burrow3",
+   "work:burrow3"
+  ],
+  [
+   "door:burrow4",
+   "work:burrow4"
+  ],
+  [
+   "door:burrow5",
+   "work:burrow5"
+  ],
+  [
+   "door:factory",
+   "work:factory"
+  ],
+  [
+   "door:laboratory",
+   "work:laboratory"
+  ],
+  [
+   "door:workshop",
+   "work:workshop"
+  ],
+  [
+   "p1",
+   "p3"
+  ],
+  [
+   "p1",
+   "work:factory"
+  ],
+  [
+   "p10",
+   "p13"
+  ],
+  [
+   "p10",
+   "p9"
+  ],
+  [
+   "p11",
+   "p12"
+  ],
+  [
+   "p11",
+   "work:burrow3"
+  ],
+  [
+   "p12",
+   "p14"
+  ],
+  [
+   "p13",
+   "p15"
+  ],
+  [
+   "p13",
+   "p17"
+  ],
+  [
+   "p13",
+   "work:burrow1"
+  ],
+  [
+   "p13",
+   "work:burrow2"
+  ],
+  [
+   "p14",
+   "work:burrow1"
+  ],
+  [
+   "p15",
+   "p16"
+  ],
+  [
+   "p16",
+   "work:burrow4"
+  ],
+  [
+   "p17",
+   "work:burrow5"
+  ],
+  [
+   "p2",
+   "p3"
+  ],
+  [
+   "p2",
+   "p5"
+  ],
+  [
+   "p4",
+   "p8"
+  ],
+  [
+   "p4",
+   "work:academy"
+  ],
+  [
+   "p5",
+   "work:laboratory"
+  ],
+  [
+   "p6",
+   "work:academy"
+  ],
+  [
+   "p7",
+   "p8"
+  ],
+  [
+   "p7",
+   "p9"
+  ],
+  [
+   "p7",
+   "work:laboratory"
+  ],
+  [
+   "p8",
+   "work:workshop"
+  ]
+ ]
+}

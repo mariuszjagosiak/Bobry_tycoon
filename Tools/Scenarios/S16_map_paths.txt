@@ -1,0 +1,78 @@
+# The beavers of the main map walk the GRAPH of GameBalance.mapPaths (nodes and pieces in world units; the NavMap is only a reserve that must never be needed). Every walk starts on the threshold of the
+# door of the Great Lodge (its stage), goes round every building, sign, trunk and the water, and ends at the goal; the way back ends on the threshold. The goals are ALL of these: the work point of every
+# plot (open or not yet, both banks), the sign of every source, both banks of every bridge and the tree. The work point of a plot is centred under its sign, the work point of a bridge is on the village bank,
+# centred on the bridge, on land. The "Paths" button of the dev panel draws the pieces (magenta), nodes (yellow), the door (green) and the work points (cyan), with the grid (F8) or without it; "Path names"
+# writes the name and the place of every node beside its dot. Every scenario ends with a check that no walk used the NavMap reserve.
+reset save
+expect instant transitions
+expect paths shown == no
+add resource wood 300
+# The whole graph first: every goal has a way out and back on the graph, round everything, with no zigzag and no more than 1.3 times as long as the shortest way.
+expect map route problems == none
+expect map routes at lodge door == yes
+expect map routes have graph == yes
+# The part of every way off the graph at its goal (the last node to the goal) is at most 40 px; the report shows the number of every goal.
+expect map off graph worst <= 40
+expect map off graph report contains "the tree"
+expect map beaver path crosses obstacle == no
+# A bridge being built: the builder stands at its work point on the village bank (on land, centred on the bridge). Paths only, without the grid.
+build bridge 1 2
+wait 0.5
+expect map bridge work point on bank == yes
+paths on
+wait 3
+expect paths shown == yes
+screenshot map_paths_only_bridge_builder
+# The paths and the grid together, and the names of the nodes.
+grid on
+wait 1
+expect grid shown
+screenshot map_paths_and_grid_bridge_builder
+pathnames on
+wait 1
+expect path names shown == yes
+screenshot map_paths_grid_and_names
+pathnames off
+grid off
+paths off
+expect paths shown == no
+advance time 1h
+wait 2
+expect bridge 1 level >= 1
+expect map route problems == none
+expect map beaver work point centred == yes
+expect map bridge work point on bank == yes
+# An expedition: out of the door, over the graph to the tree, and home.
+set beavers 5
+tap claypit
+expect window title contains "clay pit"
+send beavers 2
+wait 0.5
+expect beaver starts at lodge door == yes
+paths on
+wait 1
+screenshot map_paths_only_expedition
+grid on
+wait 1
+screenshot map_paths_and_grid_expedition
+wait 2
+expect map graph fallbacks == 0
+# The walking beaver is drawn from the side, front or back (the same rule as on the Great Lodge screen).
+expect map beaver facing != none
+grid off
+paths off
+close all windows
+# A plot being built on the far bank (reached over the bridge).
+add resource wood 200
+build plot squirrel_house
+wait 0.5
+paths on
+grid on
+wait 3
+screenshot map_paths_and_grid_plot_builder
+grid off
+paths off
+expect map beaver path crosses obstacle == no
+expect map route problems == none
+expect map graph fallbacks == 0
+expect map graph ways >= 1

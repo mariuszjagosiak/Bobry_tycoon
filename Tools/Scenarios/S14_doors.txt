@@ -5,43 +5,7 @@
 reset save
 expect instant transitions
 expect door state == closed/closed
-# The first bridge opens the clay pit (the far bank is reachable, so the ways to the plots exist).
-add resource wood 100
-build bridge 1 2
-advance time 1h
-wait 2
-expect bridge 1 level >= 1
-# The map: no way of a beaver goes into an obstacle, the work points of the plots are centred under their signs.
-expect map beaver path crosses obstacle == no
-expect map beaver work point centred == yes
-# Stage 1: a trip leaves from the door of the Great Lodge.
-set beavers 5
-tap claypit
-expect window title contains "clay pit"
-send beavers 1
-wait 0.2
-expect map door state == open
-expect door open when beaver at threshold == yes
-expect beaver starts at lodge door == yes
-screenshot door_great_lodge_stage1_open_beaver_on_threshold
-wait 2
-expect map door state == closed
-screenshot door_great_lodge_stage1_closed_beaver_walking
-# Stage 4: the same door in the last stage.
-lodge built 4
-wait 2
-expect great lodge stage == 4
-close all windows
-tap claypit
-expect window title contains "clay pit"
-send beavers 1
-wait 0.2
-expect map door state == open
-expect beaver starts at lodge door == yes
-screenshot door_great_lodge_stage4_open_beaver_on_threshold
-wait 3
-expect door closed when no beaver near == yes
-# The Great Lodge screen: the builder leaves from burrow 1.
+# The Great Lodge screen first (the Academy is not built yet, so the builder comes out of burrow 1).
 build time 8
 set level 3
 focus lodge
@@ -63,3 +27,43 @@ expect lodge burrow door state == closed
 expect door closed when no beaver near == yes
 expect beaver alpha == 1.00
 expect lodge burrow door used == burrow_1
+close lodge
+# The Great Lodge is back to stage 1 for the map part.
+lodge built 0
+build time -1
+# The first bridge opens the clay pit (the far bank is reachable, so the ways to the plots exist).
+add resource wood 100
+build bridge 1 2
+advance time 1h
+wait 2
+expect bridge 1 level >= 1
+# The map: no way of a beaver goes into an obstacle, the work points of the plots are centred under their signs.
+expect map beaver path crosses obstacle == no
+expect map beaver work point centred == yes
+# Stage 1: a trip leaves from the door of the Great Lodge.
+set beavers 5
+tap claypit
+expect window title contains "clay pit"
+send beavers 1
+wait 0.2
+expect map door state == open
+expect door open when beaver at threshold == yes
+expect beaver starts at lodge door == yes
+screenshot door_great_lodge_stage1_open_beaver_on_threshold
+wait 3
+expect map door state == closed
+screenshot door_great_lodge_stage1_closed_beaver_walking
+# Stage 4: the same door in the last stage.
+lodge built 4
+wait 2
+expect great lodge stage == 4
+close all windows
+tap claypit
+expect window title contains "clay pit"
+send beavers 1
+wait 0.2
+expect beaver starts at lodge door == yes
+expect door open when beaver at threshold == yes
+screenshot door_great_lodge_stage4_open_beaver_on_threshold
+wait 3
+expect door closed when no beaver near == yes

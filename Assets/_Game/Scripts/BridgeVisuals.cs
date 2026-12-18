@@ -224,6 +224,50 @@ namespace BeaverTown
             else nav.Obstacles.Remove(signPost);
         }
 
+        /// <summary>
+        /// The work point of this bridge (world): on the village bank at its left end, centred on the bridge, on dry land, the gap of GameBalance.mapPaths.bridgeWorkGap from the water.
+        /// The same rule (WorkPoints.Bank) for every bridge and every level: a new bridge gets its point from its place.
+        /// </summary>
+        public Vector3 WorkPoint
+        {
+            get
+            {
+                SmoothWorld art = SmoothWorld.Instance;
+                float feet = spot.CenterY - height * (0.5f - BuilderFeetLift) - rise * 0.5f;
+                float edge = Mathf.Min(art.BankX(false, feet - 0.05f), art.BankX(false, feet + 0.1f));
+                LodgePoint p = WorkPoints.Bank(edge, feet, VillageVisuals.MapData.bridgeWorkGap, false);
+                return new Vector3(p.X, p.Y, 0f);
+            }
+        }
+
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
+        /// <summary>The same point on the far bank (right end of the bridge): a goal of the route checks.</summary>
+        public Vector3 DevFarWorkPoint
+        {
+            get
+            {
+                SmoothWorld art = SmoothWorld.Instance;
+                float feet = spot.CenterY - height * (0.5f - BuilderFeetLift) - rise * 0.5f;
+                float edge = Mathf.Max(art.BankX(true, feet - 0.05f), art.BankX(true, feet + 0.1f));
+                LodgePoint p = WorkPoints.Bank(edge, feet, VillageVisuals.MapData.bridgeWorkGap, true);
+                return new Vector3(p.X, p.Y, 0f);
+            }
+        }
+
+        /// <summary>The work point is on the village bank (on land, left of the water edge), centred on the bridge (not farther from its middle than half its height).</summary>
+        public bool DevWorkPointOnBank
+        {
+            get
+            {
+                SmoothWorld art = SmoothWorld.Instance;
+                Vector3 w = WorkPoint;
+                float edge = Mathf.Min(art.BankX(false, w.y - 0.05f), art.BankX(false, w.y + 0.1f));
+                bool land = w.x < edge - 0.1f && art.Nav != null && art.Nav.Trouble(art.ToMap(w).X, art.ToMap(w).Y) == null;
+                return land && Mathf.Abs(w.y - spot.CenterY) <= height * 0.5f;
+            }
+        }
+#endif
+
         void BuildBuilder(Transform world)
         {
             Sprite sprite = TripVisuals.Instance != null ? TripVisuals.Instance.BeaverSprite : null;
@@ -231,10 +275,7 @@ namespace BeaverTown
             go.transform.SetParent(world, false);
 
             // At the left end of the bridge (the village side), on dry land: away from the real edge of the water.
-            SmoothWorld art = SmoothWorld.Instance;
-            float feet = spot.CenterY - height * (0.5f - BuilderFeetLift) - rise * 0.5f;
-            float edge = Mathf.Min(art.BankX(false, feet - 0.05f), art.BankX(false, feet + 0.1f));
-            go.transform.position = new Vector3(edge - art.Config.builderBankGap, feet, 0f);
+            go.transform.position = WorkPoint;
 
             BeaverSpriteAnimator smoothBuilder = BeaverSpriteAnimator.Create(go.transform, 7);
             if (smoothBuilder == null && sprite != null)

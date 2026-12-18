@@ -319,3 +319,313 @@ MonoBehaviour:
       level: 1
     buildSeconds: 1800
     comingSoon: 1
+  lodgePaths:
+    nodes:
+    - id: p1
+      x: 0.8537
+      y: 0.5421
+    - id: p10
+      x: 0.4692
+      y: 0.6826
+    - id: p11
+      x: 0.1468
+      y: 0.8028
+    - id: p12
+      x: 0.204
+      y: 0.8028
+    - id: gate
+      x: 0.476
+      y: 0.821
+    - id: p14
+      x: 0.3089
+      y: 0.8213
+    - id: p15
+      x: 0.575
+      y: 0.8659
+    - id: p16
+      x: 0.8055
+      y: 0.8767
+    - id: p17
+      x: 0.4753
+      y: 0.9923
+    - id: p2
+      x: 0.705
+      y: 0.5532
+    - id: p3
+      x: 0.8237
+      y: 0.5532
+    - id: p4
+      x: 0.1849
+      y: 0.5578
+    - id: p5
+      x: 0.6859
+      y: 0.5609
+    - id: p6
+      x: 0.124
+      y: 0.5617
+    - id: p7
+      x: 0.4779
+      y: 0.5641
+    - id: p8
+      x: 0.36
+      y: 0.5655
+    - id: p9
+      x: 0.4779
+      y: 0.624
+    edges:
+    - a: door:academy
+      b: p6
+    - a: door:burrow1
+      b: p14
+    - a: door:burrow1
+      b: work:burrow1
+    - a: door:burrow2
+      b: work:burrow2
+    - a: door:burrow3
+      b: work:burrow3
+    - a: door:burrow4
+      b: work:burrow4
+    - a: door:burrow5
+      b: work:burrow5
+    - a: door:factory
+      b: work:factory
+    - a: door:laboratory
+      b: work:laboratory
+    - a: door:workshop
+      b: work:workshop
+    - a: gate
+      b: p15
+    - a: gate
+      b: p17
+    - a: gate
+      b: work:burrow1
+    - a: gate
+      b: work:burrow2
+    - a: p1
+      b: p3
+    - a: p1
+      b: work:factory
+    - a: p10
+      b: gate
+    - a: p10
+      b: p9
+    - a: p11
+      b: p12
+    - a: p11
+      b: work:burrow3
+    - a: p12
+      b: p14
+    - a: p14
+      b: work:burrow1
+    - a: p15
+      b: p16
+    - a: p16
+      b: work:burrow4
+    - a: p17
+      b: work:burrow5
+    - a: p2
+      b: p3
+    - a: p2
+      b: p5
+    - a: p4
+      b: p8
+    - a: p4
+      b: work:academy
+    - a: p5
+      b: work:laboratory
+    - a: p6
+      b: work:academy
+    - a: p7
+      b: p8
+    - a: p7
+      b: p9
+    - a: p7
+      b: work:laboratory
+    - a: p8
+      b: work:workshop
+    doors: []
+    workPoints:
+    - id: burrow5
+      x: 0.335
+      y: 0.985
+    - id: academy
+      x: 0.141
+      y: 0.545
+    gate: gate
+    workPointGap: 0.03
+    buildingScale: 1.08
+    doorSpots:
+    - id: burrow1
+      x: 0.357
+      y: 0.11
+    doorCloseDistance: 0.06
+    doorCloseDelay: 0.6
+    obstacleSlack: 34
+    maxTurnDegrees: 130
+    maxDetour: 4.5
+    cornerRadius: 16
+    bottomMargin: 0.08
+  mapPaths:
+    nodes:
+    - id: w0
+      x: -7.4
+      y: -6.1
+    - id: w1
+      x: -11
+      y: -6.4
+    - id: w2
+      x: -15
+      y: -6.4
+    - id: w3
+      x: -19
+      y: -6.4
+    - id: sw1
+      x: -15
+      y: -4.15
+    - id: sw2
+      x: -11
+      y: -4.15
+    - id: sw3
+      x: -11
+      y: 1.85
+    - id: m1
+      x: -9
+      y: -1.5
+    - id: tw
+      x: -16.11
+      y: -2.38
+    - id: l0
+      x: -4.5
+      y: -6.5
+    - id: l1
+      x: -3.8
+      y: -5.6
+    - id: l2
+      x: -4.5
+      y: -3.7
+    - id: l3
+      x: -4.1
+      y: -2
+    - id: b2l
+      x: -3.33
+      y: -1.46
+    - id: b1l
+      x: -3.3
+      y: 0.94
+    - id: b2r
+      x: 2.31
+      y: -1.46
+    - id: b1r
+      x: 2.22
+      y: 0.94
+    - id: r1
+      x: 3.6
+      y: -0.1
+    - id: r2
+      x: 5
+      y: -0.1
+    - id: r3
+      x: 9
+      y: -0.1
+    - id: r4
+      x: 13
+      y: -0.1
+    - id: n1
+      x: 5
+      y: 1.85
+    - id: n2
+      x: 9
+      y: 1.85
+    - id: n3
+      x: 13
+      y: 1.85
+    - id: s0
+      x: 3.6
+      y: -4.15
+    - id: s1
+      x: 5
+      y: -4.15
+    - id: s2
+      x: 9
+      y: -4.15
+    - id: s3
+      x: 13
+      y: -4.15
+    edges:
+    - a: w0
+      b: l0
+    - a: w0
+      b: w1
+    - a: w1
+      b: w2
+    - a: w2
+      b: w3
+    - a: w2
+      b: sw1
+    - a: w0
+      b: sw2
+    - a: w0
+      b: m1
+    - a: m1
+      b: sw3
+    - a: m1
+      b: tw
+    - a: l0
+      b: l1
+    - a: l1
+      b: l2
+    - a: l2
+      b: l3
+    - a: l3
+      b: b2l
+    - a: b2l
+      b: b1l
+    - a: b2l
+      b: b2r
+    - a: b1l
+      b: b1r
+    - a: b2r
+      b: r1
+    - a: b1r
+      b: r1
+    - a: b2r
+      b: s0
+    - a: r1
+      b: r2
+    - a: r2
+      b: r3
+    - a: r3
+      b: r4
+    - a: r2
+      b: n1
+    - a: r3
+      b: n2
+    - a: r4
+      b: n3
+    - a: r1
+      b: s0
+    - a: s0
+      b: s1
+    - a: s1
+      b: s2
+    - a: s2
+      b: s3
+    lodgeDoors:
+    - id: stage1
+      x: 0.3655
+      y: 0.0994
+    - id: stage2
+      x: 0.5263
+      y: 0.1443
+    - id: stage3
+      x: 0.3832
+      y: 0.1754
+    - id: stage4
+      x: 0.3698
+      y: 0.1585
+    lodgeFront: 0.3
+    workPointGap: 0.35
+    bridgeWorkGap: 0.6
+    doorCloseDistance: 0.5
+    doorCloseDelay: 0.6
+  beaverWalkSpeed: 0.9

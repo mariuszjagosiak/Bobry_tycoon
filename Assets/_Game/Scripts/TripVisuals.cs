@@ -106,6 +106,11 @@ namespace BeaverTown
             doorPosition = new Vector3(feet.x, feet.y - 0.1f, 0f);
         }
 
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
+        /// <summary>Where the walkers of a trip go: the spot at the tree (world).</summary>
+        public Vector3 DevTreeSpot => TreeSpot;
+#endif
+
         // The walking beaver goes to (and comes from) the beaver standing at the tree.
         Vector3 TreeSpot => treeBeaver != null ? treeBeaver.transform.position : treePosition;
 

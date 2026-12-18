@@ -235,6 +235,42 @@ namespace BeaverTown
             }
         }
 
+        /// <summary>
+        /// The zigzag test of the ways of the builders on this screen, in words (null = fine): from the work point of burrow 1 (every builder comes out of its door) and from the gate to every work point,
+        /// no corner turns by more than PathQuality.MaxTurnDegrees and no way is longer than PathQuality.MaxDetour times the shortest free way. Names what is wrong.
+        /// </summary>
+        /// <summary>The pieces of the graph that an obstacle blocks (drawn pale by the Paths button), and the nodes without a piece; null = none.</summary>
+        public string DevBlockedEdges
+        {
+            get
+            {
+                List<string> list = Graph().BlockedOrOrphan(PathObstacles());
+                return list.Count == 0 ? null : string.Join(", ", list);
+            }
+        }
+
+        public string DevZigzagWays
+        {
+            get
+            {
+                PathGraph graph = Graph();
+                var obstacles = PathGraph.LodgeObstacles(Places(false), Places(true), LodgeLayout.Signs(), null);
+                var places = new List<LodgePlace>(Places(false));
+                places.AddRange(Places(true));
+                float floor = -LodgeScreen.Height * 0.5f + PathData.bottomMargin * LodgeScreen.Height;
+                var problems = new List<string>();
+                var way = new List<LodgePoint>();
+                foreach (string start in new[] { "door:" + DoorBurrow, PathData.gate })
+                    foreach (LodgePlace p in places)
+                    {
+                        if (!graph.Has(start) || (start == PathData.gate && p.id != DoorBurrow) || !graph.Route(start, "work:" + p.id, obstacles, way)) continue;
+                        string why = PathQuality.Zigzag(way, obstacles, PathData.obstacleSlack, floor, start.StartsWith("door:"), PathData.maxTurnDegrees, PathData.maxDetour);
+                        if (why != null) problems.Add(start + " to " + p.id + " " + why);
+                    }
+                return problems.Count == 0 ? null : string.Join("; ", problems);
+            }
+        }
+
         /// <summary>The work point of every building is centred under it (5 percent), except those that have a hand correction in the data.</summary>
         public bool DevWorkPointsCentred => WorkPointsAre(true);
         /// <summary>The work point of every building is outside its box.</summary>
@@ -1105,7 +1141,7 @@ namespace BeaverTown
 
         // The way of builder k, worked out when it starts: out of the door of burrow 1 (the first burrow; the player always has one, BaseLayout.Houses is at least 1) to the work point.
         // Every beaver of the Great Lodge uses this one door; it is open while a beaver is on the threshold.
-        const string DoorBurrow = "burrow1";
+        const string DoorBurrow = LodgeWalk.DoorBurrow;
 
         List<LodgePoint> PlanBuilder(int k, out string doorId)
         {
@@ -1123,8 +1159,24 @@ namespace BeaverTown
                 pathsBlocked++;
 #endif
             }
-            return way;
+            return PathQuality.Round(way, PathData.cornerRadius);
         }
+
+        // Which way a walking builder is drawn: the same rule as the beavers of the map (WalkFacing: side, back or front, with a hysteresis and a hold, so no flicker at a corner).
+        readonly WalkFacing[] builderFacing = new WalkFacing[9];
+
+        Vector2 WalkingFacing(int i, float dx, float dy)
+        {
+            float hysteresis = SmoothWorld.Instance != null ? SmoothWorld.Instance.Config.turnHysteresis : 1.3f;
+            builderFacing[i].Turn(dx, dy, Time.unscaledTime, hysteresis);
+            return builderFacing[i].X == 0f && builderFacing[i].Y == 0f ? new Vector2(dx, dy) : new Vector2(builderFacing[i].X, builderFacing[i].Y);
+        }
+
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
+        string lastFacing = "none";
+        /// <summary>How the walking builder was drawn last: "back", "front", "side left" or "side right" ("none" before one walked).</summary>
+        public string DevFacing => lastFacing;
+#endif
 
         // ---- the door of burrow 1: the picture NAME_open (the same frame) while a beaver uses it; no fading ----
         readonly DoorGate[] burrowGates = new DoorGate[5];
@@ -1401,7 +1453,7 @@ namespace BeaverTown
                 return;
             }
             bool starting = !wasShown || builderWays[i] == null;
-            if (starting) { builderWays[i] = PlanBuilder(i, out builderDoors[i]); BuilderDoorStart(i); }
+            if (starting) { builderWays[i] = PlanBuilder(i, out builderDoors[i]); BuilderDoorStart(i); builderFacing[i] = default; }
             builders[i].gameObject.SetActive(true);
             List<LodgePoint> path = builderWays[i];
             float length = LodgeScreen.PathLength(path);
@@ -1421,7 +1473,7 @@ namespace BeaverTown
                 // At the work it stands facing the building: up the screen, or sideways when it came along the path from the side.
                 LodgeScreen.PointAt(path, length, out float ex, out float ey);
                 Vector2 approach = new Vector2(ex, ey);
-                facing = working ? (Mathf.Abs(approach.x) > Mathf.Abs(approach.y) ? new Vector2(Mathf.Sign(approach.x), 0f) : Vector2.up) : new Vector2(dx, dy);
+                facing = working ? (Mathf.Abs(approach.x) > Mathf.Abs(approach.y) ? new Vector2(Mathf.Sign(approach.x), 0f) : Vector2.up) : WalkingFacing(i, dx, dy);
                 state = working ? BeaverState.Chop : BeaverState.Walk;
                 time = working ? elapsed - walk : elapsed;
             }
@@ -1430,7 +1482,7 @@ namespace BeaverTown
                 float k = walk > 0f ? Mathf.Clamp01((elapsed - total) / walk) : 1f;
                 LodgePoint p = LodgeScreen.PointAt(path, length * (1f - k), out float dx, out float dy);
                 where = new Vector2(p.X, p.Y);
-                facing = new Vector2(-dx, -dy);
+                facing = WalkingFacing(i, -dx, -dy);
                 state = BeaverState.Walk;
                 time = elapsed - total;
             }
@@ -1454,6 +1506,9 @@ namespace BeaverTown
                 lodgeDust.Emit(i, DustArea(i), Mathf.Clamp01((elapsed - walk) / Mathf.Max(0.01f, total - walk)), Time.unscaledDeltaTime);
             builders[i].rectTransform.anchoredPosition = where;
             BeaverFrame frame = BeaverFrames.Choose(state, facing.x, facing.y, time);
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
+            if (state == BeaverState.Walk) lastFacing = BeaverFrames.Name(frame);
+#endif
             Sprite sprite = SmoothBeaverArt.TryLoad() ? SmoothBeaverArt.Get(frame.Sheet, frame.Cell) : null;
             builders[i].sprite = sprite;
             builders[i].color = sprite == null ? new Color(0.5f, 0.32f, 0.16f, 1f) : Color.white;
@@ -1633,28 +1688,36 @@ namespace BeaverTown
         }
 
 #if UNITY_EDITOR || UNITY_ENABLE_CHECKS
-        // The dev grid (F8) on the Great Lodge screen: the paths of the builder beavers as lines (magenta), the nodes (yellow), the doors (green) and the work points (cyan).
+        // The "Paths" button of the dev panel on the Great Lodge screen: the paths of the builder beavers as lines (magenta), the nodes (yellow), the doors (green) and the work points (cyan);
+        // with "Path names" each node has its name and its place (fractions of the picture, x from the left, y from the top). With the grid or without it.
         RectTransform pathLines;
         PathGraph pathLinesFor;
+        bool pathNamesFor;
+
+        /// <summary>The lines of the paths are drawn on the Great Lodge screen now (for the scenarios).</summary>
+        public bool DevPathsDrawn => pathLines != null && pathLines.gameObject.activeSelf;
 
         void ShowPathLines()
         {
-            DevGrid grid = FindAnyObjectByType<DevGrid>();
-            bool on = grid != null && grid.Shown && lodgePanel.activeSelf && lodgeBox != null && trips != null && trips.Balance != null;
+            bool on = DevView.PathsShown && lodgePanel.activeSelf && lodgeBox != null && trips != null && trips.Balance != null;
             if (!on) { if (pathLines != null) pathLines.gameObject.SetActive(false); return; }
             PathGraph graph = Graph();
-            if (pathLines == null || pathLinesFor != graph)
+            if (pathLines == null || pathLinesFor != graph || pathNamesFor != DevView.PathNamesShown)
             {
+                pathNamesFor = DevView.PathNamesShown;
                 if (pathLines != null) Destroy(pathLines.gameObject);
                 var centre = new Vector2(0.5f, 0.5f);
                 pathLines = UiKit.MakeImage("DevPathLines", lodgeBox, new Color(0f, 0f, 0f, 0f), new Vector2(1f, 1f), centre, Vector2.zero, false);
                 pathLines.GetComponent<Image>().raycastTarget = false;
                 pathLinesFor = graph;
-                foreach (int[] e in graph.Edges)
+                List<ScreenBox> blockers = PathObstacles();
+                for (int ei = 0; ei < graph.Edges.Count; ei++)
                 {
+                    int[] e = graph.Edges[ei];
                     LodgePoint a = graph.Points[e[0]], b = graph.Points[e[1]];
                     float dx = b.X - a.X, dy = b.Y - a.Y;
-                    RectTransform line = UiKit.MakeImage("PathPiece", pathLines, new Color(1f, 0f, 1f, 0.9f), new Vector2(Mathf.Sqrt(dx * dx + dy * dy), 5f), centre, new Vector2((a.X + b.X) * 0.5f, (a.Y + b.Y) * 0.5f), false);
+                    // A piece that an obstacle blocks is drawn pale: no beaver walks it.
+                    RectTransform line = UiKit.MakeImage("PathPiece", pathLines, graph.Free(ei, blockers) ? new Color(1f, 0f, 1f, 0.9f) : new Color(1f, 0f, 1f, 0.25f), new Vector2(Mathf.Sqrt(dx * dx + dy * dy), 5f), centre, new Vector2((a.X + b.X) * 0.5f, (a.Y + b.Y) * 0.5f), false);
                     line.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(dy, dx) * Mathf.Rad2Deg);
                     line.GetComponent<Image>().raycastTarget = false;
                 }
@@ -1664,6 +1727,12 @@ namespace BeaverTown
                     Color color = id.StartsWith("door:") ? new Color(0.2f, 1f, 0.2f, 1f) : id.StartsWith("work:") ? new Color(0f, 1f, 1f, 1f) : new Color(1f, 0.9f, 0f, 1f);
                     RectTransform dot = UiKit.MakeImage("PathNode " + id, pathLines, color, new Vector2(14f, 14f), centre, new Vector2(graph.Points[i].X, graph.Points[i].Y), false);
                     dot.GetComponent<Image>().raycastTarget = false;
+                    if (DevView.PathNamesShown && !id.StartsWith("door:") && !id.StartsWith("work:"))
+                    {
+                        string where = id + " (" + (graph.Points[i].X / LodgeScreen.Width + 0.5f).ToString("0.000", System.Globalization.CultureInfo.InvariantCulture) + ", " + (0.5f - graph.Points[i].Y / LodgeScreen.Height).ToString("0.000", System.Globalization.CultureInfo.InvariantCulture) + ")";
+                        TMP_Text name = UiKit.MakeText("PathName " + id, pathLines, where, 22, new Color(1f, 0.95f, 0.4f, 1f), new Vector2(300f, 30f), new Vector2(0f, 0f), new Vector2(graph.Points[i].X + 10f, graph.Points[i].Y + 8f), TextAnchor.LowerLeft);
+                        name.raycastTarget = false;
+                    }
                 }
             }
             pathLines.gameObject.SetActive(true);

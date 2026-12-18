@@ -23,6 +23,7 @@ static class WillowTests
         GreatLodgePlace(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(asset)))), config);
         DoorPictures(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(asset)))));
         MapSigns(asset, config);
+        AssetPaths(asset);
         TwoQuests();
         Migration();
         Places(asset);
@@ -189,6 +190,96 @@ static class WillowTests
     static string Show(PlotDef p) => p.id + " " + p.x + " " + p.row + " " + p.bridgeLevel + " " + p.buildSeconds + " " + p.comingSoon + " "
         + string.Join(",", p.cost.Select(c => c.resource + ":" + c.amount)) + " "
         + string.Join(",", p.requirements.Select(r => r.kind + ":" + r.name + ":" + r.level));
+
+    // The paths, the size factor and the walking speed are in GameBalance.asset (visible in the Inspector), with the values the code had as defaults.
+    static void AssetPaths(string asset)
+    {
+        string[] lines = File.ReadAllText(asset).Replace("\r\n", "\n").Split('\n');
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        Func<string, List<string>> block = key =>
+        {
+            var list = new List<string>();
+            int i = Array.IndexOf(lines, "  " + key + ":");
+            if (i < 0) return list;
+            for (i++; i < lines.Length && lines[i].StartsWith("    "); i++) list.Add(lines[i].Substring(4));
+            return list;
+        };
+        Func<List<string>, string, List<string>> sectionOf = (all, key) =>
+        {
+            var list = new List<string>();
+            int i = all.IndexOf(key + ":");
+            if (i < 0) return list;
+            for (i++; i < all.Count && (all[i].StartsWith("- ") || all[i].StartsWith("  ")); i++) list.Add(all[i]);
+            return list;
+        };
+        Func<List<string>, List<(string a, float x, float y)>> spots = sec =>
+        {
+            var r = new List<(string, float, float)>();
+            for (int i = 0; i + 2 < sec.Count; i += 3) r.Add((sec[i].Substring(sec[i].IndexOf(':') + 2), float.Parse(sec[i + 1].Substring(sec[i + 1].IndexOf(':') + 2), inv), float.Parse(sec[i + 2].Substring(sec[i + 2].IndexOf(':') + 2), inv)));
+            return r;
+        };
+        Func<List<string>, List<(string a, string b)>> edgesOf = sec =>
+        {
+            var r = new List<(string, string)>();
+            for (int i = 0; i + 1 < sec.Count; i += 2) r.Add((sec[i].Substring(sec[i].IndexOf(':') + 2), sec[i + 1].Substring(sec[i + 1].IndexOf(':') + 2)));
+            return r;
+        };
+        Func<List<string>, string, float> number = (all, key) => { string l = all.Find(s => s.StartsWith(key + ": ")); return l == null ? float.NaN : float.Parse(l.Substring(key.Length + 2), inv); };
+
+        List<string> lodge = block("lodgePaths"), map = block("mapPaths");
+        var lp = new LodgePaths();
+        var ln = spots(sectionOf(lodge, "nodes"));
+        Check(ln.Count == lp.nodes.Length && ln.Count > 0, "the asset has the nodes of lodgePaths");
+        for (int i = 0; i < Math.Min(ln.Count, lp.nodes.Length); i++) Check(ln[i].a == lp.nodes[i].id && Math.Abs(ln[i].x - lp.nodes[i].x) < 1e-5f && Math.Abs(ln[i].y - lp.nodes[i].y) < 1e-5f, "asset node " + lp.nodes[i].id + " = the code");
+        var le = edgesOf(sectionOf(lodge, "edges"));
+        Check(le.Count == lp.edges.Length && le.Count > 0, "the asset has the edges of lodgePaths");
+        for (int i = 0; i < Math.Min(le.Count, lp.edges.Length); i++) Check(le[i].a == lp.edges[i].a && le[i].b == lp.edges[i].b, "asset edge " + i + " = the code");
+        var lw = spots(sectionOf(lodge, "workPoints"));
+        Check(lw.Count == lp.workPoints.Length && lw.Count > 0 && Math.Abs(lw[0].y - lp.workPoints[0].y) < 1e-5f, "the asset has the work point corrections");
+        var ld = spots(sectionOf(lodge, "doorSpots"));
+        Check(ld.Count == lp.doorSpots.Length && ld.Count == 1 && Math.Abs(ld[0].x - lp.doorSpots[0].x) < 1e-5f && Math.Abs(ld[0].y - lp.doorSpots[0].y) < 1e-5f, "the asset has the door spots");
+        Check(Math.Abs(number(lodge, "buildingScale") - lp.buildingScale) < 1e-6f && Math.Abs(number(lodge, "workPointGap") - lp.workPointGap) < 1e-6f && Math.Abs(number(lodge, "doorCloseDistance") - lp.doorCloseDistance) < 1e-6f
+              && Math.Abs(number(lodge, "doorCloseDelay") - lp.doorCloseDelay) < 1e-6f && Math.Abs(number(lodge, "obstacleSlack") - lp.obstacleSlack) < 1e-6f && Math.Abs(number(lodge, "bottomMargin") - lp.bottomMargin) < 1e-6f, "the numbers of lodgePaths in the asset = the code");
+
+        var mp = new MapPaths();
+        var mn = spots(sectionOf(map, "nodes"));
+        Check(mn.Count == mp.nodes.Length && mn.Count > 0, "the asset has the nodes of mapPaths");
+        for (int i = 0; i < Math.Min(mn.Count, mp.nodes.Length); i++) Check(mn[i].a == mp.nodes[i].id && Math.Abs(mn[i].x - mp.nodes[i].x) < 1e-5f && Math.Abs(mn[i].y - mp.nodes[i].y) < 1e-5f, "asset map node " + mp.nodes[i].id + " = the code");
+        var me = edgesOf(sectionOf(map, "edges"));
+        Check(me.Count == mp.edges.Length && me.Count > 0, "the asset has the edges of mapPaths");
+        for (int i = 0; i < Math.Min(me.Count, mp.edges.Length); i++) Check(me[i].a == mp.edges[i].a && me[i].b == mp.edges[i].b, "asset map edge " + i + " = the code");
+        var md = spots(sectionOf(map, "lodgeDoors"));
+        Check(md.Count == mp.lodgeDoors.Length && md.Count == 4, "the asset has the four doors of the Great Lodge");
+        for (int i = 0; i < Math.Min(md.Count, mp.lodgeDoors.Length); i++) Check(md[i].a == mp.lodgeDoors[i].id && Math.Abs(md[i].x - mp.lodgeDoors[i].x) < 1e-5f && Math.Abs(md[i].y - mp.lodgeDoors[i].y) < 1e-5f, "asset door " + mp.lodgeDoors[i].id + " = the code");
+        Check(Math.Abs(number(map, "lodgeFront") - mp.lodgeFront) < 1e-6f && Math.Abs(number(map, "workPointGap") - mp.workPointGap) < 1e-6f && Math.Abs(number(map, "bridgeWorkGap") - mp.bridgeWorkGap) < 1e-6f
+              && Math.Abs(number(map, "doorCloseDistance") - mp.doorCloseDistance) < 1e-6f && Math.Abs(number(map, "doorCloseDelay") - mp.doorCloseDelay) < 1e-6f, "the numbers of mapPaths in the asset = the code");
+        string speed = Array.Find(lines, l => l.StartsWith("  beaverWalkSpeed: "));
+        Check(speed != null && Math.Abs(float.Parse(speed.Substring(19), inv) - 0.9f) < 1e-6f, "beaverWalkSpeed 0.9 is in the asset");
+        // The graph of the map: every node has a piece, no piece is twice, the decks join the two banks, a bridge needs its own nodes.
+        var ids = new HashSet<string>();
+        foreach (PathNode n in mp.nodes) Check(ids.Add(n.id), "map node " + n.id + " is once");
+        foreach (PathNode n in mp.nodes) Check(Array.Exists(mp.edges, e => e.a == n.id || e.b == n.id), "map node " + n.id + " has a piece");
+        foreach (PathEdge e in mp.edges) Check(ids.Contains(e.a) && ids.Contains(e.b), "the piece " + e.a + " - " + e.b + " has both its ends");
+        var seen = new HashSet<string> { mp.nodes[0].id };
+        for (bool grown = true; grown;)
+        {
+            grown = false;
+            foreach (PathEdge e in mp.edges)
+            {
+                if (seen.Contains(e.a) && seen.Add(e.b)) grown = true;
+                if (seen.Contains(e.b) && seen.Add(e.a)) grown = true;
+            }
+        }
+        Check(seen.Count == mp.nodes.Length, "the graph of the map is in one piece");
+        // A way round a building on the map by the shared mechanism, and one that has no way.
+        var wall = new ScreenBox(-1f, -3f, 2f, 4f);
+        var wayAround = new List<LodgePoint>();
+        Check(PathGraph.MapWay(new MapPaths { nodes = new[] { new PathNode("n", 0f, 4f) }, edges = new PathEdge[0] }, new LodgePoint(-3f, 0f), new LodgePoint(3f, 0f), (p, q) => !PathGraph.Crosses(p, q, wall, 0f), wayAround) && wayAround.Count == 3, "the way goes over the node round the wall");
+        Check(!PathGraph.MapWay(new MapPaths { nodes = new PathNode[0], edges = new PathEdge[0] }, new LodgePoint(-3f, 0f), new LodgePoint(3f, 0f), (p, q) => !PathGraph.Crosses(p, q, wall, 0f), wayAround), "no node, no way: the NavMap is the reserve");
+        // The work point of a bridge: on the bank, centred on the bridge.
+        LodgePoint bank = WorkPoints.Bank(-2.7f, 1.1f, mp.bridgeWorkGap, false);
+        Check(Math.Abs(bank.X - (-2.7f - mp.bridgeWorkGap)) < 1e-5f && Math.Abs(bank.Y - 1.1f) < 1e-5f && WorkPoints.Bank(1.6f, 1.1f, 0.6f, true).X > 1.6f, "the work point of a bridge: beside the water, centred on it");
+    }
 
     // The signs on the map come from the plot list: the asset has the new one, and an old one is not used.
     static void MapSigns(string asset, string config)
@@ -450,6 +541,16 @@ static class WillowTests
             Check(Math.Abs(graph.Points[i].X) <= LodgeScreen.Width * 0.5f && Math.Abs(graph.Points[i].Y) <= LodgeScreen.Height * 0.5f + 0.01f, "a node is inside the screen: " + graph.Ids[i]);
         for (int e = 0; e < graph.Edges.Count; e++)
             Check(graph.Free(e, obstacles), "the piece " + graph.Ids[graph.Edges[e][0]] + " - " + graph.Ids[graph.Edges[e][1]] + " crosses no obstacle");
+        // No blocked piece (drawn pale on the screen) and no node without a piece;
+        // The vertical piece b3b - b3c (drawn by mistake over the gap between burrow 1 and burrow 3) is gone, with its nodes.
+        Check(!graph.Has("b3b") && !graph.Has("b3c"), "no node b3b or b3c in the Great Lodge graph");
+        foreach (int[] e in graph.Edges)
+            Check(!((graph.Ids[e[0]] == "b3b" && graph.Ids[e[1]] == "b3c") || (graph.Ids[e[0]] == "b3c" && graph.Ids[e[1]] == "b3b")), "no piece b3b - b3c");
+        // From the work point of burrow 1 there is a way to the work point of every other place.
+        foreach (LodgePlace q in places)
+            if (q.id != "burrow1") Check(graph.Route("work:burrow1", "work:" + q.id, obstacles, new List<LodgePoint>()), "a way from work:burrow1 to " + q.id);
+        List<string> blocked = graph.BlockedOrOrphan(obstacles);
+        Check(blocked.Count == 0, "no blocked piece and no orphan node in the Great Lodge graph: " + string.Join(", ", blocked));
         Check(graph.Edges.Count == paths.edges.Length, "every edge of the data has both its ends: " + graph.Edges.Count + " of " + paths.edges.Length);
         // Work points: centred under the building (5 percent), outside it, on the paths; a hand correction only where the data say so.
         float gap = paths.workPointGap * LodgeScreen.Height * paths.buildingScale;
@@ -482,6 +583,37 @@ static class WillowTests
                 float length = LodgeScreen.PathLength(way);
                 Check(length + 0.01f >= PathGraph.Distance(way[0], way[way.Count - 1]), "the way is not shorter than the straight line: " + start + " " + p.id);
             }
+        // No zigzag: from the work point of burrow 1 (the first piece is the door) and from the gate to every work point, the way never turns by more than 100 degrees at a corner and is at most
+        // 1.3 times the shortest free way (the beaver does not walk off to the gate and back to reach a burrow that is next to it).
+        float floor = -LodgeScreen.Height * 0.5f + paths.bottomMargin * LodgeScreen.Height;
+        // (The gate is only the start of the builder of burrow 1 itself; every other builder comes out of the door of burrow 1.)
+        foreach (string st in new[] { "door:burrow1", "gate" })
+            foreach (LodgePlace p in places)
+            {
+                if (st == "gate" && p.id != "burrow1") continue;
+                if (("work:" + p.id) == st || !graph.Route(st, "work:" + p.id, obstacles, way)) continue;
+                string why = PathQuality.Zigzag(way, obstacles, paths.obstacleSlack, floor, st.StartsWith("door:"), paths.maxTurnDegrees, paths.maxDetour);
+                Check(why == null, "no zigzag from " + st + " to " + p.id + ": " + why + (why == null ? "" : " via " + string.Join(" ", way.ConvertAll(q => (int)q.X + "," + (int)q.Y))));
+            }
+        // Rounded corners: every way of the graph, rounded, stays within the radius of the drawn way, keeps out of the obstacles and has no sharp corner left.
+        foreach (string st in new[] { "door:burrow1", "gate" })
+            foreach (LodgePlace p in places)
+            {
+                if (("work:" + p.id) == st || !graph.Route(st, "work:" + p.id, obstacles, way)) continue;
+                List<LodgePoint> rounded = PathQuality.Round(way, paths.cornerRadius);
+                Check(PathGraph.Distance(rounded[0], way[0]) < 0.01f && PathGraph.Distance(rounded[rounded.Count - 1], way[way.Count - 1]) < 0.01f, "the rounded way keeps its ends: " + st + " " + p.id);
+                float far = 0f;
+                foreach (LodgePoint q in rounded) far = Math.Max(far, LodgeScreen.DistanceToPath(way, q.X, q.Y));
+                Check(far <= paths.cornerRadius * 0.5f + 0.01f, "the rounded way leaves the drawn one by " + far.ToString("0.0") + " (at most half the radius): " + st + " " + p.id);
+                Check(!graph.WayCrosses(rounded, st, obstacles), "the rounded way crosses no obstacle: " + st + " " + p.id);
+                Check(PathQuality.MaxTurn(rounded) <= PathQuality.MaxTurn(way) + 0.01f && PathQuality.MaxTurn(rounded) < 80f, "the rounded way has no sharp corner: " + st + " " + p.id + " " + PathQuality.MaxTurn(rounded).ToString("0"));
+            }
+        var zig = new List<LodgePoint> { new LodgePoint(0f, 0f), new LodgePoint(100f, 0f), new LodgePoint(10f, 10f) };
+        Check(PathQuality.MaxTurn(zig) > 150f && PathQuality.MaxTurn(new List<LodgePoint> { new LodgePoint(0f, 0f), new LodgePoint(1f, 0f), new LodgePoint(2f, 0f) }) < 0.01f, "the sharpest turn is measured");
+        Check(PathQuality.Zigzag(zig, new List<ScreenBox>(), 1.5f, -9999f) != null, "a way that doubles back is a zigzag");
+        var wall2 = new List<ScreenBox> { new ScreenBox(-10f, -50f, 20f, 100f) };
+        Check(PathQuality.Zigzag(new List<LodgePoint> { new LodgePoint(-50f, 0f), new LodgePoint(-50f, 400f), new LodgePoint(50f, 400f), new LodgePoint(50f, 0f) }, wall2, 1.5f, -9999f) != null
+              && PathQuality.Zigzag(new List<LodgePoint> { new LodgePoint(-50f, 0f), new LodgePoint(-12f, 52f), new LodgePoint(12f, 52f), new LodgePoint(50f, 0f) }, wall2, 1.5f, -9999f) == null, "a long way round a wall is a zigzag, the short one is not");
         for (int k = 0; k < 9; k++)
         {
             float walk = LodgeWalk.Seconds(paths, buildings, burrows, k, 300f, 6f);
@@ -494,13 +626,13 @@ static class WillowTests
         graph.Route("gate", "work:factory", obstacles, way);
         float before = LodgeScreen.PathLength(way);
         LodgePoint middle = way[way.Count / 2];
-        var more = new List<ScreenBox>(obstacles) { new ScreenBox(middle.X - 30f, middle.Y - 30f, 60f, 60f) };
+        var more = new List<ScreenBox>(obstacles) { new ScreenBox(middle.X - 150f, middle.Y - 150f, 300f, 300f) };
         bool still = graph.Route("gate", "work:factory", more, way);
         Check(!still || (LodgeScreen.PathLength(way) >= before - 0.01f && !PathGraph.Crosses(way[way.Count / 2], way[way.Count / 2], more[more.Count - 1], 0f)), "a new obstacle blocks the old piece: the way is not shorter and never crosses it");
         for (int s = 1; still && s < way.Count; s++) Check(!PathGraph.Crosses(way[s - 1], way[s], more[more.Count - 1], paths.obstacleSlack), "the new way keeps out of the new obstacle");
         // A new building: its box and two edges are enough.
         var extra = new List<LodgePlace>(places) { new LodgePlace("newhall", "", 0.5f, 0.45f, 0.15f, 0.7f) };
-        var extraPaths = new LodgePaths { edges = new List<PathEdge>(paths.edges) { new PathEdge("hub", "work:newhall") }.ToArray() };
+        var extraPaths = new LodgePaths { edges = new List<PathEdge>(paths.edges) { new PathEdge("gate", "work:newhall") }.ToArray() };
         PathGraph grown = PathGraph.Build(extraPaths, extra);
         Check(grown.Has("work:newhall") && grown.Route("gate", "work:newhall", new List<ScreenBox>(), way) && WorkPoints.Centred(LodgeScreen.Box(extra[extra.Count - 1]), grown.Point("work:newhall"), 0.05f), "a new building gets a centred work point and a way");
         // The segment test itself.

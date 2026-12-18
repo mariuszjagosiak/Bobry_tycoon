@@ -83,6 +83,8 @@ namespace BeaverTown
             Add(back, "New day (dev)", () => GameClock.Clock.DevNewDay());
             noAdLabel = Add(back, "", () => Toggle(FakeRewardedAds.SimulateNoAdKey));
             Add(back, "Grid (F8)", () => grid.Toggle());
+            pathsLabel = Add(back, "", () => DevView.PathsShown = !DevView.PathsShown);
+            pathNamesLabel = Add(back, "", () => DevView.PathNamesShown = !DevView.PathNamesShown);
             Add(back, "+5 beavers", () => { var trips = FindAnyObjectByType<TripManager>(); if (trips != null) trips.DevAddBeavers(5); });
             counter = UiKit.MakeText("Violations", back, "", 22, Color.white, new Vector2(300f, DevPanelLayout.CounterHeight), top, Vector2.zero, TextAnchor.MiddleCenter);
             LayoutPanel(back);
@@ -249,8 +251,11 @@ namespace BeaverTown
             ShowToggles();
         }
 
+        TMP_Text pathsLabel, pathNamesLabel;
+
         void ShowToggles()
         {
+            ShowPathToggles();
             noAdLabel.text = "Simulate no ad (dev): " + (PlayerPrefs.GetInt(FakeRewardedAds.SimulateNoAdKey, 0) == 1 ? "ON" : "OFF");
             offlineLabel.text = "Allow offline (dev): " + (PlayerPrefs.GetInt(TimeSync.AllowOfflineKey, 0) == 1 ? "ON" : "OFF");
             noInternetLabel.text = "Simulate no internet (dev): " + (PlayerPrefs.GetInt(TimeSync.NoInternetKey, 0) == 1 ? "ON" : "OFF");
@@ -324,9 +329,17 @@ namespace BeaverTown
             Application.OpenURL(new Uri(DevCapture.Folder).AbsoluteUri);
         }
 
+        // The buttons Paths and Path names show their state (they are changed by the buttons and by the scenarios).
+        void ShowPathToggles()
+        {
+            if (pathsLabel != null) pathsLabel.text = "Paths: " + (DevView.PathsShown ? "ON" : "OFF");
+            if (pathNamesLabel != null) pathNamesLabel.text = "Path names: " + (DevView.PathNamesShown ? "ON" : "OFF");
+        }
+
         void LateUpdate()
         {
             if (capture == null || panel == null) return;
+            ShowPathToggles();
             ApplyHideUi();
             foreach (CanvasGroup g in devButtons)
                 if (g != null) { g.alpha = DevView.DevButtonsHidden ? 0f : 1f; g.blocksRaycasts = !DevView.DevButtonsHidden; }

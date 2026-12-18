@@ -16,7 +16,7 @@ namespace BeaverTown
         public static IEnumerator Run(Transform beaver, BeaverSpriteAnimator smooth, BeaverState state, Vector3 from, Vector3 to,
                                       bool fromHouse)
         {
-            List<Vector3> way = Way(from, to, fromHouse);
+            List<Vector3> way = Way(from, to, fromHouse, true);
             float length = 0f;
             for (int i = 1; i < way.Count; i++) length += Vector3.Distance(way[i - 1], way[i]);
             // The one speed of the beavers (GameBalance.beaverWalkSpeed, world units a second), the same as the animals of the land.
@@ -47,6 +47,9 @@ namespace BeaverTown
                 Vector3 at = Along(way, speed * time, out Vector3 direction);
                 if (facing.Turn(direction.x, direction.y, time, hysteresis) && smooth != null)
                     smooth.Play(state, new Vector2(facing.X, facing.Y));
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
+                DevFacing = BeaverFrames.Name(BeaverFrames.Choose(state, facing.X, facing.Y, 0.0));
+#endif
                 float hop = smooth != null ? 0f : Mathf.Abs(Mathf.Sin(time * 4f * Mathf.PI)) * 0.06f; // little steps of the old picture
                 float? sortY = null;
                 if (BridgeVisuals.OnDeck(at, out float deckY, out float bridgeY)) // over a bridge: up its ramp
@@ -93,32 +96,108 @@ namespace BeaverTown
         {
             SmoothWorld world = SmoothWorld.Instance;
             if (world == null || world.Nav == null) return false;
-            List<Vector3> way = Way(from, to, fromHouse);
-            for (int i = 2; i < way.Count; i++)
-                if (!world.Nav.Clear(world.ToMap(way[i - 1]), world.ToMap(way[i]))) return true;
+            List<Vector3> way = Way(from, to, fromHouse, false);
+            // The piece between the threshold of the door and the point in front of it goes through the building, by design: it is not looked at.
+            for (int i = 1; i < way.Count; i++)
+            {
+                if (fromHouse ? i == 1 : i == way.Count - 1) continue;
+                bool startsAtEnd = fromHouse ? i == 2 : i == 1, endsAtEnd = fromHouse ? i == way.Count - 1 : i == way.Count - 2;
+                if (!world.Nav.ClearBetween(world.ToMap(way[i - 1]), world.ToMap(way[i]), startsAtEnd ? EndSlack : 0f, endsAtEnd ? EndSlack : 0f)) return true;
+            }
             return false;
         }
 
+        /// <summary>The way is found on the graph of the data (not on the reserve NavMap), or there is no Great Lodge door.</summary>
+        public static bool DevWayOnGraph(Vector3 from, Vector3 to, bool fromHouse)
+        {
+            return OnGraph(from, to, fromHouse);
+        }
+
+        /// <summary>The way, for the dev lines and the checks.</summary>
+        public static List<Vector3> DevWay(Vector3 from, Vector3 to, bool fromHouse) => Way(from, to, fromHouse, false);
+
         /// <summary>The distance of the first point of a walk from the door threshold (world), samples of the dev checks.</summary>
         public static float DevStartWorst, DevStarts, DevDoorSamples, DevDoorShut;
-        public static void DevReset() { DevStartWorst = 0f; DevStarts = 0f; DevDoorSamples = 0f; DevDoorShut = 0f; }
+        public static void DevReset() { DevGraphWays = 0; DevFallbackWays = 0; DevFallbackLog.Clear(); DevStartWorst = 0f; DevStarts = 0f; DevFacing = "none"; DevDoorSamples = 0f; DevDoorShut = 0f; }
 #endif
 
-        // The corners of the way in world units.
-        static List<Vector3> Way(Vector3 from, Vector3 to, bool fromHouse)
+        const float EndSlack = 40f; // map pixels at the two ends of a way that are not looked at: the beaver starts or ends beside a sign, a trunk or the door
+
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
+        /// <summary>Ways that were found on the graph of the data, and ways that had to use the NavMap (nothing on the graph); for the dev checks.</summary>
+        public static int DevGraphWays, DevFallbackWays;
+        /// <summary>How the walking beaver of the map was drawn last ("back", "front", "side left", "side right"; "none" before one walked).</summary>
+        public static string DevFacing = "none";
+        /// <summary>The walks that used the reserve (what they were: from, to), for the report of the scenario run.</summary>
+        public static readonly List<string> DevFallbackLog = new List<string>();
+#endif
+
+        // The corners of the way in world units. With the door of the Great Lodge: the graph of the data (GameBalance.mapPaths) from the point in front of the door to the goal (or back),
+        // round everything the NavMap says is blocked; the NavMap alone is only the reserve, when the graph has no way (a warning in the dev log).
+        static List<Vector3> Way(Vector3 from, Vector3 to, bool fromHouse, bool count)
         {
             SmoothWorld world = SmoothWorld.Instance;
             if (world == null || world.Nav == null) return new List<Vector3> { from, to };
 
-            NavPoint front = VillageVisuals.HasLodgeDoor ? world.ToMap(VillageVisuals.LodgeDoorFront) : world.DoorFront;
-            List<NavPoint> points = fromHouse ? world.Nav.Out(world.ToMap(from), front, world.ToMap(to))
-                                              : world.Nav.Home(world.ToMap(from), front, world.ToMap(to));
+            if (VillageVisuals.HasLodgeDoor)
+            {
+                Vector3 front = VillageVisuals.LodgeDoorFront;
+                Vector3 start = fromHouse ? front : from, end = fromHouse ? to : front;
+                var graphWay = new List<LodgePoint>();
+                System.Func<LodgePoint, LodgePoint, bool> free = (p, q) =>
+                {
+                    bool atStart = Near(p, start), atEnd = Near(q, end), atStart2 = Near(q, start), atEnd2 = Near(p, end);
+                    return world.Nav.ClearBetween(world.ToMap(new Vector3(p.X, p.Y, 0f)), world.ToMap(new Vector3(q.X, q.Y, 0f)), atStart || atEnd2 ? EndSlack : 0f, atEnd || atStart2 ? EndSlack : 0f);
+                };
+                if (PathGraph.MapWay(VillageVisuals.MapData, new LodgePoint(start.x, start.y), new LodgePoint(end.x, end.y), free, graphWay, fromHouse ? PathQuality.DoorSnapRadius : PathQuality.SnapRadius, fromHouse ? PathQuality.SnapRadius : PathQuality.DoorSnapRadius))
+                {
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
+                    if (count) DevGraphWays++;
+#endif
+                    var result = new List<Vector3>();
+                    if (fromHouse) result.Add(from);
+                    foreach (LodgePoint p in graphWay) result.Add(new Vector3(p.X, p.Y, 0f));
+                    if (!fromHouse) result.Add(to);
+                    return result;
+                }
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
+                if (count)
+                {
+                    DevFallbackWays++;
+                    string what = "from (" + start.x.ToString("0.0") + ", " + start.y.ToString("0.0") + ") to (" + end.x.ToString("0.0") + ", " + end.y.ToString("0.0") + ")";
+                    if (DevFallbackLog.Count < 20) DevFallbackLog.Add(what);
+                    Debug.LogWarning("[dev] map beaver: the graph of mapPaths has no way " + what + ": the NavMap is used");
+                }
+#endif
+            }
+
+            NavPoint doorFront = VillageVisuals.HasLodgeDoor ? world.ToMap(VillageVisuals.LodgeDoorFront) : world.DoorFront;
+            List<NavPoint> points = fromHouse ? world.Nav.Out(world.ToMap(from), doorFront, world.ToMap(to))
+                                              : world.Nav.Home(world.ToMap(from), doorFront, world.ToMap(to));
             var way = new List<Vector3>();
             foreach (NavPoint p in points) way.Add(world.WorldPoint(p.X, p.Y));
             way[0] = from;
             way[way.Count - 1] = to;
             return way;
         }
+
+        // The same search as Way, only asking whether the graph has a way (the checks of the scenarios: they count nothing).
+        static bool OnGraph(Vector3 from, Vector3 to, bool fromHouse)
+        {
+            SmoothWorld world = SmoothWorld.Instance;
+            if (world == null || world.Nav == null || !VillageVisuals.HasLodgeDoor) return true;
+            Vector3 front = VillageVisuals.LodgeDoorFront;
+            Vector3 start = fromHouse ? front : from, end = fromHouse ? to : front;
+            var graphWay = new List<LodgePoint>();
+            System.Func<LodgePoint, LodgePoint, bool> free = (p, q) =>
+            {
+                bool atStart = Near(p, start), atEnd = Near(q, end), atStart2 = Near(q, start), atEnd2 = Near(p, end);
+                return world.Nav.ClearBetween(world.ToMap(new Vector3(p.X, p.Y, 0f)), world.ToMap(new Vector3(q.X, q.Y, 0f)), atStart || atEnd2 ? EndSlack : 0f, atEnd || atStart2 ? EndSlack : 0f);
+            };
+            return PathGraph.MapWay(VillageVisuals.MapData, new LodgePoint(start.x, start.y), new LodgePoint(end.x, end.y), free, graphWay, fromHouse ? PathQuality.DoorSnapRadius : PathQuality.SnapRadius, fromHouse ? PathQuality.SnapRadius : PathQuality.DoorSnapRadius);
+        }
+
+        static bool Near(LodgePoint p, Vector3 v) => Mathf.Abs(p.X - v.x) < 0.0005f && Mathf.Abs(p.Y - v.y) < 0.0005f;
 
         static Vector3 Along(List<Vector3> way, float distance, out Vector3 direction)
         {

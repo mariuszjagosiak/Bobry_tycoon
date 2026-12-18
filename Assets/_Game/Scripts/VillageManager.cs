@@ -53,13 +53,16 @@ namespace BeaverTown
 
         public void WriteTo(SaveData data) => State?.WriteTo(data);
 
+        /// <summary>The longest walk of a builder (seconds): long enough for every way at the common walking speed.</summary>
+        public const float MaxWalkSeconds = 15f;
+
         /// <summary>The seconds of the walk and of the work of the building (chamber 0-3) or the burrow (4-8) with this number: the same everywhere.</summary>
         public void LodgeTimes(int k, out float walk, out float build)
         {
             build = VillageUI.BuildSecondsOverride >= 0f ? VillageUI.BuildSecondsOverride : k < 4 ? balance.lodgeBuildSeconds : balance.lodgeBurrowBuildSeconds2;
             if (VillageUI.BuildSecondsOverride >= 0f) { walk = VillageUI.BuildSecondsOverride * 0.25f; return; }
             walk = LodgeWalk.Seconds(balance.lodgePaths ?? new LodgePaths(), LodgePlaces(false), LodgePlaces(true), k,
-                WalkSpeeds.LodgeCanvasSpeed(balance.beaverWalkSpeed, SmoothWorld.Instance != null ? SmoothWorld.Instance.Config.startZoom : 0.57f), 6f);
+                WalkSpeeds.LodgeCanvasSpeed(balance.beaverWalkSpeed, SmoothWorld.Instance != null ? SmoothWorld.Instance.Config.startZoom : 0.57f), MaxWalkSeconds);
         }
 
         /// <summary>The places of the chambers or of the burrows on the Great Lodge screen (GameBalance, or the defaults).</summary>

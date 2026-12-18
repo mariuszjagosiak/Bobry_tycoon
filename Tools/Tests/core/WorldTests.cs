@@ -250,7 +250,7 @@ static class WorldTests
             float h = s.BaseWidth * aspect * Ppu;
             float feet = py(s.CenterY) + h / 2 - 0.3f * h;
             float edge = Math.Min(banks.BankX(false, (int)feet + 5), banks.BankX(false, (int)feet - 10));
-            float x = edge - num("builderBankGap") * Ppu;
+            float x = edge - new MapPaths().bridgeWorkGap * Ppu;
             Check(px(s.Left) > left && px(s.Left) + 150 < right, "landing of the bridge on the start screen " + i + " " + px(s.Left));
             Check(x - 45 > left && feet < buttons && feet - 98 > top, "builder on screen over the buttons " + i + " " + x + " " + feet);
             for (int dx = -30; dx <= 30; dx += 10) Check(!water((int)x + dx, (int)feet) && !water((int)x + dx, (int)feet - 8), "builder on land " + i + " " + dx);
@@ -295,6 +295,7 @@ static class WorldTests
         Check(houseX - 119 > left && houseX + 119 < right && houseRow - 215 > top && houseRow < buttons, "house on the start screen " + houseX);
         for (int x = (int)houseX - 119; x <= houseX + 119; x += 5) Check(!water(x, (int)houseRow), "house on land");
         Village(bin, banks, spots, forest, houseX, houseRow, houseTall, cam, zoom);
+        MapRoutes(banks, spots, forest, houseX, houseRow, houseTall, work);
         Animals(banks, spots, forest, houseX, houseRow);
         States();
         Labels(spots);
@@ -715,4 +716,104 @@ static class WorldTests
             Check(two.level == level && two.Phase == BridgePhase.Built && beavers.FreeCount == 5, "finishes level " + level);
         }
     }
+
+    // The beavers of the main map walk the graph of GameBalance.mapPaths: the NavMap of the game rebuilt here (water, trunks, house, Great Lodge, signs, bridge posts, decks) and a way from the door of the
+    // Great Lodge to every goal and back (plots of the data, signs of the sources, bridges, the tree) that must be found on the graph, never on the reserve.
+    static void MapRoutes(RiverBanks banks, List<BridgeSpot> spots, List<ForestSpot> forest, float houseX, float houseRow, float houseTall, int workTree)
+    {
+        // The width of the Great Lodge picture and the place of its door change with the stage: the ways are looked for with several of them.
+        foreach (float half in new[] { 70f, 95f, 120f, 145f })
+            foreach (float doorDx in new[] { -0.55f, -0.35f, -0.1f })
+                MapRoutes(banks, spots, forest, houseX, houseRow, houseTall, workTree, half, doorDx);
+    }
+
+    static void MapRoutes(RiverBanks banks, List<BridgeSpot> spots, List<ForestSpot> forest, float houseX, float houseRow, float houseTall, int workTree, float LodgeHalfWidth, float doorDx)
+    {
+        MapPaths data = new MapPaths();
+        Func<float, float, bool> water = (x, row) => { int r = (int)Math.Round(row); return x > banks.BankX(false, r) && x < banks.BankX(true, r); };
+        var nav = new NavMap(water) { Margin = num("obstacleMargin"), Cell = num("navCell") };
+        nav.Obstacles.Add(new NavObstacle { Name = "the house", X = houseX, Y = houseRow - num("houseFootprintDepth") * 0.5f, HalfWidth = num("houseFootprintWidth") * 0.5f, HalfHeight = num("houseFootprintDepth") * 0.5f });
+        for (int i = 0; i < forest.Count; i++)
+        {
+            float radius = num("treeTrunkRadius") * (i == workTree ? 1f : forest[i].Scale);
+            nav.Obstacles.Add(new NavObstacle { Name = "a tree trunk", X = forest[i].X, Y = forest[i].Row, HalfWidth = radius, HalfHeight = radius * 0.6f, Ellipse = true });
+        }
+        float footX = vecOf("greatLodgeFoot")[0], footRow = vecOf("greatLodgeFoot")[1];
+        nav.Obstacles.Add(new NavObstacle { Name = "the Great Lodge", X = footX, Y = footRow - num("houseFootprintDepth") * 0.5f, HalfWidth = LodgeHalfWidth, HalfHeight = num("houseFootprintDepth") * 0.5f });
+        float aspect = 240f / 1441f;
+        var decks = spots.Select(sp =>
+        {
+            float x = sp.Left * Ppu + W / 2f, row = H / 2f - sp.CenterY * Ppu, h = sp.BaseWidth * aspect * Ppu;
+            return new MapRect(x, row - h / 2f, x + sp.Width * Ppu, row + h / 2f);
+        }).ToList();
+        foreach (MapRect d in decks) nav.AddDeck(d.Left, d.Top, d.Right, d.Bottom);
+        float signTall = 1.3f * num("signScale") * Ppu, signWide = signTall * 1230f / 1100f;
+        MapRect house = BankLayout.House(houseX, houseRow, houseTall);
+        var signs = BankLayout.Signs((a, b) => banks.LandX(false, a, b), decks, house, signWide, signTall, num("signWaterMargin"), num("signBridgeGap"));
+        foreach (MapRect sg in signs) nav.Obstacles.Add(new NavObstacle { Name = "a sign post", X = (sg.Left + sg.Right) * 0.5f, Y = sg.Bottom - num("signPostDepth") * 0.5f, HalfWidth = num("signPostWidth") * 0.5f, HalfHeight = num("signPostDepth") * 0.5f });
+        var goals = new List<KeyValuePair<string, NavPoint>>();
+        foreach (PlotDef pd in VillageDefaults.Plots())
+        {
+            nav.Obstacles.Add(new NavObstacle { Name = "a plot sign", X = pd.x, Y = pd.row - num("signPostDepth") * 0.5f, HalfWidth = num("signPostWidth") * 0.5f, HalfHeight = num("signPostDepth") * 0.5f });
+            goals.Add(new KeyValuePair<string, NavPoint>("plot " + pd.id, new NavPoint(pd.x, pd.row + data.workPointGap * Ppu)));
+        }
+        foreach (SourceDef sd in VillageDefaults.Sources())
+        {
+            nav.Obstacles.Add(new NavObstacle { Name = "a sign of a source", X = sd.x, Y = sd.row - num("signPostDepth") * 0.5f, HalfWidth = num("signPostWidth") * 0.5f, HalfHeight = num("signPostDepth") * 0.5f });
+            goals.Add(new KeyValuePair<string, NavPoint>("source " + sd.id, new NavPoint(sd.x, sd.row + data.workPointGap * Ppu)));
+        }
+        for (int i = 0; i < spots.Count; i++)
+        {
+            float h = spots[i].BaseWidth * aspect * Ppu;
+            float feet = H / 2f - spots[i].CenterY * Ppu + h / 2f - 0.3f * h;
+            float edge = Math.Min(banks.BankX(false, (int)feet + 5), banks.BankX(false, (int)feet - 10));
+            goals.Add(new KeyValuePair<string, NavPoint>("bridge " + (i + 1) + " bank", new NavPoint(edge - data.bridgeWorkGap * Ppu, feet)));
+            float rightEdge = Math.Max(banks.BankX(true, (int)feet + 5), banks.BankX(true, (int)feet - 10));
+            goals.Add(new KeyValuePair<string, NavPoint>("bridge " + (i + 1) + " far bank", new NavPoint(rightEdge + data.bridgeWorkGap * Ppu, feet)));
+        }
+        goals.Add(new KeyValuePair<string, NavPoint>("the tree", new NavPoint(forest[workTree].X + 45, forest[workTree].Row + 15)));
+
+        Func<NavPoint, LodgePoint> toWorld = p => new LodgePoint((p.X - W / 2f) / Ppu, (H / 2f - p.Y) / Ppu);
+        Func<LodgePoint, NavPoint> toMap = p => new NavPoint(p.X * Ppu + W / 2f, H / 2f - p.Y * Ppu);
+        LodgePoint front = new LodgePoint((footX - W / 2f) / Ppu + doorDx, (H / 2f - footRow) / Ppu - data.lodgeFront);
+        const float slack = 40f;
+        int bad = 0;
+        var ways = new List<LodgePoint>();
+        foreach (var goal in goals)
+        {
+            LodgePoint end = toWorld(goal.Value);
+            bool atGoalBlocked = nav.Trouble(goal.Value.X, goal.Value.Y) != null;
+            Check(!atGoalBlocked, "the goal is not inside anything: " + goal.Key + " " + nav.Trouble(goal.Value.X, goal.Value.Y));
+            foreach (bool outward in new[] { true, false })
+            {
+                LodgePoint a = outward ? front : end, b = outward ? end : front;
+                Func<LodgePoint, LodgePoint, bool> free = (p, q) =>
+                {
+                    bool ps = Math.Abs(p.X - front.X) + Math.Abs(p.Y - front.Y) < 0.0005f || Math.Abs(p.X - end.X) + Math.Abs(p.Y - end.Y) < 0.0005f;
+                    bool qs = Math.Abs(q.X - front.X) + Math.Abs(q.Y - front.Y) < 0.0005f || Math.Abs(q.X - end.X) + Math.Abs(q.Y - end.Y) < 0.0005f;
+                    return nav.ClearBetween(toMap(p), toMap(q), ps ? slack : 0f, qs ? slack : 0f);
+                };
+                bool found = PathGraph.MapWay(data, a, b, free, ways, outward ? PathQuality.DoorSnapRadius : PathQuality.SnapRadius, outward ? PathQuality.SnapRadius : PathQuality.DoorSnapRadius);
+                Check(found, "a way on the graph from the Great Lodge door to " + goal.Key + (outward ? "" : " (back)"));
+                if (!found) { bad++; Console.WriteLine("FAIL map: no way on the graph " + (outward ? "to " : "from ") + goal.Key + " at (" + end.X.ToString("0.0") + "," + end.Y.ToString("0.0") + ")"); continue; }
+                // The ends of the way off the graph: from the point in front of the door to the first node, and from the last node to the goal, are short (a node stands at every goal).
+                if (outward && ways.Count >= 3)
+                {
+                    float head = PathGraph.Distance(ways[0], ways[1]), tail = PathGraph.Distance(ways[ways.Count - 2], ways[ways.Count - 1]);
+                    Check(head <= PathQuality.DoorSnapRadius && tail <= PathQuality.MaxOffGraph, "the way to " + goal.Key + " keeps to the graph: " + head.ToString("0.00") + " at the start, " + tail.ToString("0.00") + " at the goal");
+                }
+                float turnMax = PathQuality.MaxTurn(ways); string why = turnMax > PathQuality.MaxTurnDegrees ? "turns by " + turnMax.ToString("0") + " degrees" : null;
+                Check(why == null, "the way to " + goal.Key + " has no zigzag: " + why);
+                if (why != null) Console.WriteLine("FAIL map: the way to " + goal.Key + " " + why);
+                // Not much longer than the way the NavMap finds (the shortest round the obstacles).
+                List<NavPoint> best = nav.Path(toMap(a), toMap(b));
+                float graphLength = PathQuality.Length(ways) * Ppu, bestLength = NavMap.Length(best);
+                Check(graphLength <= bestLength * PathQuality.MaxDetour + 5f, "the way to " + goal.Key + " is at most 1.3 times the shortest: " + graphLength.ToString("0") + " against " + bestLength.ToString("0"));
+                if (graphLength > bestLength * PathQuality.MaxDetour + 5f) { var sb = new System.Text.StringBuilder("FAIL map: the way " + (outward ? "to " : "from ") + goal.Key + " is " + (graphLength / bestLength).ToString("0.00") + " times the shortest:"); foreach (LodgePoint q in ways) sb.Append(" (" + q.X.ToString("0.0") + "," + q.Y.ToString("0.0") + ")"); sb.Append(" | best:"); foreach (NavPoint q in best) sb.Append(" (" + ((q.X - W / 2f) / Ppu).ToString("0.0") + "," + ((H / 2f - q.Y) / Ppu).ToString("0.0") + ")"); Console.WriteLine(sb.ToString()); }
+            }
+        }
+        Console.WriteLine("map routes: " + goals.Count + " goals, " + bad + " without a way");
+    }
+
+    static float[] vecOf(string key) { var m = Regex.Match(cfg, key + @": \{x: (-?\d+), y: (\d+)\}"); return new[] { float.Parse(m.Groups[1].Value), float.Parse(m.Groups[2].Value) }; }
 }

@@ -16,6 +16,15 @@ namespace BeaverTown
         /// <summary>The messages of the banner are not drawn (the log of them is kept). Scenarios set it, for the pictures.</summary>
         public static bool HideBanner;
 
+        /// <summary>
+        /// The "Paths" button of the dev panel: the lines of the paths of the beavers (pieces, nodes, doors, work points) on every screen with beavers, the map and the Great Lodge, whether the grid is on or not.
+        /// Not saved: every start has it off.
+        /// </summary>
+        public static bool PathsShown;
+
+        /// <summary>The "Path names" button: the name and the place of every node next to its yellow dot (to read the paths from a picture). Not saved.</summary>
+        public static bool PathNamesShown;
+
         /// <summary>"Hide UI" is on.</summary>
         public static bool UiHidden;
 

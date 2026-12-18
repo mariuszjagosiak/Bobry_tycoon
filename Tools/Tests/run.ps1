@@ -75,7 +75,7 @@ $sources += "$tests\LifecycleStub.cs"
 Invoke-Tests 'core' $sources @("$out\save", $balance, $data, $config) @('UNITY_ENABLE_CHECKS')
 
 # 2) beaver pictures
-Invoke-Tests 'beaver' @("$scripts\SpriteSheetMath.cs", "$scripts\BeaverFrames.cs", "$tests\beaver\Tests.cs") @($data) @()
+Invoke-Tests 'beaver' @("$scripts\SpriteSheetMath.cs", "$scripts\BeaverFrames.cs", "$scripts\Navigation.cs", "$tests\beaver\Tests.cs") @($data) @()
 
 # 3) newer tests: readability, market, dev checks, zoom, navigation
 $newer = 'Readability SpriteSheetMath DevChecks ForestMath CameraPanLogic WorldMapMath RiverBanks ResourceWallet WorldOrder Navigation'.Split(' ')

@@ -82,3 +82,7 @@ ArtSource/old_pixel/*.zip
 
 # Reports and pictures of the scenarios run from the Dev panel
 /Tools/ScenarioReports/
+
+# Python tool caches and downloaded wheels
+__pycache__/
+*.whl

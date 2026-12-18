@@ -94,6 +94,24 @@ namespace BeaverTown
             return water(x, y) || water(x + Margin, y) || water(x - Margin, y);
         }
 
+        /// <summary>
+        /// Like Clear, but the first freeStart and the last freeEnd map pixels of the line are not looked at (a beaver that starts or ends beside a sign, a trunk or the door of a building
+        /// stands in the margin of it).
+        /// </summary>
+        public bool ClearBetween(NavPoint a, NavPoint b, float freeStart, float freeEnd)
+        {
+            float length = a.DistanceTo(b);
+            int steps = (int)Math.Ceiling(length / Step);
+            for (int i = 0; i <= steps; i++)
+            {
+                float t = steps == 0 ? 0f : (float)i / steps;
+                float along = length * t;
+                if (along < freeStart || length - along < freeEnd) continue;
+                if (Blocked(a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t)) return false;
+            }
+            return true;
+        }
+
         public bool Clear(NavPoint a, NavPoint b)
         {
             int steps = (int)Math.Ceiling(a.DistanceTo(b) / Step);

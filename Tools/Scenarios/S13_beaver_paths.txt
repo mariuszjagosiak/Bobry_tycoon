@@ -23,12 +23,23 @@ wait 2
 expect lodge builder visible
 expect beaver visible at screen bottom == no
 screenshot beaver_building_academy
-# The paths as lines with the dev grid.
+# The paths as lines: with the "Paths" button alone, with the grid, and with the names of the nodes. The graph is the one READ FROM THE DRAWING of Mariusz (Tools/PathDrawings): no blocked piece, no way turns by more than lodgePaths.maxTurnDegrees (130) or is longer than maxDetour (4.5) times the shortest free way; the corners are rounded (cornerRadius 16).
+expect lodge blocked edges == none
+expect lodge zigzag ways == none
+paths on
+wait 1
+expect paths shown == yes
+screenshot beaver_paths_only
 grid on
 wait 1
-screenshot beaver_paths_grid_lines
+screenshot beaver_paths_and_grid
+pathnames on
+wait 1
+screenshot beaver_paths_with_names
+pathnames off
+paths off
 grid off
-wait 6
+wait 3
 # Going back to the door of the same burrow.
 expect lodge builder visible
 expect beaver visible at screen bottom == no

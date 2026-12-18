@@ -72,7 +72,6 @@ MonoBehaviour:
   houseSafeTop: 90
   signWaterMargin: 60
   minTreeHouseGap: 0.15
-  builderBankGap: 0.6
   ramps:
   - rampLength: 0.27
   - rampLength: 0.25

@@ -632,7 +632,7 @@ static class ScenarioTests
     static void Files(string root)
     {
         string[] wanted = { "S00_reset_check", "S01_sources_window", "S02_expedition_and_save", "S03_level_and_dev_ui", "S04_regression_core", "S05_regression_plots_and_lodge",
-                            "S06_regression_market_storage_orders", "S07_regression_save_migration", "S08_quests", "S09_looks", "S10_lodge", "S11_color_space", "S12_lodge_stages", "S13_beaver_paths", "S14_doors", "S15_lodge_scale_speed" };
+                            "S06_regression_market_storage_orders", "S07_regression_save_migration", "S08_quests", "S09_looks", "S10_lodge", "S11_color_space", "S12_lodge_stages", "S13_beaver_paths", "S14_doors", "S15_lodge_scale_speed", "S16_map_paths", "S17_beaver_facing" };
         foreach (string name in wanted)
         {
             string path = Path.Combine(Folder(root), name + ".txt");
@@ -1216,5 +1216,23 @@ static class ScenarioTests
         Check(!driver.Contains("Restart(true)") && driver.Contains("SaveFile.DeleteAll(SaveFolder);\n                    yield return Restart(false)"), "every scenario starts on a new game");
         Check(read("ScenarioHost").Contains("AddUpToLimit") && read("ScenarioHost").Contains("no window was open"), "add resource keeps to the limit, close window may find nothing");
         Check(read("WorldTapInput").Contains("public static bool Blocked") && read("HudUI").Contains("DevView.Messages"), "taps and banners are reachable for the scenarios");
+
+        // The buttons "Paths" and "Path names" of the dev panel: their own switches (not the grid), not saved, the panel still fits the screen with them, every scenario starts with both off.
+        string view = read("DevView"), grid = read("DevGrid"), village = read("VillageUI"), host = read("ScenarioHost");
+        Check(panel.Contains("\"Paths: \"") && panel.Contains("\"Path names: \"") && panel.Contains("DevView.PathsShown = !DevView.PathsShown") && panel.Contains("DevView.PathNamesShown = !DevView.PathNamesShown"), "the panel has the buttons Paths and Path names");
+        Check(!panel.Contains("PlayerPrefs.SetInt(\"Paths") && !save.Contains("PathsShown") && !save.Contains("PathNamesShown") && !panel.Contains("Key = \"paths"), "the state of the path buttons is not saved");
+        Check(grid.Contains("if (!DevView.PathsShown ||") && !grid.Contains("if (!Shown || SmoothWorld.Instance == null || !VillageVisuals.HasLodgeDoor)") && village.Contains("bool on = DevView.PathsShown && lodgePanel.activeSelf"), "the lines of the paths follow Paths, on the map and on the Great Lodge screen, not the grid");
+        Check(view.Contains("public static bool PathsShown;") && view.Contains("public static bool PathNamesShown;") && driver.Contains("DevView.PathsShown = false; DevView.PathNamesShown = false;"), "every scenario starts with the paths off");
+        Check(host.Contains("case \"paths shown\"") && host.Contains("case \"paths on\"") && host.Contains("case \"pathnames on\""), "the scenarios can switch and ask for the paths");
+        Check(driver.Contains("no walk of a map beaver used the NavMap reserve during the run") && driver.Contains("BeaverWalk.DevFallbackWays == 0") && read("BeaverWalk").Contains("Way(from, to, fromHouse, true)") && read("BeaverWalk").Contains("if (count)"),
+              "a run fails when a map walk used the NavMap reserve; only real walks are counted, not the checks");
+        int panelButtons = System.Text.RegularExpressions.Regex.Matches(panel, @"\bAdd\(back, ").Count;
+        Check(panelButtons >= 15, "the panel has its buttons: " + panelButtons);
+        foreach (var (w, h) in new[] { (1920, 1080), (1280, 720), (2400, 1080), (960, 540), (2778, 1284) })
+        {
+            float scale = (float)Math.Sqrt(w / 1920.0 * (h / 1080.0)), cw = w / scale, ch = h / scale;
+            int columns = DevPanelLayout.Columns(panelButtons, cw, ch);
+            Check(DevPanelLayout.Fits(panelButtons, columns, cw, ch), "the dev panel with its " + panelButtons + " buttons fits " + w + "x" + h);
+        }
     }
 }

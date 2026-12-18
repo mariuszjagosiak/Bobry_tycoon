@@ -694,21 +694,155 @@ namespace BeaverTown
         }
 
 #if UNITY_EDITOR || UNITY_ENABLE_CHECKS
-        /// <summary>No walk of a map beaver (Great Lodge door to the work points and the tree, and back) goes into an obstacle.</summary>
+        /// <summary>
+        /// Every goal a beaver of the map can have (world), with its name: the work point of EVERY plot (open or not yet, both banks), the signs of the sources, both ends of every bridge and the tree.
+        /// The walks from the door of the Great Lodge go to these, and back.
+        /// </summary>
+        public static List<KeyValuePair<string, Vector3>> DevMapGoals()
+        {
+            var list = new List<KeyValuePair<string, Vector3>>();
+            if (instance == null) return list;
+            foreach (PlotSpot s in spots) list.Add(new KeyValuePair<string, Vector3>("plot " + s.def.id, instance.PlotWorkPoint(s)));
+            foreach (SourceSpot s in sources)
+            {
+                Vector3 foot = s.root.position;
+                LodgePoint p = WorkPoints.Under(new ScreenBox(foot.x - instance.signWidth * 0.5f, foot.y, instance.signWidth, instance.signHeight), MapData.workPointGap);
+                list.Add(new KeyValuePair<string, Vector3>("source " + s.def.id, new Vector3(p.X, p.Y, 0f)));
+            }
+            int n = 0;
+            foreach (BridgeVisuals b in BridgeVisuals.DevAll)
+            {
+                n++;
+                list.Add(new KeyValuePair<string, Vector3>("bridge " + n + " village bank", b.WorkPoint));
+                list.Add(new KeyValuePair<string, Vector3>("bridge " + n + " far bank", b.DevFarWorkPoint));
+            }
+            if (TripVisuals.Instance != null) list.Add(new KeyValuePair<string, Vector3>("the tree", TripVisuals.Instance.DevTreeSpot));
+            return list;
+        }
+
+        public static List<Vector3> DevMapTargets()
+        {
+            var list = new List<Vector3>();
+            foreach (var g in DevMapGoals()) list.Add(g.Value);
+            return list;
+        }
+
+        /// <summary>
+        /// What is wrong with the walks of the map beavers, in words (null = nothing): for every goal, out of the door of the Great Lodge and back, the way must exist on the graph of mapPaths (not the reserve NavMap),
+        /// start and end on the threshold of the door, keep out of every obstacle, turn nowhere by more than PathQuality.MaxTurnDegrees and be at most PathQuality.MaxDetour times the shortest way of the NavMap.
+        /// The text names the goals that fail and why: the report of the scenario shows it.
+        /// </summary>
+        public static string DevMapProblems()
+        {
+            if (instance == null || !HasLodgeDoor || SmoothWorld.Instance == null || SmoothWorld.Instance.Nav == null) return "no map or no Great Lodge door";
+            SmoothWorld world = SmoothWorld.Instance;
+            Vector3 door = LodgeDoor, front = LodgeDoorFront;
+            var problems = new List<string>();
+            foreach (var goal in DevMapGoals())
+            {
+                foreach (bool outward in new[] { true, false })
+                {
+                    string where = (outward ? "to " : "from ") + goal.Key + " (" + goal.Value.x.ToString("0.0") + ", " + goal.Value.y.ToString("0.0") + ")";
+                    Vector3 a = outward ? door : goal.Value, b = outward ? goal.Value : door;
+                    if (!BeaverWalk.DevWayOnGraph(a, b, outward)) { problems.Add("no graph way " + where); continue; }
+                    List<Vector3> way = BeaverWalk.DevWay(a, b, outward);
+                    var points = new List<LodgePoint>();
+                    foreach (Vector3 v in way) points.Add(new LodgePoint(v.x, v.y));
+                    if (Vector3.Distance(way[outward ? 0 : way.Count - 1], door) > 0.001f) problems.Add("not at the door " + where);
+                    if (BeaverWalk.DevCrossesObstacle(a, b, outward)) problems.Add("crosses an obstacle " + where);
+                    // The first and the last piece are the short walk between the threshold and the point in front of the door (through the building, by design): not looked at for the turn.
+                    var inner = new List<LodgePoint>(points);
+                    if (inner.Count > 2) { if (outward) inner.RemoveAt(0); else inner.RemoveAt(inner.Count - 1); }
+                    float turn = PathQuality.MaxTurn(inner);
+                    if (turn > PathQuality.MaxTurnDegrees) problems.Add("zigzag (" + turn.ToString("0") + " degrees) " + where);
+                    if (outward && way.Count >= 3 && Vector3.Distance(way[way.Count - 2], way[way.Count - 1]) > PathQuality.MaxOffGraph) problems.Add("leaves the graph by " + (Vector3.Distance(way[way.Count - 2], way[way.Count - 1]) * 100f).ToString("0") + " px at the goal " + where);
+                    NavPoint na = world.ToMap(outward ? front : a), nb = world.ToMap(outward ? b : front);
+                    float best = NavMap.Length(world.Nav.Path(na, nb)) / world.Config.mapPixelsPerUnit;
+                    float walked = PathQuality.Length(inner);
+                    if (best > 0.5f && walked > best * PathQuality.MaxDetour + 0.05f) problems.Add("too long (" + (walked / best).ToString("0.00") + " times the shortest) " + where);
+                }
+            }
+            return problems.Count == 0 ? "none" : string.Join("; ", problems);
+        }
+
+        /// <summary>
+        /// How far each way out of the door leaves the graph at its goal end (map pixels): from the last node to the goal. The largest, and a list of every goal with its number (for the report of the scenario).
+        /// </summary>
+        public static float DevMapOffGraphWorst(out string report)
+        {
+            report = "";
+            float worst = 0f;
+            if (instance == null || !HasLodgeDoor) return 0f;
+            Vector3 door = LodgeDoor;
+            var parts = new List<string>();
+            foreach (var goal in DevMapGoals())
+            {
+                List<Vector3> way = BeaverWalk.DevWay(door, goal.Value, true);
+                float tail = way.Count >= 3 ? Vector3.Distance(way[way.Count - 2], way[way.Count - 1]) : 0f;
+                float px = tail * SmoothWorld.Instance.Config.mapPixelsPerUnit;
+                worst = Mathf.Max(worst, px);
+                parts.Add(goal.Key + " " + px.ToString("0") + " px");
+            }
+            report = string.Join("; ", parts);
+            return worst;
+        }
+
+        /// <summary>No walk of a map beaver (Great Lodge door to the goals, and back) goes into an obstacle.</summary>
         public static bool DevMapWaysClear
         {
             get
             {
                 if (instance == null || !HasLodgeDoor) return false;
                 Vector3 door = LodgeDoor;
-                foreach (PlotSpot s in spots)
-                {
-                    Vector3 w = instance.PlotWorkPoint(s);
+                foreach (Vector3 w in DevMapTargets())
                     if (BeaverWalk.DevCrossesObstacle(door, w, true) || BeaverWalk.DevCrossesObstacle(w, door, false)) return false;
+                return true;
+            }
+        }
+
+        /// <summary>Every walk to a goal is found on the graph of mapPaths (nothing uses the reserve NavMap).</summary>
+        public static bool DevMapWaysOnGraph
+        {
+            get
+            {
+                if (instance == null || !HasLodgeDoor) return false;
+                Vector3 door = LodgeDoor;
+                foreach (Vector3 w in DevMapTargets())
+                    if (!BeaverWalk.DevWayOnGraph(door, w, true) || !BeaverWalk.DevWayOnGraph(w, door, false)) return false;
+                return true;
+            }
+        }
+
+        /// <summary>Every way out starts on the threshold of the door of the Great Lodge, and every way back ends on it.</summary>
+        public static bool DevMapWaysAtDoor
+        {
+            get
+            {
+                if (instance == null || !HasLodgeDoor) return false;
+                Vector3 door = LodgeDoor;
+                foreach (Vector3 w in DevMapTargets())
+                {
+                    List<Vector3> out1 = BeaverWalk.DevWay(door, w, true), home = BeaverWalk.DevWay(w, door, false);
+                    if (Vector3.Distance(out1[0], door) > 0.001f || Vector3.Distance(out1[out1.Count - 1], w) > 0.001f) return false;
+                    if (Vector3.Distance(home[home.Count - 1], door) > 0.001f || Vector3.Distance(home[0], w) > 0.001f) return false;
                 }
                 return true;
             }
         }
+
+        /// <summary>The work point of every bridge is on the bank at its left end, on land, centred on the bridge.</summary>
+        public static bool DevBridgeWorkPointsOnBank
+        {
+            get
+            {
+                int count = 0;
+                foreach (BridgeVisuals b in BridgeVisuals.DevAll) { count++; if (!b.DevWorkPointOnBank) return false; }
+                return count > 0;
+            }
+        }
+
+        /// <summary>For the dev lines of the grid: the work points and the door (world).</summary>
+        public static Vector3 DevLodgeDoorPoint => LodgeDoor;
 
         /// <summary>The beaver is on the short way between the threshold of the Great Lodge door and the point in front of it (it may stand inside the building box there).</summary>
         public static bool DevOnLodgeDoorWay(Vector3 feet)

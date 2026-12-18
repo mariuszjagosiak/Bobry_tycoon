@@ -97,6 +97,10 @@ namespace BeaverTown
                 case "camera to": return CameraTo(a[0]);
                 case "camera at": Need<CameraPanner>().DevMoveTo(new Vector2((float)Number(a[0]), (float)Number(a[1]))); return null;
                 case "camera back": Need<CameraPanner>().DevMoveBack(); return null;
+                case "paths on": DevView.PathsShown = true; return null;
+                case "paths off": DevView.PathsShown = false; return null;
+                case "pathnames on": DevView.PathNamesShown = true; return null;
+                case "pathnames off": DevView.PathNamesShown = false; return null;
                 case "toggle grid": Need<DevGrid>().Toggle(); return null;
                 case "zoom out": Need<CameraPanner>().DevZoom(0f); return null;
                 case "zoom in": Need<CameraPanner>().DevZoom(1.5f); return null;
@@ -420,6 +424,22 @@ namespace BeaverTown
                 case "animal walk speed": return (SmoothWorld.Instance.Config.animals.walkSpeed * SmoothWorld.Instance.Config.walkSpeedMultiplier).ToString("0.00", CultureInfo.InvariantCulture);
                 case "lodge builder speed": return Need<VillageUI>().DevBuilderSpeed.ToString("0", CultureInfo.InvariantCulture);
                 case "lodge expected builder speed": return WalkSpeeds.LodgeCanvasSpeed(Need<TripManager>().Balance.beaverWalkSpeed, SmoothWorld.Instance.Config.startZoom).ToString("0", CultureInfo.InvariantCulture);
+                case "map routes have graph": return YesNo(VillageVisuals.DevMapWaysOnGraph);
+                case "map routes at lodge door": return YesNo(VillageVisuals.DevMapWaysAtDoor);
+                case "map bridge work point on bank": return YesNo(VillageVisuals.DevBridgeWorkPointsOnBank);
+                case "lodge beaver facing": return Need<VillageUI>().DevFacing;
+                case "map beaver facing": return BeaverWalk.DevFacing;
+                case "lodge blocked edges": return Need<VillageUI>().DevBlockedEdges ?? "none";
+                case "lodge zigzag ways": return Need<VillageUI>().DevZigzagWays ?? "none";
+                case "paths shown":
+                    // Whether the lines are really drawn: on the Great Lodge screen the lines of the builders, on the map the lines of the map beavers.
+                    return YesNo(DevView.PathsShown && (Need<VillageUI>().DevLodgeOpen ? Need<VillageUI>().DevPathsDrawn : Need<DevGrid>().PathsDrawn));
+                case "path names shown": return YesNo(DevView.PathNamesShown);
+                case "map off graph worst": return VillageVisuals.DevMapOffGraphWorst(out _).ToString("0", CultureInfo.InvariantCulture);
+                case "map off graph report": { VillageVisuals.DevMapOffGraphWorst(out string report); return report; }
+                case "map route problems": return VillageVisuals.DevMapProblems();
+                case "map graph fallbacks": return BeaverWalk.DevFallbackWays.ToString(CultureInfo.InvariantCulture);
+                case "map graph ways": return BeaverWalk.DevGraphWays.ToString(CultureInfo.InvariantCulture);
                 case "door state": return VillageVisuals.DevMapDoorState + "/" + Need<VillageUI>().DevDoorState;
                 case "lodge burrow door state": return Need<VillageUI>().DevDoorState;
                 case "map door state": return VillageVisuals.DevMapDoorState;

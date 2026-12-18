@@ -116,8 +116,6 @@ namespace BeaverTown
         [Min(0f)] public float signWaterMargin = 60f;
         [Tooltip("Not used since the forest.")]
         [Range(0f, 0.5f)] public float minTreeHouseGap = 0.15f;
-        [Tooltip("How far the building beaver stands from the water edge (world units, to its middle).")]
-        [Min(0f)] public float builderBankGap = 0.6f;
 
         [Header("Walking")]
         [Tooltip("Beavers and animals move over the map at this part of their speed (the walk pictures keep their pace). Trips, building and tolls go by the clock and do not change.")]

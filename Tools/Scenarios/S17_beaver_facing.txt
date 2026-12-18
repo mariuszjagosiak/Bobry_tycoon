@@ -1,0 +1,32 @@
+# Which way a walking beaver is drawn: up the screen = back, down = front, mostly sideways = side (mirrored to the left), with a hysteresis and a hold (no flicker at a corner). One rule (WalkFacing)
+# for the beavers of the map and the builders of the Great Lodge screen; the code test (Tools/Tests/beaver) checks the rule, this scenario shows the pictures of a builder walking a long way:
+# out of the door of burrow 1, along the drawn tracks to the Academy (down, sideways, then up). A walk of 6 s (build time 24): a picture every second, the picture and its name in the report.
+reset save
+expect instant transitions
+build time 24
+set level 3
+focus lodge
+tap lodge
+wait 0.5
+expect lodge screen
+expect lodge builder visible
+wait 0.5
+expect lodge beaver facing != none
+screenshot beaver_facing_1_leaving_door
+wait 1
+expect lodge beaver facing != none
+screenshot beaver_facing_2
+wait 1
+expect lodge beaver facing != none
+screenshot beaver_facing_3
+wait 1
+expect lodge beaver facing != none
+screenshot beaver_facing_4
+wait 1
+expect lodge beaver facing != none
+screenshot beaver_facing_5
+wait 1
+expect lodge beaver facing != none
+screenshot beaver_facing_6_at_the_work
+expect beaver path crosses obstacle == no
+expect lodge blocked edges == none

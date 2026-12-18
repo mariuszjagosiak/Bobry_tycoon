@@ -30,11 +30,85 @@ namespace BeaverTown
 
         public bool Shown => root != null && root.activeSelf;
 
+        // ---- the paths of the beavers on the map (GameBalance.mapPaths): the pieces of the graph (magenta; a piece that is blocked now, by water or an unbuilt bridge, is dim), the nodes (yellow),
+        // the door of the Great Lodge and the point in front of it (green), the work points (cyan). Shown by the "Paths" button (DevView.PathsShown), with the grid or without it; drawn again every second.
+        // With "Path names" every node carries its name and its place (x, y in world units), to read the paths from a picture.
+        GameObject mapPaths;
+        float nextMapPaths;
+        bool mapNamesDrawn;
+
+        /// <summary>The lines of the paths are on the map now (for the scenarios).</summary>
+        public bool PathsDrawn => mapPaths != null && mapPaths.activeSelf;
+
+        void MapPathLines()
+        {
+            if (!DevView.PathsShown || SmoothWorld.Instance == null || !VillageVisuals.HasLodgeDoor)
+            {
+                if (mapPaths != null) mapPaths.SetActive(false);
+                return;
+            }
+            if (mapPaths != null && Time.unscaledTime < nextMapPaths && mapNamesDrawn == DevView.PathNamesShown) { mapPaths.SetActive(true); return; }
+            mapNamesDrawn = DevView.PathNamesShown;
+            nextMapPaths = Time.unscaledTime + 1f;
+            if (mapPaths != null) Destroy(mapPaths);
+            mapPaths = new GameObject("DevMapPaths");
+            mapPaths.transform.SetParent(transform, false);
+            SmoothWorld world = SmoothWorld.Instance;
+            MapPaths data = VillageVisuals.MapData;
+            var index = new Dictionary<string, Vector3>();
+            foreach (PathNode n in data.nodes) index[n.id] = new Vector3(n.x, n.y, 0f);
+            foreach (PathEdge e in data.edges)
+            {
+                if (!index.TryGetValue(e.a, out Vector3 a) || !index.TryGetValue(e.b, out Vector3 b)) continue;
+                bool free = world.Nav == null || world.Nav.ClearBetween(world.ToMap(a), world.ToMap(b), 0f, 0f);
+                Piece(a, b, free ? new Color(1f, 0f, 1f, 0.95f) : new Color(1f, 0f, 1f, 0.3f));
+            }
+            foreach (KeyValuePair<string, Vector3> p in index)
+            {
+                Dot(p.Value, new Color(1f, 0.9f, 0f, 1f), 0.18f);
+                if (DevView.PathNamesShown) NodeName(p.Key + " (" + p.Value.x.ToString("0.0", CultureInfo.InvariantCulture) + ", " + p.Value.y.ToString("0.0", CultureInfo.InvariantCulture) + ")", p.Value);
+            }
+            Vector3 door = VillageVisuals.DevLodgeDoorPoint, front = VillageVisuals.LodgeDoorFront;
+            Dot(door, new Color(0.2f, 1f, 0.2f, 1f), 0.22f);
+            Dot(front, new Color(0.2f, 1f, 0.2f, 1f), 0.18f);
+            Piece(door, front, new Color(0.2f, 1f, 0.2f, 0.95f));
+            foreach (Vector3 w in VillageVisuals.DevMapTargets()) Dot(w, new Color(0f, 1f, 1f, 1f), 0.22f);
+        }
+
+        void Piece(Vector3 a, Vector3 b, Color color)
+        {
+            var go = new GameObject("MapPathPiece");
+            go.transform.SetParent(mapPaths.transform, false);
+            go.transform.position = (a + b) * 0.5f;
+            go.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(b.y - a.y, b.x - a.x) * Mathf.Rad2Deg);
+            var line = go.AddComponent<SpriteRenderer>();
+            line.sprite = dash != null ? dash : DashSprite();
+            line.drawMode = SpriteDrawMode.Tiled;
+            line.size = new Vector2(Vector3.Distance(a, b), 0.07f);
+            line.color = color;
+            line.sortingOrder = Order + 1;
+        }
+
+        // The name of a node, beside its dot.
+        void NodeName(string text, Vector3 at)
+        {
+            TMP_Text label = WorldText.Create(mapPaths.transform, "MapPathName", new Vector2(at.x + 0.12f, at.y + 0.1f), new Vector2(260f, 26f), new Vector2(0f, 0f), TextAnchor.LowerLeft, 12, text, false);
+            label.color = new Color(1f, 0.95f, 0.4f, 1f);
+            label.raycastTarget = false;
+            label.GetComponent<Canvas>().sortingOrder = Order + 3;
+        }
+
+        void Dot(Vector3 at, Color color, float size)
+        {
+            ShapeFactory.Create("MapPathDot", mapPaths.transform, ShapeFactory.Circle, color, new Vector2(at.x, at.y), new Vector2(size, size), Order + 2);
+        }
+
         void Update()
         {
             Keyboard keys = Keyboard.current;
             if (keys != null && keys.f8Key.wasPressedThisFrame) Toggle();
             Scale();
+            MapPathLines();
         }
 
         void Track(RectTransform rect, bool coordinate, bool edge, float cellWidth = 0f, float cellHeight = 0f, int chars = 0) =>

@@ -44,6 +44,9 @@ namespace BeaverTown
         /// Mostly sideways (or exactly diagonal) = side sheet, mirrored to the left. Down the screen = front,
         /// up = back. No direction at all = front.
         /// </summary>
+        /// <summary>The picture as a word: "back", "front", "side left" or "side right".</summary>
+        public static string Name(BeaverFrame frame) => frame.Sheet == BeaverSheet.Back ? "back" : frame.Sheet == BeaverSheet.Front ? "front" : frame.FlipX ? "side left" : "side right";
+
         public static BeaverFrame Choose(BeaverState state, float x, float y, double time, float carryLift = 0f)
         {
             var frame = new BeaverFrame { Sheet = BeaverSheet.Front };

@@ -1,0 +1,37 @@
+green pixels 10446, skeleton 2532, traced nodes 17, pieces 13
+end p0 (621,358) -> door:workshop 5.2 px
+end p1 (1190,374) -> door:factory 8.2 px
+end p10 (569,562) -> door:burrow1 12.6 px
+end p11 (920,563) -> door:burrow2 13.2 px
+end p13 (578,580) is next to another track: left to the gap closing
+end p14 (767,588) is next to another track: left to the gap closing
+end p15 (1139,596) -> door:burrow4 16.4 px
+end p16 (453,689) -> door:burrow5 20.5 px
+end p2 (358,378) -> door:academy 13.9 px
+end p3 (903,384) -> door:laboratory 9.1 px
+end p6 (612,407) is next to another track: left to the gap closing
+end p9 (374,546) -> door:burrow3 14.4 px
+track passes work:academy at 9.0 px: made a node there
+track passes work:burrow1 at 3.5 px: made a node there
+track passes work:burrow2 at 14.3 px: made a node there
+track passes work:burrow3 at 4.9 px: made a node there
+track passes work:burrow4 at 10.3 px: made a node there
+track passes work:burrow5 at 3.9 px: made a node there
+track passes work:factory at 3.7 px: made a node there
+track passes work:laboratory at 2.1 px: made a node there
+track passes work:workshop at 0.5 px: made a node there
+gap: p13 (578,580) joined to node p29 14.6 px
+gap: p14 (767,588) joined to node p12 14.1 px
+gap: p6 (612,407) joined to node p17 12.5 px
+merged p5 into work:laboratory (4.1 px)
+straightened: dropped p21 (3.0 px from the line p22-work:laboratory)
+straightened: dropped p22 (3.5 px from the line p8-work:laboratory)
+straightened: dropped p26 (2.2 px from the line p12-p25)
+straightened: dropped p30 (0.8 px from the line p12-work:burrow2)
+straightened: dropped p31 (3.6 px from the line p12-p32)
+straightened: dropped p33 (3.7 px from the line p32-work:burrow5)
+straightened: dropped p35 (3.8 px from the line p36-p34)
+straightened: dropped p36 (4.0 px from the line p34-p37)
+fit to the drawing: mean 2.7 px, 95% 7.7 px, worst 21.1 px (drawing pixels; 1 drawing px = 1.66 canvas units)
+components: 1 (sizes 35)
+result: 35 nodes, 34 edges

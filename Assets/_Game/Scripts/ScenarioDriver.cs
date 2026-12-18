@@ -232,6 +232,7 @@ namespace BeaverTown
                     SaveFile.DeleteAll(SaveFolder);
                     yield return Restart(false);
                     FindAnyObjectByType<DevGrid>()?.Set(false); // every scenario starts without the grid
+                    DevView.PathsShown = false; DevView.PathNamesShown = false; // and without the lines of the paths
                     FindAnyObjectByType<DevInspector>()?.ShowScenarioList(false);
                     pictures = Path.Combine(ReportsFolder, stamp + "_" + name);
                     pictureNumber = 0;
@@ -305,6 +306,13 @@ namespace BeaverTown
                         Step = new ScenarioStep { Line = 0, Text = "no exceptions or errors in the Unity log during the run" },
                         Ok = logErrors.Count == 0,
                         Detail = logErrors.Count + (logErrors.Count > 0 ? ", the first: " + logErrors[0] : "")
+                    });
+                    // The reserve of the map walk (the NavMap) must never be needed: the graph of GameBalance.mapPaths has a way to every goal.
+                    report.Results.Add(new StepResult
+                    {
+                        Step = new ScenarioStep { Line = 0, Text = "no walk of a map beaver used the NavMap reserve during the run" },
+                        Ok = BeaverWalk.DevFallbackWays == 0,
+                        Detail = BeaverWalk.DevFallbackWays + (BeaverWalk.DevFallbackWays > 0 ? ", the first: " + BeaverWalk.DevFallbackLog[0] : "")
                     });
                     // The violations of checks.log written during the run: any is a failure, unless the scenario said "allow violations".
                     for (int v = violationsFrom; v < DevInspector.Written.Count; v++) report.Violations.Add(DevInspector.Written[v]);
