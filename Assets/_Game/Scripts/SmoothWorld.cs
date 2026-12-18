@@ -43,6 +43,9 @@ namespace BeaverTown
         /// <summary>The point in front of the door (map pixels).</summary>
         public NavPoint DoorFront { get; private set; }
 
+        /// <summary>The paths of the map (GameBalance.mapPaths), set by the bootstrap before Build: the new trees keep clear of them.</summary>
+        public MapPaths PathData;
+
         public NavPoint ToMap(Vector3 world)
         {
             float ppu = Config.mapPixelsPerUnit;
@@ -280,6 +283,20 @@ namespace BeaverTown
                     Name = "a tree trunk", X = Forest[i].X, Y = Forest[i].Row, HalfWidth = radius, HalfHeight = radius * 0.6f, Ellipse = true
                 });
             }
+
+            // The flint mountains: the lower half of every picture is ground that no beaver crosses; behind the mountains (the upper half) the way is free.
+            PlaceMountains();
+            float ppu = Config.mapPixelsPerUnit;
+            // One obstacle for each rectangle of the union of the grounds (the grounds overlap, so there are far fewer than copies); what lies beyond the edge of the world is cut off.
+            Rect bounds = WorldBounds;
+            foreach (float[] ground in MountainMath.MergeGrounds(Mountains, Config.mountainWidth, bounds.xMin, bounds.yMin))
+            {
+                NavPoint middle = ToMap(new Vector3((ground[0] + ground[2]) * 0.5f, (ground[1] + ground[3]) * 0.5f, 0f));
+                Nav.Obstacles.Add(new NavObstacle
+                {
+                    Name = "a mountain", X = middle.X, Y = middle.Y, HalfWidth = (ground[2] - ground[0]) * 0.5f * ppu, HalfHeight = (ground[3] - ground[1]) * 0.5f * ppu
+                });
+            }
         }
 
         bool IsOpenWater(float x, float row)
@@ -326,7 +343,85 @@ namespace BeaverTown
                 float x = trees[i].x - shift;
                 Forest.Add(ForestMath.Variation(i, ForestMath.AwayFromWater(x, bank, Config.treeWaterMargin), row));
             }
-            WorkTree = ForestMath.Nearest(Forest, houseSpot.x, houseSpot.y);
+            WorkTree = ForestMath.Nearest(Forest, houseSpot.x, houseSpot.y); // the trees of forestTrees only: the scatter never changes the work tree
+            OldTrees = Forest.Count;
+            Scatter();
+        }
+
+        /// <summary>How many trees are the old ones of forestTrees (the others come from the scatter).</summary>
+        public int OldTrees { get; private set; }
+
+        /// <summary>The rules of the scatter, with the world taken from the map.</summary>
+        public ScatterRules ScatterSettings()
+        {
+            WorldMapMath.Bounds(mapWidth, mapHeight, Config.mapPixelsPerUnit, out float minX, out _, out _, out float maxY);
+            return new ScatterRules
+            {
+                Seed = Config.forestSeed, Count = Config.forestScatterCount, MinSpacing = Config.forestMinSpacing,
+                MinScale = Config.forestScatterMinScale, MaxScale = Config.forestScatterMaxScale, TreeHeight = Config.treeHeight,
+                TopLimit = maxY, LeftLimit = minX, FirstIndex = OldTrees
+            };
+        }
+
+        /// <summary>The corners of an area of WorldConfig (world units).</summary>
+        public static List<MapXY> Area(Vector2[] corners)
+        {
+            var area = new List<MapXY>();
+            if (corners != null) foreach (Vector2 c in corners) area.Add(new MapXY(c.x, c.y));
+            return area;
+        }
+
+        /// <summary>The signs of the sources (world, their feet) and the room in front of each that no tree stands in.</summary>
+        public List<AvoidBox> SignRooms()
+        {
+            var rooms = new List<AvoidBox>();
+            foreach (SourceDef source in VillageDefaults.Sources())
+            {
+                Vector3 foot = MapPoint(new Vector2(source.x, source.row));
+                rooms.Add(LandscapePlan.SignRoom(foot.x, foot.y, Config.forestSignRoom.x, Config.forestSignRoom.y, Config.forestSignRoom.z));
+            }
+            return rooms;
+        }
+
+        // More trees: random places in the area of the forest, the same every time (the seed), clear of the roads and of the signs.
+        void Scatter()
+        {
+            var others = new List<MapXY>();
+            foreach (ForestSpot old in Forest)
+            {
+                Vector3 p = MapPoint(new Vector2(old.X, old.Row));
+                others.Add(new MapXY(p.x, p.y));
+            }
+            List<AvoidSegment> roads = LandscapePlan.Roads(PathData ?? new MapPaths(), Config.forestPathClearance);
+            List<ScatterTree> added = ForestScatter.Generate(ScatterSettings(), Area(Config.forestArea), others, roads, SignRooms());
+            float ppu = Config.mapPixelsPerUnit;
+            for (int k = 0; k < added.Count; k++)
+            {
+                int index = OldTrees + k;
+                ForestSpot spot = ForestMath.Variation(index, added[k].X * ppu + mapWidth * 0.5f, mapHeight * 0.5f - added[k].Y * ppu);
+                spot.Scale = added[k].Scale;
+                Forest.Add(spot);
+            }
+        }
+
+        /// <summary>The copies of the flint mountains (world units) and the work point of the flint (in front of the flint copy).</summary>
+        public readonly List<MountainPlace> Mountains = new List<MountainPlace>();
+        public MapXY FlintWork { get; private set; }
+        public bool HasFlintWork { get; private set; }
+
+        void PlaceMountains()
+        {
+            Mountains.Clear();
+            HasFlintWork = false;
+            if (Config.mountains == null) return;
+            foreach (MountainSpot spot in Config.mountains) if (spot != null) Mountains.Add(spot.Place);
+            foreach (MountainPlace m in Mountains)
+            {
+                if (!m.Flint) continue;
+                FlintWork = MountainMath.WorkPoint(m, Config.mountainWidth, Config.flintWork.x, Config.flintWork.y, Config.flintWorkGap);
+                HasFlintWork = true;
+                break;
+            }
         }
 
         Vector2 houseSpot; // feet of the house (map pixels)
@@ -468,5 +563,204 @@ namespace BeaverTown
                                                cell.Width, 0, SpriteMeshType.FullRect);
             }
         }
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
+        // ---- development: what the scenarios ask about the forest and the mountains ----
+
+        /// <summary>How many trees stand inside the area of the forest (their feet).</summary>
+        public int DevTreesInArea()
+        {
+            List<MapXY> area = Area(Config.forestArea);
+            int count = 0;
+            foreach (ForestSpot tree in Forest)
+            {
+                Vector3 p = MapPoint(new Vector2(tree.X, tree.Row));
+                if (MapGeometry.InConvex(area, p.x, p.y)) count++;
+            }
+            return count;
+        }
+
+        /// <summary>The trees of the scatter: each stands in the area, keeps its distance, is clear of the roads and of the room in front of the signs, and its whole crown is inside the world (null = all right).</summary>
+        public string DevForestProblems()
+        {
+            if (Config == null) return "no config";
+            List<MapXY> area = Area(Config.forestArea);
+            ScatterRules rules = ScatterSettings();
+            List<AvoidSegment> roads = LandscapePlan.Roads(PathData ?? new MapPaths(), Config.forestPathClearance);
+            List<AvoidBox> rooms = SignRooms();
+            var feet = new List<MapXY>();
+            foreach (ForestSpot tree in Forest)
+            {
+                Vector3 p = MapPoint(new Vector2(tree.X, tree.Row));
+                feet.Add(new MapXY(p.x, p.y));
+            }
+            var problems = new List<string>();
+            if (WorkTree < 0 || WorkTree >= OldTrees) problems.Add("the work tree is not one of the old trees");
+            for (int k = OldTrees; k < Forest.Count; k++)
+            {
+                var others = new List<MapXY>(feet);
+                others.RemoveAt(k);
+                string why = ForestScatter.Reject(rules, area, others, roads, rooms, feet[k].X, feet[k].Y, Forest[k].Scale, Forest[k].Flip);
+                if (why != null) problems.Add("tree " + (k + 1) + " at (" + feet[k].X.ToString("0.00") + ", " + feet[k].Y.ToString("0.00") + "): " + why);
+            }
+            return problems.Count == 0 ? null : string.Join("; ", problems);
+        }
+
+        /// <summary>The copies of the mountains: MountainMath.Problems, and one obstacle of the NavMap for each (null = all right).</summary>
+        public string DevMountainProblems()
+        {
+            if (Config == null) return "no config";
+            Rect bounds = WorldBounds;
+            MountainMath.Silhouette silhouette = MountainSilhouette();
+            List<string> problems = MountainMath.Problems(Mountains, Area(Config.mountainArea), bounds.xMin, bounds.yMin, bounds.yMax, Config.mountainWidth, silhouette, Config.mountainSpill, Config.mountainLeftSpill, Config.mountainBottomSpill);
+            problems.AddRange(MountainMath.FlintProblems(Mountains, Config.mountainWidth, silhouette, Config.flintWork.x, Config.flintWork.y, Config.flintWorkGap));
+            if (silhouette != null)
+                for (int i = 0; i < Mountains.Count; i++)
+                    for (int j = i + 1; j < Mountains.Count; j++)
+                        if (MountainMath.PictureOverlap(Mountains[i], Mountains[j], Config.mountainWidth, silhouette) > Config.mountainMaxOverlap + 1e-4f) problems.Add("mountains " + (i + 1) + " and " + (j + 1) + " cover each other more than " + Config.mountainMaxOverlap);
+            int obstacles = DevMountainObstacles(), merged = MountainMath.MergeGrounds(Mountains, Config.mountainWidth, bounds.xMin, bounds.yMin).Count;
+            if (obstacles != merged) problems.Add(obstacles + " obstacles for " + merged + " rectangles of the grounds");
+            if (MountainPictures() != Mountains.Count) problems.Add(MountainPictures() + " pictures for " + Mountains.Count + " mountains");
+            return problems.Count == 0 ? null : string.Join("; ", problems);
+        }
+
+        /// <summary>How many obstacles of the NavMap are mountains (the union of the grounds, not one for each copy).</summary>
+        public int DevMountainObstacles()
+        {
+            int obstacles = 0;
+            if (Nav != null) foreach (NavObstacle o in Nav.Obstacles) if (o.Name == "a mountain") obstacles++;
+            return obstacles;
+        }
+
+        static MountainMath.Silhouette cachedSilhouette;
+
+        /// <summary>The solid pixels of the mountain picture (coarse), so that the overlap is measured on what is drawn, not on the rectangles (null if the picture cannot be read).</summary>
+        static MountainMath.Silhouette MountainSilhouette()
+        {
+            if (cachedSilhouette != null) return cachedSilhouette;
+            Texture2D texture = SmoothSprites.Load("flint_mountains");
+            byte[] alpha = SmoothSprites.Alpha(texture);
+            if (alpha == null) return null;
+            cachedSilhouette = MountainMath.Silhouette.FromAlpha(alpha, texture.width, texture.height, 20);
+            return cachedSilhouette;
+        }
+
+        /// <summary>The largest part of the smaller picture that another picture covers, in percent (the solid pixels count).</summary>
+        public string DevMountainOverlap()
+        {
+            MountainMath.Silhouette s = MountainSilhouette();
+            float most = 0f;
+            for (int i = 0; i < Mountains.Count; i++)
+                for (int j = i + 1; j < Mountains.Count; j++)
+                    most = Mathf.Max(most, MountainMath.PictureOverlap(Mountains[i], Mountains[j], Config.mountainWidth, s));
+            return Mathf.RoundToInt(most * 100f).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>The cells of the dev grid that the mountain area touches and the solid pixels cover by less than mountainMinCover of their area inside the area, "none" when every cell is full.</summary>
+        public string DevMountainEmptyCells()
+        {
+            Rect bounds = WorldBounds;
+            List<string> empty = MountainMath.ThinCells(Mountains, Area(Config.mountainArea), Config.mountainWidth, Config.devGridCell, bounds.xMin, bounds.yMax, MountainSilhouette(), Config.mountainMinCover);
+            return empty.Count == 0 ? "none" : string.Join(" ", empty);
+        }
+
+        static int MountainPictures()
+        {
+            int count = 0;
+            foreach (SpriteRenderer picture in SmoothVillage.MountainPictures) if (picture != null && picture.sprite != null) count++;
+            return count;
+        }
+
+        /// <summary>The mountains do not cover a piece of the paths of the map, the door of the Great Lodge or the work point of the tree (null = all right).</summary>
+        public string DevMountainsOnPaths()
+        {
+            var problems = new List<string>();
+            MapPaths data = PathData ?? new MapPaths();
+            var at = new Dictionary<string, PathNode>();
+            foreach (PathNode n in data.nodes) at[n.id] = n;
+            for (int i = 0; i < Mountains.Count; i++)
+            {
+                float[] r = MountainMath.Picture(Mountains[i], Config.mountainWidth);
+                foreach (PathEdge e in data.edges)
+                    if (at.TryGetValue(e.a ?? "", out PathNode a) && at.TryGetValue(e.b ?? "", out PathNode b) && MapGeometry.SegmentHitsRect(a.x, a.y, b.x, b.y, r[0], r[1], r[2], r[3]))
+                        problems.Add("mountain " + (i + 1) + " covers the piece " + e.a + "-" + e.b);
+                foreach (PathNode n in data.nodes)
+                    if (n.x >= r[0] && n.x <= r[2] && n.y >= r[1] && n.y <= r[3]) problems.Add("mountain " + (i + 1) + " covers the node " + n.id);
+                if (VillageVisuals.HasLodgeDoor)
+                {
+                    Vector3 door = VillageVisuals.LodgeDoor;
+                    if (door.x >= r[0] && door.x <= r[2] && door.y >= r[1] && door.y <= r[3]) problems.Add("mountain " + (i + 1) + " covers the door of the Great Lodge");
+                }
+                if (WorkTree >= 0)
+                {
+                    Vector3 tree = MapPoint(new Vector2(Forest[WorkTree].X, Forest[WorkTree].Row));
+                    if (tree.x >= r[0] && tree.x <= r[2] && tree.y >= r[1] && tree.y <= r[3]) problems.Add("mountain " + (i + 1) + " covers the work tree");
+                }
+            }
+            return problems.Count == 0 ? null : string.Join("; ", problems);
+        }
+
+        /// <summary>No piece of the paths of the map goes through the ground of a tree or of a mountain (with the margin of the ways) (null = all right).</summary>
+        public string DevPathsBlockedByLandscape()
+        {
+            if (Nav == null) return "no NavMap";
+            MapPaths data = PathData ?? new MapPaths();
+            var at = new Dictionary<string, PathNode>();
+            foreach (PathNode n in data.nodes) at[n.id] = n;
+            var problems = new List<string>();
+            foreach (PathEdge e in data.edges)
+            {
+                if (!at.TryGetValue(e.a ?? "", out PathNode a) || !at.TryGetValue(e.b ?? "", out PathNode b)) continue;
+                NavPoint pa = ToMap(new Vector3(a.x, a.y, 0f)), pb = ToMap(new Vector3(b.x, b.y, 0f));
+                int steps = Mathf.CeilToInt(pa.DistanceTo(pb) / 2f);
+                foreach (NavObstacle o in Nav.Obstacles)
+                {
+                    if (o.Name != "a tree trunk" && o.Name != "a mountain") continue;
+                    for (int s = 0; s <= steps; s++)
+                    {
+                        float f = steps == 0 ? 0f : (float)s / steps;
+                        if (!o.Contains(pa.X + (pb.X - pa.X) * f, pa.Y + (pb.Y - pa.Y) * f, Config.obstacleMargin)) continue;
+                        problems.Add("the piece " + e.a + "-" + e.b + " goes through " + o.Name + " at map (" + o.X.ToString("0") + ", " + o.Y.ToString("0") + ")");
+                        break;
+                    }
+                }
+            }
+            return problems.Count == 0 ? null : string.Join("; ", problems);
+        }
+
+        /// <summary>The work point of the flint: where it is, and what is wrong with it (it stands in front of the ground of the flint copy, on dry land, in no obstacle, under the picture) (null = all right).</summary>
+        public string DevFlintWorkProblems()
+        {
+            if (!HasFlintWork) return "no flint copy";
+            MountainPlace flint = Mountains.Find(m => m.Flint);
+            float[] ground = MountainMath.Ground(flint, Config.mountainWidth), picture = MountainMath.Picture(flint, Config.mountainWidth);
+            var problems = new List<string>();
+            if (FlintWork.Y >= ground[1]) problems.Add("the work point is not in front of the ground");
+            if (FlintWork.X < picture[0] || FlintWork.X > picture[2]) problems.Add("the work point is outside the width of the picture");
+            if (FlintWork.Y < WorldBounds.yMin) problems.Add("the work point is outside the world");
+            NavPoint p = ToMap(new Vector3(FlintWork.X, FlintWork.Y, 0f));
+            string trouble = Nav != null ? Nav.Trouble(p.X, p.Y) : null;
+            if (trouble != null) problems.Add("the work point is " + trouble);
+            return problems.Count == 0 ? null : string.Join("; ", problems);
+        }
+
+        /// <summary>The cells of the dev grid that the ground of the flint copy touches, like "A9 B9".</summary>
+        public string DevFlintCells()
+        {
+            MountainPlace flint = Mountains.Find(m => m.Flint);
+            if (!HasFlintWork) return "none";
+            Rect bounds = WorldBounds;
+            float[] g = MountainMath.Ground(flint, Config.mountainWidth);
+            float cell = Config.devGridCell;
+            var names = new List<string>();
+            for (float y = g[1] + 0.001f; y <= g[3]; y += 0.05f)
+                for (float x = g[0] + 0.001f; x <= g[2]; x += 0.05f)
+                {
+                    string name = MountainMath.CellOf(x, y, cell, bounds.xMin, bounds.yMax);
+                    if (!names.Contains(name)) names.Add(name);
+                }
+            names.Sort(StringComparer.Ordinal);
+            return string.Join(" ", names);
+        }
+#endif
     }
 }

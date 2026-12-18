@@ -62,7 +62,7 @@ $balance = Join-Path $game 'Data\GameBalance.asset'
 $config = Join-Path $game 'Resources\WorldConfig.asset'
 
 # 1) core: saves, trips, bridges, market, orders, world layout
-$core = 'BridgeLogic BuildingLogic ResourceWallet TripLogic TripModel SaveData SaveCodec SaveFile MiniJson Village SaveSeal TrustedClock ConnectionGate RewardedAds AdLayout OrderModel OrderBoard XpLogic DevView ScenarioScript ScenarioRunner TaskSlotLogic MarketLogic ResourceSources DevGridMath ConstructionMath NumberFormatter TimeFormatter GameBalanceData WorldMapMath CameraPanLogic DustMath SpriteSheetMath EffectsMath SpriteCuts AnimalMath RiverBanks WorldOrder ForestMath UiMath Texts Navigation Readability BeaverPaths'.Split(' ')
+$core = 'BridgeLogic BuildingLogic ResourceWallet TripLogic TripModel SaveData SaveCodec SaveFile MiniJson Village SaveSeal TrustedClock ConnectionGate RewardedAds AdLayout OrderModel OrderBoard XpLogic DevView ScenarioScript ScenarioRunner TaskSlotLogic MarketLogic ResourceSources DevGridMath ConstructionMath NumberFormatter TimeFormatter GameBalanceData WorldMapMath CameraPanLogic DustMath SpriteSheetMath EffectsMath SpriteCuts AnimalMath RiverBanks WorldOrder ForestMath UiMath Texts Navigation Readability BeaverPaths MountainMath'.Split(' ')
 $sources = @()
 foreach ($f in $core) { $sources += "$scripts\$f.cs" }
 # The tests need one resource that the game does not have (to check that new ones work).

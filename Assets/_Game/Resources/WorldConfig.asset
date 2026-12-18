@@ -33,6 +33,7 @@ MonoBehaviour:
   bridgeWidthTolerance: 0.08
   minBridgeSpacing: 230
   minZoom: 0.4
+  farMinZoom: 0.2
   walkSpeedMultiplier: 0.6
   houseFootprintWidth: 200
   houseFootprintDepth: 70
@@ -62,6 +63,305 @@ MonoBehaviour:
   - {x: -330, y: 500}
   treeWaterMargin: 60
   forestLeftMargin: 0.04
+  forestArea:
+  - {x: -23.04, y: 5.12}
+  - {x: -14, y: 5.12}
+  - {x: -16, y: -6}
+  - {x: -23.04, y: -8}
+  forestSeed: 18
+  forestScatterCount: 36
+  forestMinSpacing: 1
+  forestScatterMinScale: 0.8
+  forestScatterMaxScale: 1.2
+  forestPathClearance: 0.85
+  forestSignRoom: {x: 1.8, y: 2.5, z: 0.3}
+  mountainArea:
+  - {x: -23.04, y: -8}
+  - {x: -16, y: -8}
+  - {x: -14, y: -15.36}
+  - {x: -23.04, y: -15.36}
+  mountainWidth: 1.35
+  mountainSpill: 1.5
+  mountainLeftSpill: 1.5
+  mountainBottomSpill: 0.25
+  mountainMinCover: 0.95
+  mountainMaxOverlap: 0.75
+  mountainMaxGroundOverlap: 0.9
+  flintWork: {x: 0.66, y: 0}
+  flintWorkGap: 0.3
+  mountains:
+  - foot: {x: -19.68, y: -8.82}
+    scale: 2.183
+    flip: 1
+    flint: 0
+  - foot: {x: -21.39, y: -8.83}
+    scale: 2.029
+    flip: 0
+    flint: 0
+  - foot: {x: -17.56, y: -8.83}
+    scale: 2.215
+    flip: 1
+    flint: 0
+  - foot: {x: -17.43, y: -9.44}
+    scale: 2.167
+    flip: 1
+    flint: 0
+  - foot: {x: -19.62, y: -9.48}
+    scale: 2.201
+    flip: 1
+    flint: 0
+  - foot: {x: -23.04, y: -9.62}
+    scale: 2.192
+    flip: 0
+    flint: 0
+  - foot: {x: -21.47, y: -9.69}
+    scale: 2.165
+    flip: 0
+    flint: 0
+  - foot: {x: -15.76, y: -9.89}
+    scale: 2.115
+    flip: 1
+    flint: 0
+  - foot: {x: -18.69, y: -9.96}
+    scale: 1.871
+    flip: 0
+    flint: 0
+  - foot: {x: -17.67, y: -9.98}
+    scale: 2.028
+    flip: 1
+    flint: 0
+  - foot: {x: -21.47, y: -10.43}
+    scale: 2.207
+    flip: 1
+    flint: 0
+  - foot: {x: -17.01, y: -10.43}
+    scale: 2.036
+    flip: 1
+    flint: 0
+  - foot: {x: -19.85, y: -10.47}
+    scale: 1.911
+    flip: 0
+    flint: 0
+  - foot: {x: -15.49, y: -10.53}
+    scale: 1.439
+    flip: 0
+    flint: 0
+  - foot: {x: -18.48, y: -10.64}
+    scale: 2.118
+    flip: 1
+    flint: 0
+  - foot: {x: -22.91, y: -10.75}
+    scale: 2.156
+    flip: 0
+    flint: 0
+  - foot: {x: -20.47, y: -10.78}
+    scale: 1.157
+    flip: 0
+    flint: 0
+  - foot: {x: -16.86, y: -10.97}
+    scale: 2.059
+    flip: 0
+    flint: 0
+  - foot: {x: -18.62, y: -11.23}
+    scale: 2.162
+    flip: 1
+    flint: 0
+  - foot: {x: -15.44, y: -11.25}
+    scale: 1.715
+    flip: 1
+    flint: 0
+  - foot: {x: -19.65, y: -11.4}
+    scale: 2.12
+    flip: 1
+    flint: 0
+  - foot: {x: -21.52, y: -11.4}
+    scale: 2.25
+    flip: 0
+    flint: 1
+  - foot: {x: -17.11, y: -11.44}
+    scale: 1.92
+    flip: 0
+    flint: 0
+  - foot: {x: -20.95, y: -11.62}
+    scale: 0.495
+    flip: 1
+    flint: 0
+  - foot: {x: -16.32, y: -11.69}
+    scale: 1.619
+    flip: 1
+    flint: 0
+  - foot: {x: -18.18, y: -11.77}
+    scale: 2.211
+    flip: 1
+    flint: 0
+  - foot: {x: -22.76, y: -11.89}
+    scale: 1.723
+    flip: 1
+    flint: 0
+  - foot: {x: -20.06, y: -11.94}
+    scale: 1.314
+    flip: 1
+    flint: 0
+  - foot: {x: -19.93, y: -12.15}
+    scale: 0.99
+    flip: 1
+    flint: 0
+  - foot: {x: -22.22, y: -12.21}
+    scale: 1.087
+    flip: 0
+    flint: 0
+  - foot: {x: -18.61, y: -12.26}
+    scale: 1.797
+    flip: 0
+    flint: 0
+  - foot: {x: -17.45, y: -12.39}
+    scale: 1.856
+    flip: 0
+    flint: 0
+  - foot: {x: -16.34, y: -12.51}
+    scale: 1.903
+    flip: 1
+    flint: 0
+  - foot: {x: -19.23, y: -12.6}
+    scale: 1.577
+    flip: 1
+    flint: 0
+  - foot: {x: -21.67, y: -12.67}
+    scale: 1.839
+    flip: 0
+    flint: 0
+  - foot: {x: -15.24, y: -12.85}
+    scale: 1.994
+    flip: 0
+    flint: 0
+  - foot: {x: -18.16, y: -12.91}
+    scale: 1.965
+    flip: 0
+    flint: 0
+  - foot: {x: -16.81, y: -13.01}
+    scale: 1.674
+    flip: 1
+    flint: 0
+  - foot: {x: -20.03, y: -13.21}
+    scale: 2.146
+    flip: 0
+    flint: 0
+  - foot: {x: -21.73, y: -13.46}
+    scale: 1.908
+    flip: 1
+    flint: 0
+  - foot: {x: -16.09, y: -13.46}
+    scale: 1.951
+    flip: 0
+    flint: 0
+  - foot: {x: -18.8, y: -13.52}
+    scale: 1.886
+    flip: 1
+    flint: 0
+  - foot: {x: -23.05, y: -13.53}
+    scale: 2.048
+    flip: 0
+    flint: 0
+  - foot: {x: -17.46, y: -13.65}
+    scale: 1.89
+    flip: 0
+    flint: 0
+  - foot: {x: -20.66, y: -13.73}
+    scale: 1.873
+    flip: 1
+    flint: 0
+  - foot: {x: -14.76, y: -13.98}
+    scale: 2.017
+    flip: 0
+    flint: 0
+  - foot: {x: -16.59, y: -14.01}
+    scale: 2.069
+    flip: 1
+    flint: 0
+  - foot: {x: -21.62, y: -14.04}
+    scale: 1.874
+    flip: 1
+    flint: 0
+  - foot: {x: -19.73, y: -14.13}
+    scale: 1.904
+    flip: 0
+    flint: 0
+  - foot: {x: -18.07, y: -14.2}
+    scale: 2.098
+    flip: 1
+    flint: 0
+  - foot: {x: -22.73, y: -14.24}
+    scale: 1.388
+    flip: 0
+    flint: 0
+  - foot: {x: -15.65, y: -14.25}
+    scale: 1.68
+    flip: 0
+    flint: 0
+  - foot: {x: -16.85, y: -14.37}
+    scale: 1.346
+    flip: 0
+    flint: 0
+  - foot: {x: -21.81, y: -14.51}
+    scale: 1.68
+    flip: 1
+    flint: 0
+  - foot: {x: -17.76, y: -14.73}
+    scale: 1.944
+    flip: 0
+    flint: 0
+  - foot: {x: -18.88, y: -14.73}
+    scale: 1.705
+    flip: 1
+    flint: 0
+  - foot: {x: -20.7, y: -14.8}
+    scale: 2.148
+    flip: 0
+    flint: 0
+  - foot: {x: -15.7, y: -14.94}
+    scale: 1.986
+    flip: 0
+    flint: 0
+  - foot: {x: -21.64, y: -15.27}
+    scale: 2.005
+    flip: 0
+    flint: 0
+  - foot: {x: -18.26, y: -15.28}
+    scale: 1.652
+    flip: 1
+    flint: 0
+  - foot: {x: -16.9, y: -15.32}
+    scale: 2.148
+    flip: 1
+    flint: 0
+  - foot: {x: -20.61, y: -15.33}
+    scale: 1.711
+    flip: 1
+    flint: 0
+  - foot: {x: -15.42, y: -15.33}
+    scale: 1.108
+    flip: 1
+    flint: 0
+  - foot: {x: -19.4, y: -15.35}
+    scale: 2.051
+    flip: 1
+    flint: 0
+  - foot: {x: -22.69, y: -15.47}
+    scale: 2.163
+    flip: 1
+    flint: 0
+  - foot: {x: -14.39, y: -15.6}
+    scale: 2.159
+    flip: 1
+    flint: 0
+  - foot: {x: -17.36, y: -15.6}
+    scale: 2.083
+    flip: 0
+    flint: 0
+  - foot: {x: -20.98, y: -15.6}
+    scale: 1.736
+    flip: 1
+    flint: 0
   treeRow: 700
   treeBankGap: 40
   houseRow: 640

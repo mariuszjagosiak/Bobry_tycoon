@@ -17,6 +17,7 @@ namespace BeaverTown
 
             float houseHeight = (float)(config.houseHeightInBeavers * SpriteSheetMath.BeaverHeight);
             SwapTree(config);
+            PlantMountains(config, world);
             BeaverHouse house = BeaverHouse.Build(world.World, world.HousePosition, houseHeight, config.house);
             if (house != null)
             {
@@ -72,6 +73,33 @@ namespace BeaverTown
             BeaverSpriteAnimator axe = beaver != null ? beaver.GetComponentInChildren<BeaverSpriteAnimator>(true) : null;
             if (axe != null) axe.AxeHit += effects.Hit;
             PlantDecorTrees(config, tree.transform.parent, picture.sprite, alpha);
+        }
+
+        /// <summary>The copies of the flint mountains that were made (the dev checks and the scenarios look at them).</summary>
+        public static readonly System.Collections.Generic.List<SpriteRenderer> MountainPictures = new System.Collections.Generic.List<SpriteRenderer>();
+
+        // The flint mountains: one picture, many copies (size, mirroring, place from WorldConfig.mountains). Sorted by the feet like every object of the map; no tap, no work yet.
+        static void PlantMountains(WorldConfig config, SmoothWorld world)
+        {
+            MountainPictures.Clear();
+            Texture2D texture = SmoothSprites.Load("flint_mountains");
+            byte[] alpha = SmoothSprites.Alpha(texture);
+            if (alpha == null || world.Mountains.Count == 0) return;
+            // The picture is already cut to what is drawn (its aspect is MountainMath.Aspect); the middle of its bottom is the foot.
+            Sprite sprite = SmoothSprites.Cut(texture, new Rect(0f, 0f, texture.width, texture.height), new Vector2(0.5f, 0f), texture.width / Mathf.Max(0.5f, config.mountainWidth));
+            var parent = new GameObject("FlintMountains").transform;
+            parent.SetParent(world.World, false);
+            for (int i = 0; i < world.Mountains.Count; i++)
+            {
+                MountainPlace m = world.Mountains[i];
+                var go = new GameObject(m.Flint ? "FlintMountainSource" : "FlintMountain" + i);
+                go.transform.SetParent(parent, false);
+                go.transform.position = new Vector3(m.X, m.Y, 0f);
+                SpriteRenderer picture = ShapeFactory.Create("MountainSprite", go.transform, sprite, Color.white, Vector2.zero, new Vector2(m.Scale, m.Scale), 2);
+                picture.flipX = m.Flip;
+                MountainPictures.Add(picture);
+                DepthSorted.Add(go);
+            }
         }
 
         // The other trees of the forest: the same picture, each a bit different. A tap on any of them opens the same window.

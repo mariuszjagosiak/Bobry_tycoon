@@ -22,6 +22,32 @@ namespace BeaverTown
         public float treeHouseOverlap = 0.15f;
     }
 
+    /// <summary>One copy of the flint mountains (WorldConfig.mountains): the foot in world units, the size, mirroring, and whether it is the flint source.</summary>
+    [System.Serializable]
+    public class MountainSpot
+    {
+        [Tooltip("The middle of the bottom of the picture (world units).")]
+        public Vector2 foot;
+        [Tooltip("1 = mountainWidth wide.")]
+        [Range(0.3f, 3f)] public float scale = 1f;
+        [Tooltip("Mirrored left to right.")]
+        public bool flip;
+        [Tooltip("The flint source: the biggest copy, not mirrored (its dark vein is on the right).")]
+        public bool flint;
+
+        public MountainSpot() { }
+
+        public MountainSpot(float x, float y, float scale, bool flip, bool flint)
+        {
+            foot = new Vector2(x, y);
+            this.scale = scale;
+            this.flip = flip;
+            this.flint = flint;
+        }
+
+        public MountainPlace Place => new MountainPlace { X = foot.x, Y = foot.y, Scale = scale, Flip = flip, Flint = flint };
+    }
+
     /// <summary>
     /// The settings of the big world. The asset is Assets/_Game/Resources/WorldConfig; select it and change the
     /// numbers in the Inspector (they are read when Play starts). Positions are pixels of map_background.png,
@@ -75,7 +101,10 @@ namespace BeaverTown
         [Min(0f)] public float minBridgeSpacing = 230f;
 
         [Header("Zoom (1 = the view of 10 x 5.6 units; smaller shows more)")]
+        [Tooltip("Farther out than this the writings that grow and shrink with the map (names, signs, the fog) are hidden; the other texts keep their size on the screen. Also the zoom of the old limit.")]
         [Range(0.1f, 1f)] public float minZoom = 0.4f;
+        [Tooltip("The farthest the camera may go: it can show the whole world at once (the width of the world on a phone), but never farther than this.")]
+        [Range(0.05f, 1f)] public float farMinZoom = 0.2f;
         [Tooltip("Farther out than this the numbers over the working beavers are hidden.")]
         [Range(0.3f, 1f)] public float smallLabelsMinZoom = 0.55f;
         [Range(1f, 4f)] public float maxZoom = 2f;
@@ -97,6 +126,71 @@ namespace BeaverTown
         [Min(0f)] public float treeWaterMargin = 60f;
         [Tooltip("The forest (moved as a whole) starts this far from the left edge of the world (part of the map width).")]
         [Min(0f)] public float forestLeftMargin = 0.04f;
+
+        [Header("Forest scatter (WORLD units, y up; the dev grid cell is 2 units: A1 is the top left corner of the world)")]
+        [Tooltip("The corners of the area of the forest (a convex polygon): A1, E1, D6, A7 of the dev grid. The feet of the new trees stand inside it.")]
+        public Vector2[] forestArea = { new Vector2(-23.04f, 5.12f), new Vector2(-14f, 5.12f), new Vector2(-16f, -6f), new Vector2(-23.04f, -8f) };
+        [Tooltip("The seed of the random places: the same forest every time.")]
+        public int forestSeed = 18;
+        [Tooltip("How many trees are added to the ones of forestTrees (fewer if the area is full).")]
+        [Min(0)] public int forestScatterCount = 36;
+        [Tooltip("The feet of two trees are at least this far apart (world units).")]
+        [Min(0.1f)] public float forestMinSpacing = 1.0f;
+        [Range(0.5f, 1.5f)] public float forestScatterMinScale = 0.8f;
+        [Range(0.5f, 1.5f)] public float forestScatterMaxScale = 1.2f;
+        [Tooltip("No tree foot closer than this to a piece of the paths of GameBalance.mapPaths (world units).")]
+        [Min(0f)] public float forestPathClearance = 0.85f;
+        [Tooltip("The room in front of the sign of a source where no tree stands, so no crown hides it: half the width, the depth in front of the foot of the sign, the height over it (world units).")]
+        public Vector3 forestSignRoom = new Vector3(1.8f, 2.5f, 0.3f);
+
+        [Header("Flint mountains (WORLD units, y up)")]
+        [Tooltip("The corners of the area of the mountains (a quadrilateral): A8, D8, E11, A11 of the dev grid. The ground of every copy stands inside it.")]
+        public Vector2[] mountainArea = { new Vector2(-23.04f, -8f), new Vector2(-16f, -8f), new Vector2(-14f, -15.36f), new Vector2(-23.04f, -15.36f) };
+        [Tooltip("The ground of a copy may stand this much outside the area to the right (world units; at most half of its width).")]
+        [Min(0f)] public float mountainSpill = 1.5f;
+        [Tooltip("A copy at the left edge of the world may reach this far beyond it (the camera never shows what is beyond the edge).")]
+        [Min(0f)] public float mountainLeftSpill = 1.5f;
+        [Tooltip("A copy at the bottom of the world may reach this far under it: the foot of the picture is ragged, so its lowest part is empty (world units).")]
+        [Min(0f)] public float mountainBottomSpill = 0.25f;
+        [Tooltip("Every cell of the dev grid that the area touches must be covered by solid pixels of the mountains at least by this part of its area inside the area.")]
+        [Range(0f, 1f)] public float mountainMinCover = 0.95f;
+        [Tooltip("Two pictures may cover at most this part of the smaller one (solid pixels, mirroring counted).")]
+        [Range(0f, 1f)] public float mountainMaxOverlap = 0.75f;
+        [Tooltip("Two grounds (the lower halves, the obstacles) may cover at most this part of the smaller one.")]
+        [Range(0f, 1f)] public float mountainMaxGroundOverlap = 0.9f;
+        [Tooltip("The width of a copy of scale 1 (world units); its height follows the picture.")]
+        [Min(0.5f)] public float mountainWidth = 1.35f;
+        [Tooltip("Where beavers will stand to take flint, as parts of the picture of the flint copy: x from the left (the picture is mirrored, this is not), y up from the bottom.")]
+        public Vector2 flintWork = new Vector2(0.66f, 0f);
+        [Tooltip("The work point stands this far in front of the foot of the flint copy (down the screen, world units).")]
+        [Min(0f)] public float flintWorkGap = 0.3f;
+        [Tooltip("The copies: the foot, the size, mirroring. The flint one (exactly one, not mirrored, the biggest) is the place of the flint source.")]
+        public MountainSpot[] mountains =
+        {
+            new MountainSpot(-19.68f, -8.82f, 2.183f, true, false), new MountainSpot(-21.39f, -8.83f, 2.029f, false, false), new MountainSpot(-17.56f, -8.83f, 2.215f, true, false),
+            new MountainSpot(-17.43f, -9.44f, 2.167f, true, false), new MountainSpot(-19.62f, -9.48f, 2.201f, true, false), new MountainSpot(-23.04f, -9.62f, 2.192f, false, false),
+            new MountainSpot(-21.47f, -9.69f, 2.165f, false, false), new MountainSpot(-15.76f, -9.89f, 2.115f, true, false), new MountainSpot(-18.69f, -9.96f, 1.871f, false, false),
+            new MountainSpot(-17.67f, -9.98f, 2.028f, true, false), new MountainSpot(-21.47f, -10.43f, 2.207f, true, false), new MountainSpot(-17.01f, -10.43f, 2.036f, true, false),
+            new MountainSpot(-19.85f, -10.47f, 1.911f, false, false), new MountainSpot(-15.49f, -10.53f, 1.439f, false, false), new MountainSpot(-18.48f, -10.64f, 2.118f, true, false),
+            new MountainSpot(-22.91f, -10.75f, 2.156f, false, false), new MountainSpot(-20.47f, -10.78f, 1.157f, false, false), new MountainSpot(-16.86f, -10.97f, 2.059f, false, false),
+            new MountainSpot(-18.62f, -11.23f, 2.162f, true, false), new MountainSpot(-15.44f, -11.25f, 1.715f, true, false), new MountainSpot(-19.65f, -11.4f, 2.12f, true, false),
+            new MountainSpot(-21.52f, -11.4f, 2.25f, false, true), new MountainSpot(-17.11f, -11.44f, 1.92f, false, false), new MountainSpot(-20.95f, -11.62f, 0.495f, true, false),
+            new MountainSpot(-16.32f, -11.69f, 1.619f, true, false), new MountainSpot(-18.18f, -11.77f, 2.211f, true, false), new MountainSpot(-22.76f, -11.89f, 1.723f, true, false),
+            new MountainSpot(-20.06f, -11.94f, 1.314f, true, false), new MountainSpot(-19.93f, -12.15f, 0.99f, true, false), new MountainSpot(-22.22f, -12.21f, 1.087f, false, false),
+            new MountainSpot(-18.61f, -12.26f, 1.797f, false, false), new MountainSpot(-17.45f, -12.39f, 1.856f, false, false), new MountainSpot(-16.34f, -12.51f, 1.903f, true, false),
+            new MountainSpot(-19.23f, -12.6f, 1.577f, true, false), new MountainSpot(-21.67f, -12.67f, 1.839f, false, false), new MountainSpot(-15.24f, -12.85f, 1.994f, false, false),
+            new MountainSpot(-18.16f, -12.91f, 1.965f, false, false), new MountainSpot(-16.81f, -13.01f, 1.674f, true, false), new MountainSpot(-20.03f, -13.21f, 2.146f, false, false),
+            new MountainSpot(-21.73f, -13.46f, 1.908f, true, false), new MountainSpot(-16.09f, -13.46f, 1.951f, false, false), new MountainSpot(-18.8f, -13.52f, 1.886f, true, false),
+            new MountainSpot(-23.05f, -13.53f, 2.048f, false, false), new MountainSpot(-17.46f, -13.65f, 1.89f, false, false), new MountainSpot(-20.66f, -13.73f, 1.873f, true, false),
+            new MountainSpot(-14.76f, -13.98f, 2.017f, false, false), new MountainSpot(-16.59f, -14.01f, 2.069f, true, false), new MountainSpot(-21.62f, -14.04f, 1.874f, true, false),
+            new MountainSpot(-19.73f, -14.13f, 1.904f, false, false), new MountainSpot(-18.07f, -14.2f, 2.098f, true, false), new MountainSpot(-22.73f, -14.24f, 1.388f, false, false),
+            new MountainSpot(-15.65f, -14.25f, 1.68f, false, false), new MountainSpot(-16.85f, -14.37f, 1.346f, false, false), new MountainSpot(-21.81f, -14.51f, 1.68f, true, false),
+            new MountainSpot(-17.76f, -14.73f, 1.944f, false, false), new MountainSpot(-18.88f, -14.73f, 1.705f, true, false), new MountainSpot(-20.7f, -14.8f, 2.148f, false, false),
+            new MountainSpot(-15.7f, -14.94f, 1.986f, false, false), new MountainSpot(-21.64f, -15.27f, 2.005f, false, false), new MountainSpot(-18.26f, -15.28f, 1.652f, true, false),
+            new MountainSpot(-16.9f, -15.32f, 2.148f, true, false), new MountainSpot(-20.61f, -15.33f, 1.711f, true, false), new MountainSpot(-15.42f, -15.33f, 1.108f, true, false),
+            new MountainSpot(-19.4f, -15.35f, 2.051f, true, false), new MountainSpot(-22.69f, -15.47f, 2.163f, true, false), new MountainSpot(-14.39f, -15.6f, 2.159f, true, false),
+            new MountainSpot(-17.36f, -15.6f, 2.083f, false, false), new MountainSpot(-20.98f, -15.6f, 1.736f, true, false)
+        };
 
         [Header("Village on the left bank (map pixels)")]
         [Tooltip("Not used since the forest (forestTrees says where the trees are).")]

@@ -365,7 +365,7 @@ namespace BeaverTown
             nextSlow = Time.unscaledTime + 1f;
             CheckBridges(world, cam, settings);
             CheckTrees(world, cam, settings);
-            if (!wideView) CheckTexts(world, cam);
+            if (!wideView) CheckTexts(world, cam); // far out (the whole-map view) the scenario asks "far small texts" instead
             Flush();
         }
 
@@ -626,6 +626,44 @@ namespace BeaverTown
         }
 
         // f) the texts
+        /// <summary>Scenarios: how many texts that are drawn and on the screen are smaller than the smallest size now (a text that shrinks with the map is allowed to be as much smaller as the map is, far out). It must be 0.</summary>
+        public int DevSmallTexts()
+        {
+            SmoothWorld world = SmoothWorld.Instance;
+            Camera cam = Camera.main;
+            if (world == null || cam == null) return 0;
+            CameraPanner zoomer = FindAnyObjectByType<CameraPanner>();
+            float min = DevChecks.MinPixels(UiSkin.MinTextPixels, Screen.width, Screen.height);
+            float minInWorld = DevChecks.MinWorldPixels(UiSkin.MinTextPixels, Screen.width, Screen.height);
+            var screen = new ScreenBox(0f, 0f, Screen.width, Screen.height);
+            int count = 0;
+            foreach (TMP_Text text in FindObjectsByType<TMP_Text>())
+            {
+                if (!text.isActiveAndEnabled || string.IsNullOrEmpty(text.text) || text.color.a < 0.05f) continue;
+                Canvas canvas = text.canvas;
+                if (canvas == null || !canvas.enabled || canvas.transform.IsChildOf(transform)) continue;
+                bool inWorld = canvas.renderMode == RenderMode.WorldSpace;
+                Transform t = text.transform;
+                Bounds b = text.textBounds;
+                if (b.size.x <= 0f || b.size.y <= 0f) continue;
+                Vector3 foot = t.TransformPoint(Vector3.zero), head = t.TransformPoint(new Vector3(0f, text.fontSize, 0f));
+                Vector3 low = t.TransformPoint(b.min), high = t.TransformPoint(b.max);
+                if (inWorld)
+                {
+                    foot = cam.WorldToScreenPoint(foot);
+                    head = cam.WorldToScreenPoint(head);
+                    low = cam.WorldToScreenPoint(low);
+                    high = cam.WorldToScreenPoint(high);
+                }
+                if (!new ScreenBox(low.x, low.y, high.x - low.x, high.y - low.y).Overlaps(screen)) continue;
+                float need = t.name.StartsWith("BridgeStatus") ? world.Config.minWorldLabelPixels - 0.5f : inWorld ? minInWorld : min;
+                if (inWorld && zoomer != null && zoomer.Zoom < world.Config.minZoom - 0.001f && text.GetComponentInParent<KeepScreenSize>() == null && !t.name.StartsWith("BridgeStatus"))
+                    need = Mathf.Max(world.Config.minWorldLabelPixels - 0.5f, need * Mathf.Min(1f, zoomer.Zoom / world.Config.minZoom));
+                if (Mathf.Abs(head.y - foot.y) < need - 0.5f) count++;
+            }
+            return count;
+        }
+
         void CheckTexts(SmoothWorld world, Camera cam)
         {
             var screen = new ScreenBox(0f, 0f, Screen.width, Screen.height);

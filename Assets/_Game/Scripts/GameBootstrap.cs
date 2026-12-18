@@ -44,7 +44,9 @@ namespace BeaverTown
 
             // The smooth art, before the session makes its own beavers.
             gameObject.AddComponent<SmoothArtSwapper>().Apply();
-            gameObject.AddComponent<SmoothWorld>().Build();
+            var smoothWorld = gameObject.AddComponent<SmoothWorld>();
+            smoothWorld.PathData = balance.mapPaths; // the trees of the forest keep clear of these paths
+            smoothWorld.Build();
             gameObject.AddComponent<SmoothVillage>().Build();
 
             GameClock.Reset();

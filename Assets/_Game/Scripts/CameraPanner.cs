@@ -33,14 +33,14 @@ namespace BeaverTown
             Apply();
         }
 
-        /// <summary>minZoom, or more on a screen whose view would not fit into the world there.</summary>
+        /// <summary>The farthest zoom: the whole world in view at once (width on a phone), never farther than farMinZoom.</summary>
         public float MinZoom
         {
             get
             {
                 float half = SpriteSheetMath.OrthographicSize(view.pixelWidth, view.pixelHeight);
-                // The same far limit for the player and the dev view (the texts of the map stay at least 22 px at it): WorldConfig.minZoom.
-                return ZoomMath.Smallest(config.minZoom, half * view.aspect, half, world.width, world.height);
+                // The same far limit for the player and the dev view. Farther out than WorldConfig.minZoom the names of the map are hidden (WorldText.Far), the other texts keep their size on the screen.
+                return ZoomMath.Farthest(Mathf.Min(config.farMinZoom, config.minZoom), half * view.aspect, half, world.width, world.height);
             }
         }
 
@@ -162,6 +162,7 @@ namespace BeaverTown
         {
             view.orthographicSize = SpriteSheetMath.OrthographicSize(view.pixelWidth, view.pixelHeight) / zoom;
             KeepScreenSize.Factor = 1f / zoom;
+            WorldText.SetFar(zoom < config.minZoom - 0.001f);
         }
 
         void Apply()

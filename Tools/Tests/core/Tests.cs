@@ -89,6 +89,9 @@ static class Tests
         WillowTests.Run(args[1], args[3]);
         checks += WillowTests.checks;
         failed += WillowTests.failed;
+        LandscapeTests.Run(args[1], args[2], args[3]);
+        checks += LandscapeTests.checks;
+        failed += LandscapeTests.failed;
         ScenarioTests.Run(args[1]);
         checks += ScenarioTests.checks;
         failed += ScenarioTests.failed;

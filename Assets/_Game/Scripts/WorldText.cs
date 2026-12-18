@@ -52,7 +52,7 @@ namespace BeaverTown
             return text;
         }
 
-        class Entry { public Canvas canvas; public TMP_Text text; public float share; public Transform sign; public Renderer bubble; }
+        class Entry { public Canvas canvas; public TMP_Text text; public float share; public Transform sign; public Renderer bubble; public bool covered, farHide; }
         static readonly System.Collections.Generic.List<SpriteRenderer> pieces = new System.Collections.Generic.List<SpriteRenderer>();
         static readonly System.Collections.Generic.List<Entry> All = new System.Collections.Generic.List<Entry>();
         static readonly Vector3[] corners = new Vector3[8];
@@ -114,10 +114,24 @@ namespace BeaverTown
             return new ScreenBox(Mathf.Min(a.x, c.x), Mathf.Min(a.y, c.y), Mathf.Abs(c.x - a.x), Mathf.Abs(c.y - a.y));
         }
 
+        /// <summary>The camera is farther out than WorldConfig.minZoom: the names of the map are hidden (set by the camera).</summary>
+        public static bool Far { get; private set; }
+
+        public static void SetFar(bool far)
+        {
+            if (Far == far) return;
+            Far = far;
+            All.RemoveAll(e => e.canvas == null);
+            foreach (Entry e in All) Apply(e, e.covered);
+        }
+
         // The writing and the board of a sign hide and come back together; they never stand apart.
         static void Apply(Entry e, bool hide)
         {
-            if (e.canvas.enabled == hide) e.canvas.enabled = !hide;
+            e.covered = hide;
+            // Far out, the names and the fog (the writing that shrinks with the map and is no sign) are hidden: they would be too small to read. Signs and the lists keep to their own rule.
+            bool off = hide || (Far && e.farHide && e.sign == null && e.bubble == null);
+            if (e.canvas.enabled == off) e.canvas.enabled = !off;
             if (e.bubble != null && e.bubble.forceRenderingOff != hide) e.bubble.forceRenderingOff = hide;
             if (e.sign == null) return;
             e.sign.GetComponentsInChildren(true, pieces);
@@ -264,7 +278,7 @@ namespace BeaverTown
             text.text = startText;
 
             Sharpen(canvas);
-            All.Add(new Entry { canvas = canvas, text = text });
+            All.Add(new Entry { canvas = canvas, text = text, farHide = !screenSize && !name.StartsWith("BridgeStatus") });
             if (screenSize) go.AddComponent<KeepScreenSize>();
             return text;
         }

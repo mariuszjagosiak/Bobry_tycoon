@@ -103,6 +103,7 @@ namespace BeaverTown
                 case "pathnames off": DevView.PathNamesShown = false; return null;
                 case "toggle grid": Need<DevGrid>().Toggle(); return null;
                 case "zoom out": Need<CameraPanner>().DevZoom(0f); return null;
+                case "zoom to": Need<CameraPanner>().DevZoom((float)Number(a[0])); return null;
                 case "zoom in": Need<CameraPanner>().DevZoom(1.5f); return null;
                 case "screenshot": return "ok: " + driver.Capture(a[0]);
                 case "build bridge":
@@ -435,6 +436,25 @@ namespace BeaverTown
                     // Whether the lines are really drawn: on the Great Lodge screen the lines of the builders, on the map the lines of the map beavers.
                     return YesNo(DevView.PathsShown && (Need<VillageUI>().DevLodgeOpen ? Need<VillageUI>().DevPathsDrawn : Need<DevGrid>().PathsDrawn));
                 case "path names shown": return YesNo(DevView.PathNamesShown);
+                case "forest trees": return SmoothWorld.Instance.Forest.Count.ToString(CultureInfo.InvariantCulture);
+                case "forest old trees": return SmoothWorld.Instance.OldTrees.ToString(CultureInfo.InvariantCulture);
+                case "forest trees in area": return SmoothWorld.Instance.DevTreesInArea().ToString(CultureInfo.InvariantCulture);
+                case "forest problems": return SmoothWorld.Instance.DevForestProblems() ?? "none";
+                case "mountains": return SmoothWorld.Instance.Mountains.Count.ToString(CultureInfo.InvariantCulture);
+                case "mountain obstacles": return SmoothWorld.Instance.DevMountainObstacles().ToString(CultureInfo.InvariantCulture);
+                case "mountain rectangles": return MountainMath.MergeGrounds(SmoothWorld.Instance.Mountains, SmoothWorld.Instance.Config.mountainWidth, SmoothWorld.Instance.WorldBounds.xMin, SmoothWorld.Instance.WorldBounds.yMin).Count.ToString(CultureInfo.InvariantCulture);
+                case "mountain overlap": return SmoothWorld.Instance.DevMountainOverlap();
+                case "mountain empty cells": return SmoothWorld.Instance.DevMountainEmptyCells();
+                case "mountain problems": return SmoothWorld.Instance.DevMountainProblems() ?? "none";
+                case "mountains on paths": return SmoothWorld.Instance.DevMountainsOnPaths() ?? "none";
+                case "paths blocked by landscape": return SmoothWorld.Instance.DevPathsBlockedByLandscape() ?? "none";
+                case "flint work point problems": return SmoothWorld.Instance.DevFlintWorkProblems() ?? "none";
+                case "flint cells": return SmoothWorld.Instance.DevFlintCells();
+                case "far small texts": return Need<DevInspector>().DevSmallTexts().ToString(CultureInfo.InvariantCulture);
+                case "frame rate": return (1f / Mathf.Max(0.0001f, Time.smoothDeltaTime)).ToString("0", CultureInfo.InvariantCulture);
+                case "memory mb": return (UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() / 1048576L).ToString(CultureInfo.InvariantCulture);
+                case "zoom now": return Need<CameraPanner>().Zoom.ToString("0.000", CultureInfo.InvariantCulture);
+                case "far zoom": return YesNo(Need<CameraPanner>().DevFarthest && Need<CameraPanner>().Zoom < SmoothWorld.Instance.Config.minZoom);
                 case "map off graph worst": return VillageVisuals.DevMapOffGraphWorst(out _).ToString("0", CultureInfo.InvariantCulture);
                 case "map off graph report": { VillageVisuals.DevMapOffGraphWorst(out string report); return report; }
                 case "map route problems": return VillageVisuals.DevMapProblems();

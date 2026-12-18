@@ -17,6 +17,10 @@ expect bridge 2 level == 0
 expect quest active == first_crossing
 expect not quest done first_crossing
 expect not window open
+# The landscape is the same new game: the forest (11 old trees and the scatter of the seed), the 68 copies of the flint mountains, the start zoom (not the zoomed-out view of another scenario).
+expect forest trees == 45
+expect mountains == 68
+expect far zoom == no
 screenshot new_game
 show scenarios
 screenshot scenarios_panel_open
@@ -57,4 +61,8 @@ expect bridge 2 level == 0
 expect quest active == first_crossing
 expect not quest done first_crossing
 expect not window open
+# The landscape is the same new game: the forest (11 old trees and the scatter of the seed), the 68 copies of the flint mountains, the start zoom (not the zoomed-out view of another scenario).
+expect forest trees == 45
+expect mountains == 68
+expect far zoom == no
 screenshot new_game_again

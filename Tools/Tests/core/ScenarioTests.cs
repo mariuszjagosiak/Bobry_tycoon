@@ -632,7 +632,7 @@ static class ScenarioTests
     static void Files(string root)
     {
         string[] wanted = { "S00_reset_check", "S01_sources_window", "S02_expedition_and_save", "S03_level_and_dev_ui", "S04_regression_core", "S05_regression_plots_and_lodge",
-                            "S06_regression_market_storage_orders", "S07_regression_save_migration", "S08_quests", "S09_looks", "S10_lodge", "S11_color_space", "S12_lodge_stages", "S13_beaver_paths", "S14_doors", "S15_lodge_scale_speed", "S16_map_paths", "S17_beaver_facing" };
+                            "S06_regression_market_storage_orders", "S07_regression_save_migration", "S08_quests", "S09_looks", "S10_lodge", "S11_color_space", "S12_lodge_stages", "S13_beaver_paths", "S14_doors", "S15_lodge_scale_speed", "S16_map_paths", "S17_beaver_facing", "S18_mountains_forest" };
         foreach (string name in wanted)
         {
             string path = Path.Combine(Folder(root), name + ".txt");

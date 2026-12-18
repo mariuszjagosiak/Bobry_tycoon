@@ -1,0 +1,101 @@
+# The first landscape of Willow Bend: the flint mountains in the lower left corner (a quadrilateral A8 D8 E11 A11 of the dev grid: 68 copies, every cell of the area is covered by 95% by solid pixels, the slope along the diagonal D8-E11 is closed in rows like a mountain range, every cell has one, the biggest one in A9-B9 is the place of the flint, with its dark vein on the
+# right), the bigger forest in the upper left corner (a trapezoid A1 E1 D6 A7: the 11 old trees and the trees of a seed, all in WORLD units in WorldConfig) and a zoom that shows the whole world at once.
+# The mountains are obstacles for the NavMap with the lower half of the picture, so a beaver may walk behind them; nothing here changes how wood or flint are gathered. The forest keeps off the paths of the
+# beavers, the signs of the sources and the work points. Far out (farther than the old limit of 0.4) the names of the map are hidden, the other texts keep their size on the screen.
+reset save
+expect instant transitions
+expect paths shown == no
+add resource wood 300
+# The mountains: the data first.
+expect mountains == 68
+expect mountain problems == none
+# Every cell of the area A8 D8 E11 A11 is covered by at least 95% (the cells under that are listed), the pictures cover each other by at most 75%, and the NavMap has the union of the grounds, not a rectangle for each copy.
+expect mountain empty cells == none
+expect mountain overlap < 76
+expect mountain obstacles < 68
+expect mountain rectangles < 68
+expect mountains on paths == none
+expect paths blocked by landscape == none
+expect flint cells == "A9 B9"
+expect flint work point problems == none
+# The forest: 11 old trees, the scatter of the seed, all inside the trapezoid, not on a path, not in front of a sign.
+expect forest old trees == 11
+expect forest trees == 45
+expect forest trees in area == 45
+expect forest problems == none
+# Every walk of the map beavers is still found on the graph (to the tree, the signs, the bridges and the plots), never on the NavMap reserve.
+expect map route problems == none
+expect map routes have graph == yes
+expect map beaver path crosses obstacle == no
+# The whole world at once, with the grid: the zoom goes farther than the old limit, the names are hidden, the texts that keep their size on the screen are big enough.
+grid on
+zoom out
+wait 1
+expect far zoom == yes
+expect zoom now < 0.4
+expect zoom now >= 0.2
+expect whole map
+expect farthest view
+expect far small texts == 0
+# Speed and memory with the whole forest and all mountains drawn (the editor with the grid on is slower than a phone: these are floors only; the numbers of the first run are in the report of the run).
+expect frame rate >= 10
+expect memory mb < 3000
+expect grid shown
+expect grid fog overlaps == 0
+screenshot whole_world_with_grid
+# The mountains: the lower left corner, the grid shows the cells A8 to E11.
+zoom to 0.55
+camera at -19 -11
+wait 1
+expect far zoom == no
+screenshot mountains_with_grid
+expect mountain empty cells == none
+expect mountain overlap < 76
+grid off
+screenshot mountains
+# The upper left corner closer: the cells A8 and A9 (the flint copy with the vein on the right, the work point under it).
+grid on
+zoom to 1
+camera at -21 -10
+wait 1
+screenshot mountains_a8_a9_with_grid
+grid off
+screenshot mountains_a8_a9
+grid on
+# The forest: the upper left corner, the cells A1 to E7.
+zoom to 0.4
+camera at -19 0
+wait 1
+expect zoom now >= 0.399
+screenshot forest_with_grid
+grid off
+screenshot forest
+# The paths over the landscape: the way of the beavers to the tree runs between the new trees.
+paths on
+wait 2
+screenshot forest_with_paths
+paths off
+camera back
+# The old limits: the start zoom and the near limit are what they were.
+zoom to 0.57
+expect zoom now >= 0.569
+expect far zoom == no
+zoom in
+expect zoom now >= 1.49
+# An expedition to the tree through the forest and one to a source: out of the door of the Great Lodge, over the graph, home. Nothing used the reserve.
+zoom to 0.57
+set beavers 5
+tap tree
+send beavers 2
+expect trips running == 1
+wait 3
+expect beaver starts at lodge door == yes
+tap claypit
+send beavers 2
+wait 3
+expect map graph fallbacks == 0
+expect forest problems == none
+expect mountain problems == none
+screenshot expedition_with_the_new_forest
+grid off
+paths off

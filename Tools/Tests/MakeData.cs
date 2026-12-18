@@ -20,7 +20,7 @@ static class MakeData
         File.WriteAllBytes(Path.Combine(to, "map.bin"), rgb);
 
         foreach (string n in new[] { "tree", "house_closed", "house_open", "animal_mouse", "animal_squirrel",
-                                     "animal_hedgehog", "animal_hare", "resource_icons" })
+                                     "animal_hedgehog", "animal_hare", "resource_icons", "flint_mountains" })
             Alpha(art, to, n, n, true);
         for (int i = 1; i <= 5; i++) Alpha(art, to, "bridge_" + i, "bridge" + i, false);
         foreach (string side in new[] { "side", "front", "back" })
