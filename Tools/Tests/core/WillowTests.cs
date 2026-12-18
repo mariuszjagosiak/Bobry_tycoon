@@ -21,6 +21,7 @@ static class WillowTests
     public static void Run(string asset, string config)
     {
         GreatLodgePlace(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(asset)))), config);
+        DoorPictures(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(asset)))));
         MapSigns(asset, config);
         TwoQuests();
         Migration();
@@ -437,7 +438,7 @@ static class WillowTests
     static void BuilderRoutes()
     {
         var paths = new LodgePaths();
-        LodgePlace[] buildings = LodgeLayout.Buildings(), signs = LodgeLayout.Signs(), burrows = LodgeLayout.Burrows();
+        LodgePlace[] buildings = LodgeLayout.SizedBuildings(LodgeLayout.Buildings(), paths.buildingScale), signs = LodgeLayout.Signs(), burrows = LodgeLayout.SizedBurrows(LodgeLayout.BaseBurrows(), LodgeLayout.BurrowScale, paths.buildingScale);
         var places = new List<LodgePlace>(buildings);
         places.AddRange(burrows);
         PathGraph graph = PathGraph.Build(paths, places);
@@ -451,7 +452,7 @@ static class WillowTests
             Check(graph.Free(e, obstacles), "the piece " + graph.Ids[graph.Edges[e][0]] + " - " + graph.Ids[graph.Edges[e][1]] + " crosses no obstacle");
         Check(graph.Edges.Count == paths.edges.Length, "every edge of the data has both its ends: " + graph.Edges.Count + " of " + paths.edges.Length);
         // Work points: centred under the building (5 percent), outside it, on the paths; a hand correction only where the data say so.
-        float gap = paths.workPointGap * LodgeScreen.Height;
+        float gap = paths.workPointGap * LodgeScreen.Height * paths.buildingScale;
         foreach (LodgePlace p in places)
         {
             ScreenBox box = LodgeScreen.Box(p);
@@ -476,7 +477,7 @@ static class WillowTests
                 Check(found && way.Count >= 2, "a way from " + start + " to " + p.id);
                 if (!found) continue;
                 Check(Math.Abs(way[0].X - graph.Point(start).X) < 0.01f && Math.Abs(way[way.Count - 1].X - graph.Point("work:" + p.id).X) < 0.01f, "the way begins at the start and ends at the work point: " + start + " " + p.id);
-                for (int s = 1; s < way.Count; s++) foreach (ScreenBox box in obstacles) Check(!PathGraph.Crosses(way[s - 1], way[s], box, paths.obstacleSlack), "no obstacle crossed: " + start + " " + p.id);
+                Check(!graph.WayCrosses(way, start, obstacles), "no obstacle crossed: " + start + " " + p.id);
                 // The way is the shortest one: no longer than the walk over the nodes of any other way, and never shorter than the straight line.
                 float length = LodgeScreen.PathLength(way);
                 Check(length + 0.01f >= PathGraph.Distance(way[0], way[way.Count - 1]), "the way is not shorter than the straight line: " + start + " " + p.id);
@@ -505,8 +506,79 @@ static class WillowTests
         // The segment test itself.
         var box0 = new ScreenBox(0f, 0f, 100f, 100f);
         Check(PathGraph.Crosses(new LodgePoint(-50f, 50f), new LodgePoint(150f, 50f), box0, 1.5f) && !PathGraph.Crosses(new LodgePoint(-50f, 100f), new LodgePoint(150f, 100f), box0, 1.5f) && !PathGraph.Crosses(new LodgePoint(-50f, 150f), new LodgePoint(150f, 150f), box0, 1.5f), "a piece through a box crosses it; along its edge it does not");
-        // Doors are at the foot of the burrow; the fade is 0.2 s; the work point of the burrow at the lower edge is beside it.
-        Check(Math.Abs(graph.Point("door:burrow1").Y - LodgeScreen.FeetY(burrows[0])) < 0.01f && Math.Abs(graph.Point("door:burrow1").X - LodgeScreen.FeetX(burrows[0])) < 0.01f && Math.Abs(paths.fadeSeconds - 0.2f) < 1e-6f, "the door is at the foot of its burrow; the fade is 0.2 s");
+        // Burrow 1 has a door spot (part of its box); the others stand at their foot.
+        ScreenBox b1 = LodgeScreen.Box(burrows[0]);
+        PathSpot spot1 = null;
+        foreach (PathSpot s in paths.doorSpots) if (s.id == "burrow1") spot1 = s;
+        Check(spot1 != null && Math.Abs(graph.Point("door:burrow1").X - (b1.X + spot1.x * b1.Width)) < 0.01f && Math.Abs(graph.Point("door:burrow1").Y - (b1.Y + spot1.y * b1.Height)) < 0.01f, "the door of burrow 1 is at its threshold from the data");
+        Check(Math.Abs(graph.Point("door:burrow2").Y - LodgeScreen.FeetY(burrows[1])) < 0.01f, "a burrow without a door spot has its door at the foot");
+        DoorLogic(paths);
+    }
+
+    // The gate of a door (users, delay, distance) and the rules; no fading anywhere.
+    static void DoorLogic(LodgePaths paths)
+    {
+        var gate = new DoorGate();
+        Check(!gate.Open, "a door starts closed");
+        gate.Acquire();
+        Check(gate.Open && gate.Users == 1, "a beaver comes out: open");
+        gate.Tick(100.0);
+        Check(gate.Open, "open while a beaver uses it");
+        gate.Acquire();
+        gate.Release(1.0, 0f);
+        Check(gate.Open && gate.Users == 1, "two beavers: one gone, still open");
+        gate.Release(2.0, 0.6f);
+        Check(gate.Open && gate.Users == 0, "the last one gone: it closes after the delay");
+        gate.Tick(2.5);
+        Check(gate.Open, "not closed before the delay");
+        gate.Tick(2.61);
+        Check(!gate.Open, "closed after the delay");
+        gate.Acquire(); gate.Release(5.0, 0.6f); gate.Acquire(); gate.Tick(9.0);
+        Check(gate.Open && gate.CloseAt < 0.0, "a beaver coming while it is about to close keeps it open");
+        gate.Reset();
+        Check(!gate.Open && gate.Users == 0, "reset: closed");
+        Check(DoorRules.ExitDone(0.07f, 0.06f, 0.1f, 0.6f) && DoorRules.ExitDone(0.01f, 0.06f, 0.7f, 0.6f) && !DoorRules.ExitDone(0.01f, 0.06f, 0.1f, 0.6f), "a door is let go of when the beaver is far or the delay has passed");
+        Check(DoorRules.ReturnOpens(0.05f, 0.06f) && !DoorRules.ReturnOpens(0.2f, 0.06f), "a returning beaver opens the door when it is near");
+        Check(paths.doorCloseDistance > 0f && paths.doorCloseDelay > 0f, "the door data is there");
+        Check(typeof(LodgePaths).GetField("fadeSeconds") == null, "no fade in the data");
+        // The map: a door in each of the four stages, and a way that avoids an obstacle.
+        var map = new MapPaths();
+        Check(map.lodgeDoors.Length == 4 && map.doorCloseDelay > 0f, "the Great Lodge has a door in each of its four stages");
+        var way = new List<LodgePoint>();
+        var wall = new ScreenBox(-1f, -1f, 2f, 2f);
+        bool ok = PathGraph.MapWay(new MapPaths { nodes = new[] { new PathNode("a", -3f, 3f), new PathNode("b", 3f, 3f) }, edges = new[] { new PathEdge("a", "b") } },
+            new LodgePoint(-3f, 0f), new LodgePoint(3f, 0f), (p, q) => !PathGraph.Crosses(p, q, wall, 0f), way);
+        Check(ok && way.Count >= 3, "a way of the map goes round a building through the nodes");
+        for (int i = 1; i < way.Count; i++) Check(!PathGraph.Crosses(way[i - 1], way[i], wall, 0f), "no piece of the map way crosses the building");
+    }
+
+    // The open picture of every pair has the same size and the same foot as the closed one (real files).
+    static void DoorPictures(string root)
+    {
+        string smooth = Path.Combine(root, "Assets", "_Game", "Resources", "Art", "Smooth"), lodge = Path.Combine(root, "Assets", "_Game", "Resources", "Art", "Lodge");
+        var pairs = new List<(string closed, string open)>();
+        for (int s = 1; s <= 4; s++) pairs.Add((Path.Combine(smooth, "great_lodge_stage_" + s + ".png"), Path.Combine(smooth, "great_lodge_stage_" + s + "_open.png")));
+        pairs.Add((Path.Combine(lodge, "burrow_1.png"), Path.Combine(lodge, "burrow_1_open.png")));
+        foreach (var pair in pairs)
+        {
+            string name = Path.GetFileName(pair.open);
+            if (!File.Exists(pair.open)) { Check(false, name + " is missing"); continue; }
+            var c = ReadPng(pair.closed);
+            var o = ReadPng(pair.open);
+            Check(c.w == o.w && c.h == o.h, name + " has the size of the closed picture");
+            if (c.w != o.w || c.h != o.h) continue;
+            Func<(int w, int h, int ch, byte[][] rows), int[]> box = img =>
+            {
+                int x0 = img.w, x1 = -1, y1 = -1; long sum = 0, count = 0;
+                for (int y = 0; y < img.h; y++)
+                    for (int x = 0; x < img.w; x++)
+                        if (img.rows[y][x * img.ch + (img.ch == 4 ? 3 : 0)] >= 40) { x0 = Math.Min(x0, x); x1 = Math.Max(x1, x); y1 = Math.Max(y1, y); sum += x; count++; }
+                return new[] { x0, x1, y1, count == 0 ? 0 : (int)(sum / count) };
+            };
+            int[] bc = box(c), bo = box(o);
+            Check(Math.Abs(bc[2] - bo[2]) <= 2, name + ": the same foot (bottom edge), " + bc[2] + " / " + bo[2]);
+            Check(Math.Abs(bc[3] - bo[3]) <= 3 && Math.Abs(bc[0] - bo[0]) <= 3 && Math.Abs(bc[1] - bo[1]) <= 3, name + ": the same width and centre");
+        }
     }
 
     // ---- where the Great Lodge stands: the real map and the real pictures of the four stages ----

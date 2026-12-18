@@ -46,8 +46,20 @@ namespace BeaverTown
         public string gate = "gate";
         /// <summary>The work point is this far under the foot of the building, as a part of the height of the screen.</summary>
         public float workPointGap = 0.03f;
-        /// <summary>The beaver fades in at the door and out in the door this long.</summary>
-        public float fadeSeconds = 0.2f;
+        /// <summary>
+        /// Every building and burrow of the Great Lodge screen is this many times bigger than its base size (around its foot, so it stands where it stood). The door spots are parts of the box
+        /// and follow it; the work point gap and the corrections of the work points (measured from the foot) are multiplied by it. A building added later gets it too (LodgeLayout.Sized).
+        /// </summary>
+        public float buildingScale = LodgeLayout.SizeScale;
+        /// <summary>
+        /// Doors of burrows (id = the id of the place) as a part of its box: x from the left, y up from the bottom edge. The threshold the beaver stands on. Only a place with a door here has one
+        /// (and a picture NAME_open of the same frame as its closed picture).
+        /// </summary>
+        public PathSpot[] doorSpots = new[] { new PathSpot("burrow1", 0.357f, 0.110f) };
+        /// <summary>A door stays open until the beaver that came out is this far from the threshold (a part of the height of the screen), or doorCloseDelay seconds have passed.</summary>
+        public float doorCloseDistance = 0.06f;
+        /// <summary>The seconds a door stays open after the last beaver came in (and the most it stays open for one that came out).</summary>
+        public float doorCloseDelay = 0.6f;
         /// <summary>A path may touch the box of an obstacle, but not go further than this (canvas units) into it.</summary>
         public float obstacleSlack = 1.5f;
         /// <summary>The lowest part of the screen where no beaver may be seen but on the path.</summary>
@@ -81,7 +93,7 @@ namespace BeaverTown
         /// Burrow 5 stands at the lower edge of the picture: its work point is beside it, not under it. The Academy: burrow 3 reaches nearly to its foot, so its work point is
         /// 0.022 (not 0.03) under the foot, still centred.
         /// </summary>
-        public static PathSpot[] WorkPoints() => new[] { new PathSpot("burrow5", 0.335f, 0.966f), new PathSpot("academy", 0.141f, 0.545f) };
+        public static PathSpot[] WorkPoints() => new[] { new PathSpot("burrow5", 0.335f, 0.985f), new PathSpot("academy", 0.141f, 0.545f) };
     }
 
     /// <summary>The work point of a building (no Unity code): beside the building, centred under its foot, never on it. The same for chambers, burrows, plots, footbridges and dams.</summary>
@@ -103,6 +115,8 @@ namespace BeaverTown
         public readonly List<LodgePoint> Points = new List<LodgePoint>();
         public readonly List<int[]> Edges = new List<int[]>();
         public LodgePaths Data;
+        /// <summary>For a door: the box of its own building, which its pieces may go into.</summary>
+        public readonly Dictionary<int, ScreenBox> Owner = new Dictionary<int, ScreenBox>();
 
         public int Index(string id) => Ids.IndexOf(id);
         public bool Has(string id) => Index(id) >= 0;
@@ -115,16 +129,26 @@ namespace BeaverTown
         {
             var g = new PathGraph { Data = data };
             foreach (PathNode n in data.nodes) g.Add(n.id, Canvas(n.x, n.y));
-            float gap = data.workPointGap * LodgeScreen.Height;
+            float gap = data.workPointGap * LodgeScreen.Height * LodgeLayout.Size(data.buildingScale);
             foreach (LodgePlace p in places)
             {
                 ScreenBox box = LodgeScreen.Box(p);
                 LodgePoint door = new LodgePoint(box.X + box.Width * 0.5f, box.Y);
                 PathSpot d = Find(data.doors, p.id);
+                PathSpot ds = Find(data.doorSpots, p.id);
+                if (ds != null) door = new LodgePoint(box.X + ds.x * box.Width, box.Y + ds.y * box.Height);
                 if (d != null) door = Canvas(d.x, d.y);
+                if (ds != null || d != null) g.Owner[g.Ids.Count] = box; // a door stands inside its own building
                 LodgePoint work = WorkPoints.Under(box, gap);
                 PathSpot w = Find(data.workPoints, p.id);
-                if (w != null) work = Canvas(w.x, w.y);
+                if (w != null)
+                {
+                    // A hand correction was measured from the foot of the building at its base size.
+                    LodgePoint corrected = Canvas(w.x, w.y);
+                    float fx = LodgeScreen.FeetX(p), fy = LodgeScreen.FeetY(p);
+                    float k = LodgeLayout.Size(data.buildingScale);
+                    work = new LodgePoint(fx + (corrected.X - fx) * k, fy + (corrected.Y - fy) * k);
+                }
                 g.Add("door:" + p.id, door);
                 g.Add("work:" + p.id, work);
             }
@@ -165,13 +189,24 @@ namespace BeaverTown
         /// <summary>True if the piece i of the graph is not blocked by any obstacle.</summary>
         public bool Free(int edge, IList<ScreenBox> obstacles)
         {
-            LodgePoint a = Points[Edges[edge][0]], b = Points[Edges[edge][1]];
-            foreach (ScreenBox box in obstacles) if (Crosses(a, b, box, Data.obstacleSlack)) return false;
+            int ia = Edges[edge][0], ib = Edges[edge][1];
+            LodgePoint a = Points[ia], b = Points[ib];
+            Owner.TryGetValue(ia, out ScreenBox ownA);
+            Owner.TryGetValue(ib, out ScreenBox ownB);
+            bool hasA = Owner.ContainsKey(ia), hasB = Owner.ContainsKey(ib);
+            foreach (ScreenBox box in obstacles)
+            {
+                if ((hasA && Same(box, ownA)) || (hasB && Same(box, ownB))) continue;
+                if (Crosses(a, b, box, Data.obstacleSlack)) return false;
+            }
             return true;
         }
 
         /// <summary>The shortest way along the free pieces from one node to the other, as points; false if there is none.</summary>
-        public bool Route(string from, string to, IList<ScreenBox> obstacles, List<LodgePoint> way)
+        public bool Route(string from, string to, IList<ScreenBox> obstacles, List<LodgePoint> way) => Route(from, to, e => Free(e, obstacles), way);
+
+        /// <summary>The same with any test of a piece (the map asks its NavMap).</summary>
+        public bool Route(string from, string to, Func<int, bool> free, List<LodgePoint> way)
         {
             way.Clear();
             int s = Index(from), t = Index(to);
@@ -184,7 +219,7 @@ namespace BeaverTown
             var open = new List<int[]>[n];
             for (int e = 0; e < Edges.Count; e++)
             {
-                if (!Free(e, obstacles)) continue;
+                if (!free(e)) continue;
                 int a = Edges[e][0], b = Edges[e][1];
                 if (open[a] == null) open[a] = new List<int[]>();
                 if (open[b] == null) open[b] = new List<int[]>();
@@ -209,6 +244,48 @@ namespace BeaverTown
             for (int at = t; at >= 0; at = prev[at]) way.Add(Points[at]);
             way.Reverse();
             return true;
+        }
+
+        /// <summary>True if a way (points) goes into an obstacle; the first piece of a way that starts at a door may go through the box of its own building.</summary>
+        public bool WayCrosses(IList<LodgePoint> way, string start, IList<ScreenBox> obstacles)
+        {
+            int si = Index(start);
+            bool has = si >= 0 && Owner.ContainsKey(si);
+            ScreenBox own = has ? Owner[si] : default;
+            for (int s = 1; s < way.Count; s++)
+                foreach (ScreenBox box in obstacles)
+                {
+                    if (s == 1 && has && Same(box, own)) continue;
+                    if (Crosses(way[s - 1], way[s], box, Data.obstacleSlack)) return true;
+                }
+            return false;
+        }
+
+        static bool Same(ScreenBox a, ScreenBox b) => Math.Abs(a.X - b.X) < 0.01f && Math.Abs(a.Y - b.Y) < 0.01f && Math.Abs(a.Width - b.Width) < 0.01f && Math.Abs(a.Height - b.Height) < 0.01f;
+
+        /// <summary>
+        /// A way over the main map: from a point to another round what free() forbids (free(a, b) = the line a-b may be walked), along the data nodes where that is shorter.
+        /// The shortest of: the straight line, the lines through nodes. False if there is none.
+        /// </summary>
+        public static bool MapWay(MapPaths data, LodgePoint from, LodgePoint to, Func<LodgePoint, LodgePoint, bool> free, List<LodgePoint> way)
+        {
+            way.Clear();
+            var g = new PathGraph();
+            foreach (PathNode n in data.nodes) g.Add(n.id, new LodgePoint(n.x, n.y));
+            foreach (PathEdge e in data.edges)
+            {
+                int a = g.Index(e.a), b = g.Index(e.b);
+                if (a >= 0 && b >= 0 && a != b && free(g.Points[a], g.Points[b])) g.Edges.Add(new[] { a, b });
+            }
+            int fromIndex = g.Ids.Count; g.Add("from", from);
+            int toIndex = g.Ids.Count; g.Add("to", to);
+            if (free(from, to)) g.Edges.Add(new[] { fromIndex, toIndex });
+            for (int i = 0; i < fromIndex; i++)
+            {
+                if (free(from, g.Points[i])) g.Edges.Add(new[] { fromIndex, i });
+                if (free(g.Points[i], to)) g.Edges.Add(new[] { i, toIndex });
+            }
+            return g.Route("from", "to", e => true, way);
         }
 
         public static float Distance(LodgePoint a, LodgePoint b) => (float)Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
@@ -257,6 +334,103 @@ namespace BeaverTown
             list.Add(LodgeScreen.Numbers());
             return list;
         }
+    }
+
+    /// <summary>
+    /// The paths of the beavers on the main map (GameBalance.mapPaths). World units. The nodes are the places the beavers pass; the pieces that a wall, a house or the water blocks are not used
+    /// (the NavMap of the map says), and a beaver reaches the graph from where it is by any free line. A building: its box (NavObstacle) and, for work, a point in workPoints.
+    /// </summary>
+    [Serializable]
+    public class MapPaths
+    {
+        public PathNode[] nodes = MapPathDefaults.Nodes();
+        public PathEdge[] edges = MapPathDefaults.Edges();
+        /// <summary>The door of the Great Lodge in each of its four stages ("stage1" to "stage4"): x from the left and y up from the foot, as parts of the picture of the stage (cut to what is drawn).</summary>
+        public PathSpot[] lodgeDoors = MapPathDefaults.LodgeDoors();
+        /// <summary>The way starts this far (world units) in front of the door, down the screen, outside the building.</summary>
+        public float lodgeFront = 0.3f;
+        /// <summary>A beaver that builds a plot stands this far (world units) under the foot of its sign, in its middle.</summary>
+        public float workPointGap = 0.35f;
+        /// <summary>The door of the Great Lodge stays open until the beaver is this far from the threshold (world units), or doorCloseDelay passes.</summary>
+        public float doorCloseDistance = 0.5f;
+        public float doorCloseDelay = 0.6f;
+    }
+
+    public static class MapPathDefaults
+    {
+        public static PathNode[] Nodes() => new[]
+        {
+            new PathNode("bank1", -4.6f, -4.4f), new PathNode("bank2", -4.4f, -2.6f), new PathNode("homefront", -7.35f, -0.95f)
+        };
+
+        public static PathEdge[] Edges() => new[] { new PathEdge("bank1", "bank2"), new PathEdge("bank2", "homefront") };
+
+        /// <summary>Measured on the open pictures (the step in front of the doorway), as parts of the cut picture.</summary>
+        public static PathSpot[] LodgeDoors() => new[]
+        {
+            new PathSpot("stage1", 0.3655f, 0.0994f), new PathSpot("stage2", 0.5263f, 0.1443f), new PathSpot("stage3", 0.3832f, 0.1754f), new PathSpot("stage4", 0.3698f, 0.1585f)
+        };
+    }
+
+    /// <summary>
+    /// The door of a building (no Unity code): open while someone uses it. A beaver that comes out holds it open until it is far enough away (or the delay has passed); one that comes in
+    /// opens it when it is near and it closes after the delay when the beaver is gone. Several beavers: it stays open until the last one has left or gone in (a counter of users).
+    /// </summary>
+    public sealed class DoorGate
+    {
+        int users;
+        double closeAt = -1.0;
+        bool open;
+
+        public bool Open => open;
+        public int Users => users;
+        /// <summary>When it will close (-1 = not planned).</summary>
+        public double CloseAt => closeAt;
+
+        public void Acquire()
+        {
+            users++;
+            open = true;
+            closeAt = -1.0;
+        }
+
+        /// <summary>A user is done; with the last one the door closes after delay seconds (0 = at once).</summary>
+        public void Release(double now, float delay)
+        {
+            if (users > 0) users--;
+            if (users == 0 && open) closeAt = now + Math.Max(0f, delay);
+        }
+
+        /// <summary>Closes the door when it is time. True if the state changed.</summary>
+        public bool Tick(double now)
+        {
+            if (!open || users > 0 || closeAt < 0.0 || now < closeAt) return false;
+            open = false;
+            closeAt = -1.0;
+            return true;
+        }
+
+        public void Reset() { users = 0; open = false; closeAt = -1.0; }
+    }
+
+    /// <summary>When a door is held open or is opened (no Unity code).</summary>
+    public static class DoorRules
+    {
+        /// <summary>A beaver that came out lets go of the door: it is far enough away, or the delay has passed.</summary>
+        public static bool ExitDone(float distance, float closeDistance, float elapsed, float closeDelay) => distance >= closeDistance || elapsed >= closeDelay;
+
+        /// <summary>A beaver that comes back opens the door when it is this near the threshold.</summary>
+        public static bool ReturnOpens(float distance, float closeDistance) => distance <= closeDistance;
+    }
+
+    /// <summary>The walking speed of the beavers (no Unity code): one value in world units a second, and what it is on the Great Lodge screen.</summary>
+    public static class WalkSpeeds
+    {
+        /// <summary>The map at the start zoom shows this many world units across (480 x 270 at 48 pixels per unit, divided by the zoom).</summary>
+        public static float MapViewWidth(float startZoom) => 480f / 48f / Math.Max(0.1f, startZoom);
+
+        /// <summary>Canvas units (of 1920) a second on the Great Lodge screen that cross the same part of the screen in the same time as speed world units a second cross of the map view.</summary>
+        public static float LodgeCanvasSpeed(float speed, float startZoom) => speed * LodgeScreen.Width / MapViewWidth(startZoom);
     }
 
     /// <summary>The walk time of a builder (the same everywhere, whatever door it comes out of): the way from the gate to the work point of the building, not longer than maxSeconds.</summary>

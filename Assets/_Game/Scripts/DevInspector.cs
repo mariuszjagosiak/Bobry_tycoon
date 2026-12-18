@@ -467,7 +467,7 @@ namespace BeaverTown
                 else
                 {
                     NavPoint p = world.ToMap(feet);
-                    Report(cam, "b beaver", who, feet, world.Nav.Trouble(p.X, p.Y), 0.0);
+                    Report(cam, "b beaver", who, feet, VillageVisuals.DevOnLodgeDoorWay(feet) ? null : world.Nav.Trouble(p.X, p.Y), 0.0);
                 }
 
                 Vector2 seen = Visible(beaver.DevSprite);

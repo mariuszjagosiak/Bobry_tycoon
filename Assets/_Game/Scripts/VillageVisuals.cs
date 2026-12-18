@@ -107,11 +107,13 @@ namespace BeaverTown
             sources.Clear();
             lodge = null;
             lodgeSprites = null;
+            lodgeGate.Reset();
             if (instance == this) instance = null;
         }
 
         // ---- the Great Lodge: four pictures (stages), by how many of its chambers are built ----
         Sprite[] lodgeSprites;
+        Sprite[] lodgeOpenSprites; // the same four pictures with the door open (the same frame); null where a picture is missing
         float[][] lodgeUp, lodgeRight; // the outline of each stage on its right side (the checks)
         int lodgeStage;
         bool lodgeChanging;
@@ -126,6 +128,7 @@ namespace BeaverTown
         Sprite[] LoadLodgeStages()
         {
             var sprites = new Sprite[GreatLodgeStage.Count];
+            lodgeOpenSprites = new Sprite[GreatLodgeStage.Count];
             var boxes = new PixelBox[GreatLodgeStage.Count];
             var textures = new Texture2D[GreatLodgeStage.Count];
             var alphas = new byte[GreatLodgeStage.Count][];
@@ -143,7 +146,12 @@ namespace BeaverTown
             {
                 GreatLodgeFit.Profile(alphas[s], textures[s].width, boxes[s], 40, pixelsPerUnit, 4, out lodgeUp[s], out lodgeRight[s]);
                 float pivotX = (textures[s].width * 0.5f - boxes[s].X) / boxes[s].Width;
-                sprites[s] = SmoothSprites.Cut(textures[s], new Rect(boxes[s].X, boxes[s].Y, boxes[s].Width, boxes[s].Height), new Vector2(pivotX, 0f), pixelsPerUnit);
+                var cut = new Rect(boxes[s].X, boxes[s].Y, boxes[s].Width, boxes[s].Height);
+                sprites[s] = SmoothSprites.Cut(textures[s], cut, new Vector2(pivotX, 0f), pixelsPerUnit);
+                // The open door: the same cut of the same size, so the building does not move or change its size when the picture is swapped.
+                Texture2D open = SmoothSprites.Load("great_lodge_stage_" + (s + 1) + "_open");
+                if (open != null && open.width == textures[s].width && open.height == textures[s].height)
+                    lodgeOpenSprites[s] = SmoothSprites.Cut(open, cut, new Vector2(pivotX, 0f), pixelsPerUnit);
             }
             return sprites;
         }
@@ -193,6 +201,50 @@ namespace BeaverTown
             Vector3 at = lodgeRoot.position;
             Bounds b = sprite.bounds;
             return new Rect(at.x + b.min.x, at.y + b.min.y, b.size.x, b.size.y);
+        }
+
+        // ---- the door of the Great Lodge: open (the picture NAME_open) while a beaver of the map uses it; everything the beavers of the map do starts and ends here ----
+        static readonly DoorGate lodgeGate = new DoorGate();
+        static MapPaths fallbackMapPaths;
+
+        /// <summary>The paths of the map (GameBalance), or the defaults.</summary>
+        public static MapPaths MapData => trips != null && trips.Balance != null && trips.Balance.mapPaths != null ? trips.Balance.mapPaths : fallbackMapPaths ?? (fallbackMapPaths = new MapPaths());
+
+        public static DoorGate LodgeGate => lodgeGate;
+        public static float LodgeFootY => instance.lodgeRoot.position.y;
+        public static bool HasLodgeDoor => instance != null && lodge != null && instance.lodgeSprites != null && instance.lodgeRoot != null;
+
+        /// <summary>The threshold of the door of the Great Lodge in its stage now (world).</summary>
+        public static Vector3 LodgeDoor
+        {
+            get
+            {
+                Sprite s = instance.lodgeSprites[instance.lodgeStage - 1];
+                PathSpot spot = null;
+                foreach (PathSpot d in MapData.lodgeDoors) if (d != null && d.id == "stage" + instance.lodgeStage) spot = d;
+                if (spot == null) return instance.lodgeRoot.position;
+                float pivotX = s.pivot.x / Mathf.Max(1f, s.rect.width);
+                return instance.lodgeRoot.position + new Vector3((spot.x - pivotX) * s.bounds.size.x, spot.y * s.bounds.size.y, 0f);
+            }
+        }
+
+        /// <summary>Where the way starts: in front of the door, down the screen, outside the building.</summary>
+        public static Vector3 LodgeDoorFront
+        {
+            get
+            {
+                Vector3 door = LodgeDoor;
+                return new Vector3(door.x, instance.lodgeRoot.position.y - MapData.lodgeFront, 0f);
+            }
+        }
+
+        void UpdateLodgeDoor()
+        {
+            if (lodge == null || lodgeSprites == null || lodgeChanging) return;
+            lodgeGate.Tick(Time.unscaledTimeAsDouble);
+            Sprite open = lodgeOpenSprites != null ? lodgeOpenSprites[lodgeStage - 1] : null;
+            Sprite wanted = lodgeGate.Open && open != null ? open : lodgeSprites[lodgeStage - 1];
+            if (lodge.picture.sprite != wanted) lodge.picture.sprite = wanted;
         }
 
         // The stage changes (a chamber was finished): a short cloud of dust and the new picture fades in. Not while the Great Lodge screen covers the map: it happens when the player is back.
@@ -290,7 +342,7 @@ namespace BeaverTown
         public static int DevLodgeStage => instance != null ? instance.lodgeStage : 0;
         /// <summary>The picture of the stage is one of the four imported pictures, not the old house or a plain block.</summary>
         public static bool DevLodgeSpriteLoaded => instance != null && instance.lodgeSprites != null && lodge != null && !instance.lodgeChanging
-            && lodge.picture.sprite == instance.lodgeSprites[instance.lodgeStage - 1] && lodge.picture.sprite.texture.name == "great_lodge_stage_" + instance.lodgeStage;
+            && (lodge.picture.sprite == instance.lodgeSprites[instance.lodgeStage - 1] || lodge.picture.sprite == instance.lodgeOpenSprites[instance.lodgeStage - 1]) && lodge.picture.sprite.texture.name.StartsWith("great_lodge_stage_" + instance.lodgeStage);
         public static bool DevLodgeInFrame
         {
             get
@@ -532,6 +584,7 @@ namespace BeaverTown
         {
             RefreshSources();
             UpdateLodgeStage();
+            UpdateLodgeDoor();
             bool farOpen = village.State.FarBankOpen(village.BridgeLevel);
             foreach (PlotSpot spot in spots)
             {
@@ -623,19 +676,73 @@ namespace BeaverTown
             DepthSorted.Add(go);
             spot.builder = go;
 
-            Vector3 goal = spot.root.position + new Vector3(-signWidth * 0.5f - 0.3f, -0.15f, 0f);
+            // The work point: centred under the sign, outside it (WorkPoints.Under), where the beaver builds the plot.
+            Vector3 goal = PlotWorkPoint(spot);
             var plot = village.State.Plot(spot.def.id);
             bool justStarted = plot.buildTotalSeconds - village.Remaining(plot) < 5.0;
-            go.transform.position = justStarted ? art.HousePosition + new Vector3(0f, -0.1f, 0f) : goal;
+            go.transform.position = justStarted ? (HasLodgeDoor ? LodgeDoor : art.HousePosition + new Vector3(0f, -0.1f, 0f)) : goal;
             StartCoroutine(Work(go, smooth, goal, justStarted));
         }
+
+        /// <summary>The work point of a plot: centred under its sign (world).</summary>
+        Vector3 PlotWorkPoint(PlotSpot spot)
+        {
+            Vector3 foot = spot.root.position;
+            var box = new ScreenBox(foot.x - signWidth * 0.5f, foot.y, signWidth, signHeight);
+            LodgePoint p = WorkPoints.Under(box, MapData.workPointGap);
+            return new Vector3(p.X, p.Y, 0f);
+        }
+
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
+        /// <summary>No walk of a map beaver (Great Lodge door to the work points and the tree, and back) goes into an obstacle.</summary>
+        public static bool DevMapWaysClear
+        {
+            get
+            {
+                if (instance == null || !HasLodgeDoor) return false;
+                Vector3 door = LodgeDoor;
+                foreach (PlotSpot s in spots)
+                {
+                    Vector3 w = instance.PlotWorkPoint(s);
+                    if (BeaverWalk.DevCrossesObstacle(door, w, true) || BeaverWalk.DevCrossesObstacle(w, door, false)) return false;
+                }
+                return true;
+            }
+        }
+
+        /// <summary>The beaver is on the short way between the threshold of the Great Lodge door and the point in front of it (it may stand inside the building box there).</summary>
+        public static bool DevOnLodgeDoorWay(Vector3 feet)
+        {
+            if (!HasLodgeDoor) return false;
+            Vector3 door = LodgeDoor, front = LodgeDoorFront;
+            return Mathf.Abs(feet.x - door.x) <= 0.15f && feet.y <= door.y + 0.05f && feet.y >= front.y - 0.05f;
+        }
+
+        /// <summary>The door of the Great Lodge on the map: open or closed.</summary>
+        public static string DevMapDoorState => lodgeGate.Open ? "open" : "closed";
+
+        /// <summary>The work point of a plot is centred under its sign and outside it (for the scenarios).</summary>
+        public static bool DevPlotWorkPointsCentred
+        {
+            get
+            {
+                if (instance == null) return false;
+                foreach (PlotSpot s in spots)
+                {
+                    Vector3 foot = s.root.position, w = instance.PlotWorkPoint(s);
+                    var box = new ScreenBox(foot.x - instance.signWidth * 0.5f, foot.y, instance.signWidth, instance.signHeight);
+                    if (!WorkPoints.Centred(box, new LodgePoint(w.x, w.y), 0.05f) || !WorkPoints.Outside(box, new LodgePoint(w.x, w.y), 0.01f)) return false;
+                }
+                return true;
+            }
+        }
+#endif
 
         static IEnumerator Work(GameObject beaver, BeaverSpriteAnimator smooth, Vector3 goal, bool walk)
         {
             if (walk)
             {
-                float seconds = Mathf.Max(1.5f, Vector3.Distance(beaver.transform.position, goal) / 4f);
-                yield return BeaverWalk.Run(beaver.transform, smooth, BeaverState.Walk, beaver.transform.position, goal, true, seconds);
+                yield return BeaverWalk.Run(beaver.transform, smooth, BeaverState.Walk, beaver.transform.position, goal, true);
             }
             if (beaver != null && smooth != null) smooth.Play(BeaverState.Chop, Vector2.right);
         }

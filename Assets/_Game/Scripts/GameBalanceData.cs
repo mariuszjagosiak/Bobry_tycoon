@@ -25,6 +25,8 @@ namespace BeaverTown
         // A new default gets a new name (the editor keeps old values of a loaded asset): lodgeBuildings2 = 8 percent bigger buildings.
         [Tooltip("The paths of the builder beavers on the Great Lodge screen: nodes and pieces of the sandy path (fractions of the picture, x from the left, y from the top), the corrections of doors and work points, the fade and the gap of the work point. A new building: its box, an edge from work:ID to the path.")]
         public LodgePaths lodgePaths = new LodgePaths();
+        [Tooltip("The paths of the beavers on the main map: nodes and pieces (world units), the doors of the Great Lodge in its four stages, the gap of the work point of a plot, how the door closes.")]
+        public MapPaths mapPaths = new MapPaths();
         [Tooltip("The dust over a chamber of the Great Lodge while it is built: the puffs rise inside the building box made this many times bigger (around its middle).")]
         [Range(1f, 1.5f)] public float lodgeDustAreaScale = 1.12f;
         [Tooltip("The most dust puffs on the screen of the Great Lodge at once (a pool: they are reused).")]
@@ -38,8 +40,8 @@ namespace BeaverTown
         [Tooltip("The puffs of the cloud at the moment the building appears.")]
         [Range(1, 60)] public int lodgeDustBurst = 20;
 
-        [Tooltip("The builder beaver walks this many canvas units (of 1920 x 1080) a second; a way is never longer than 6 seconds.")]
-        [Min(50f)] public float lodgeBuilderSpeed = 300f;
+        [Tooltip("The ONE walking speed of every beaver, on the map (trips, bridges, plots) and on the Great Lodge screen: world units a second. It is the speed of the animals of the land (AnimalSettings.walkSpeed 1.5 x WorldConfig.walkSpeedMultiplier 0.6 = 0.9). The Great Lodge screen is converted to canvas units by what the map shows at the start zoom (WalkSpeeds.LodgeCanvasSpeed), so a beaver crosses the same part of the screen in the same time. The seconds of a trip or of a build are not touched.")]
+        [Min(0.1f)] public float beaverWalkSpeed = 0.9f;
 
         [Tooltip("The five places of the burrows, in the order they are built (place 1 first). Same units as the buildings.")]
         // A new default gets a new name (the editor keeps old values of a loaded asset): lodgeBurrows2 holds the first widths, lodgeBurrowScale makes them bigger.

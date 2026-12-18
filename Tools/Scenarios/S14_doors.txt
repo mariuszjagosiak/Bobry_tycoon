@@ -1,0 +1,65 @@
+# The doors (sprite swap, no transparency): a door of a building shows NAME_open while a beaver uses it and NAME while nobody does.
+# Great Lodge screen: the builder always comes out of the door of burrow 1 (burrow_1_open), stands on the threshold fully visible, the door closes when it is away,
+# opens when it comes back, the beaver vanishes at once on the threshold, the door closes after the delay.
+# Main map: the beavers leave from the door of the Great Lodge (open picture of its stage), walk the map round the obstacles to the work points and come back to the door.
+reset save
+expect instant transitions
+expect door state == closed/closed
+# The first bridge opens the clay pit (the far bank is reachable, so the ways to the plots exist).
+add resource wood 100
+build bridge 1 2
+advance time 1h
+wait 2
+expect bridge 1 level >= 1
+# The map: no way of a beaver goes into an obstacle, the work points of the plots are centred under their signs.
+expect map beaver path crosses obstacle == no
+expect map beaver work point centred == yes
+# Stage 1: a trip leaves from the door of the Great Lodge.
+set beavers 5
+tap claypit
+expect window title contains "clay pit"
+send beavers 1
+wait 0.2
+expect map door state == open
+expect door open when beaver at threshold == yes
+expect beaver starts at lodge door == yes
+screenshot door_great_lodge_stage1_open_beaver_on_threshold
+wait 2
+expect map door state == closed
+screenshot door_great_lodge_stage1_closed_beaver_walking
+# Stage 4: the same door in the last stage.
+lodge built 4
+wait 2
+expect great lodge stage == 4
+close all windows
+tap claypit
+expect window title contains "clay pit"
+send beavers 1
+wait 0.2
+expect map door state == open
+expect beaver starts at lodge door == yes
+screenshot door_great_lodge_stage4_open_beaver_on_threshold
+wait 3
+expect door closed when no beaver near == yes
+# The Great Lodge screen: the builder leaves from burrow 1.
+build time 8
+set level 3
+focus lodge
+tap lodge
+wait 0.5
+expect lodge screen
+expect lodge builder visible
+expect lodge burrow door used == burrow_1
+expect door open when beaver at threshold == yes
+expect beaver alpha == 1.00
+screenshot door_burrow1_open_beaver_on_threshold
+wait 1.5
+expect lodge burrow door state == closed
+expect beaver alpha == 1.00
+screenshot door_burrow1_closed_after_exit
+wait 12
+expect not lodge builder visible
+expect lodge burrow door state == closed
+expect door closed when no beaver near == yes
+expect beaver alpha == 1.00
+expect lodge burrow door used == burrow_1

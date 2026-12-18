@@ -217,7 +217,6 @@ namespace BeaverTown
         {
             get
             {
-                if (trips == null || trips.Balance == null) return true;
                 PathGraph graph = Graph();
                 var obstacles = PathGraph.LodgeObstacles(Places(false), Places(true), LodgeLayout.Signs(), null);
                 for (int e = 0; e < graph.Edges.Count; e++) if (!graph.Free(e, obstacles)) return true;
@@ -230,7 +229,7 @@ namespace BeaverTown
                     foreach (LodgePlace p in places)
                     {
                         if (!graph.Route(start, "work:" + p.id, obstacles, way)) return true;
-                        for (int s = 1; s < way.Count; s++) foreach (ScreenBox box in obstacles) if (PathGraph.Crosses(way[s - 1], way[s], box, PathData.obstacleSlack)) return true;
+                        if (graph.WayCrosses(way, start, obstacles)) return true;
                     }
                 return pathsBlocked > 0;
             }
@@ -242,7 +241,6 @@ namespace BeaverTown
         public bool DevWorkPointsOutside => WorkPointsAre(false);
         bool WorkPointsAre(bool centred)
         {
-            if (trips == null || trips.Balance == null) return false;
             PathGraph graph = Graph();
             var places = new List<LodgePlace>(Places(false));
             places.AddRange(Places(true));
@@ -261,6 +259,16 @@ namespace BeaverTown
         public bool DevStartsAtDoor => startsChecked > 0 && startsFar == 0;
         /// <summary>A builder was seen in the lowest part of the screen off the paths.</summary>
         public bool DevBuilderAtBottom => bottomHits > 0;
+        /// <summary>The door of burrow 1 on the Great Lodge screen: open or closed.</summary>
+        public string DevDoorState { get { DoorGate g = burrowGates[0]; return g != null && g.Open ? "open" : "closed"; } }
+        /// <summary>A beaver was never at the threshold (half the closing distance) with the door shut.</summary>
+        public bool DevDoorOpenAtBeaver => doorShutAtBeaver == 0;
+        /// <summary>A door was never open for longer than the delay with nobody using it.</summary>
+        public bool DevDoorClosedWhenAlone => doorStayedOpen == 0 && (burrowGates[0] == null || burrowGates[0].Open || burrowGates[0].Users == 0);
+        /// <summary>The least alpha any builder had (1 = never faded).</summary>
+        public float DevBuilderMinAlpha => minBuilderAlpha;
+        /// <summary>The door the last builder came out of, as burrow_N.</summary>
+        public string DevDoorUsed => lastDoorUsed.Replace("burrow", "burrow_");
         public int DevPuffs => puffs.Count + (lodgeDust != null ? lodgeDust.Active : 0);
         public int DevBuildDustActive => lodgeDust != null ? lodgeDust.Active : 0;
         /// <summary>Puffs of the building dust seen outside their area or the screen (it must be 0).</summary>
@@ -269,6 +277,52 @@ namespace BeaverTown
         public int DevBuildingsDrawn { get { int n = 0; foreach (Image p in chamberPlates) if (p.gameObject.activeSelf) n++; return n; } }
         /// <summary>The solidity of the second burrow (1 = whole): it is below 1 while the builder works on it.</summary>
         public float DevNewBurrowAlpha { get { if (houseImages.Count < 2) return 1f; CanvasGroup g = houseImages[1].GetComponent<CanvasGroup>(); return g != null ? g.alpha : 1f; } }
+        /// <summary>The size factor of the buildings and burrows in use.</summary>
+        public float DevBuildingScale => LodgeLayout.Size(PathData.buildingScale);
+        /// <summary>How many pairs of buildings and burrows cover each other (by more than the allowed margin in both directions) where they did not at base size.</summary>
+        public int DevCoveringPairs
+        {
+            get
+            {
+                var all = new List<LodgePlace>(Places(false));
+                all.AddRange(Places(true));
+                float k = DevBuildingScale;
+                int count = 0;
+                for (int i = 0; i < all.Count; i++)
+                    for (int j = i + 1; j < all.Count; j++)
+                    {
+                        if (Covers(all[i], all[j], 1f) && !Covers(all[i], all[j], 1f / k)) count++;
+                    }
+                return count;
+            }
+        }
+        // The two boxes cover each other by more than the margin both ways. The second argument is the factor of their size around the foot.
+        static bool Covers(LodgePlace a, LodgePlace b, float factor)
+        {
+            ScreenBox p = LodgeScreen.Box(Smaller(a, factor)), q = LodgeScreen.Box(Smaller(b, factor));
+            return Mathf.Min(p.XMax, q.XMax) - Mathf.Max(p.X, q.X) > LodgeScreen.Allowed && Mathf.Min(p.YMax, q.YMax) - Mathf.Max(p.Y, q.Y) > LodgeScreen.Allowed;
+        }
+        static LodgePlace Smaller(LodgePlace p, float factor) => new LodgePlace(p.id, p.picture, p.x, p.y, p.width * factor, p.aspect);
+        /// <summary>How many buildings and burrows are not whole on the screen, or under the title, the Back button or the numbers.</summary>
+        public int DevOffScreenOrCovered
+        {
+            get
+            {
+                var all = new List<LodgePlace>(Places(false));
+                all.AddRange(Places(true));
+                var frame = new ScreenBox(-LodgeScreen.Width * 0.5f, -LodgeScreen.FrameHeight * 0.5f, LodgeScreen.Width, LodgeScreen.FrameHeight);
+                int count = 0;
+                foreach (LodgePlace p in all)
+                {
+                    ScreenBox b = LodgeScreen.Box(p);
+                    if (!b.Inside(frame) || b.Overlaps(LodgeScreen.Title()) || b.Overlaps(LodgeScreen.Back()) || b.Overlaps(LodgeScreen.Numbers())) count++;
+                }
+                return count;
+            }
+        }
+        /// <summary>The speed of the last builder walk in canvas units a second (the length of its way over the seconds of its walk).</summary>
+        public float DevBuilderSpeed => lastBuilderSpeed;
+        float lastBuilderSpeed;
         public bool DevBuilderVisible { get { foreach (Image b in builders) if (b != null && b.gameObject.activeInHierarchy) return true; return false; } }
         /// <summary>The Academy can be used (it is open, built, and shown).</summary>
         public bool DevAcademyUsable => BuildingUsable(0) && chamberPlates.Count > 0 && chamberPlates[0].gameObject.activeInHierarchy;
@@ -569,8 +623,9 @@ namespace BeaverTown
             quietRefresh = true;
             for (int i = 0; i < burrowStages.Length; i++) { burrowWaiting[i] = false; burrowStages[i] = LodgeBuildStage.Unknown; if (i < houseImages.Count) BurrowAlpha(i, 1f); }
             if (lodgeDust != null) lodgeDust.Clear();
+            ResetDoors();
 #if UNITY_EDITOR || UNITY_ENABLE_CHECKS
-            pathWorst = 0f; pathsBlocked = 0; startsChecked = 0; startsFar = 0; bottomHits = 0; lodgeGraph = null;
+            pathWorst = 0f; pathsBlocked = 0; startsChecked = 0; startsFar = 0; bottomHits = 0; lodgeGraph = null; doorSamples = 0; doorShutAtBeaver = 0; doorStayedOpen = 0; minBuilderAlpha = 1f; lastDoorUsed = "";
 #endif
             for (int i = 0; i < stages.Length; i++) stages[i] = LodgeBuildStage.Unknown; // what finished out of sight stands without a cloud
             RefreshLodge();
@@ -687,13 +742,15 @@ namespace BeaverTown
         LodgePlace[] Places(bool burrows)
         {
             GameBalanceData balance = trips != null ? trips.Balance : null;
+            float size = balance != null && balance.lodgePaths != null ? balance.lodgePaths.buildingScale : LodgeLayout.SizeScale;
             if (burrows)
             {
                 LodgePlace[] first = balance == null ? null : balance.lodgeBurrows2;
-                return first != null && first.Length > 0 ? LodgeLayout.Scaled(first, balance.lodgeBurrowScale) : LodgeLayout.Burrows();
+                bool own2 = first != null && first.Length > 0;
+                return LodgeLayout.SizedBurrows(own2 ? first : LodgeLayout.BaseBurrows(), own2 ? balance.lodgeBurrowScale : LodgeLayout.BurrowScale, size);
             }
             LodgePlace[] own = balance == null ? null : balance.lodgeBuildings2;
-            return own != null && own.Length > 0 ? own : LodgeLayout.Buildings();
+            return LodgeLayout.SizedBuildings(own != null && own.Length > 0 ? own : LodgeLayout.Buildings(), size);
         }
 
         // The picture of a thing without its empty margin, bottom centre as the pivot. Cached.
@@ -1005,6 +1062,7 @@ namespace BeaverTown
 #if UNITY_EDITOR || UNITY_ENABLE_CHECKS
         float pathWorst; // the farthest the builder was from its path
         int pathsBlocked, startsChecked, startsFar, bottomHits; // the checks of the paths (since the last reset)
+        int doorSamples, doorShutAtBeaver, doorStayedOpen; float minBuilderAlpha = 1f; string lastDoorUsed = "";
         int workBeavers = -1, workFree = -1; // what the work of the beavers was when the building started (the checks)
 #endif
 
@@ -1045,23 +1103,15 @@ namespace BeaverTown
             return PathGraph.LodgeObstacles(Places(false), Places(true), LodgeLayout.Signs(), open);
         }
 
-        // The way of builder k, worked out when it starts: out of the first free door (else the door nearest to the building; no burrow: the gate), to the work point.
+        // The way of builder k, worked out when it starts: out of the door of burrow 1 (the first burrow; the player always has one, BaseLayout.Houses is at least 1) to the work point.
+        // Every beaver of the Great Lodge uses this one door; it is open while a beaver is on the threshold.
+        const string DoorBurrow = "burrow1";
+
         List<LodgePoint> PlanBuilder(int k, out string doorId)
         {
             PathGraph graph = Graph();
             string target = PlaceId(k);
-            var doors = new List<string>();
-            var taken = new List<bool>();
-            LodgePlace[] burrows = Places(true);
-            for (int r = 0; r < burrows.Length && r < houseImages.Count; r++)
-            {
-                if (r == k - 4 || !houseImages[r].gameObject.activeSelf || burrowWaiting[r] || burrowStages[r] == LodgeBuildStage.Building) continue;
-                doors.Add(burrows[r].id);
-                bool used = false;
-                for (int j = 0; j < builders.Length; j++) if (j != k && builders[j] != null && builders[j].gameObject.activeSelf && builderDoors[j] == burrows[r].id) used = true;
-                taken.Add(used);
-            }
-            doorId = graph.PickDoor(doors, taken, target);
+            doorId = graph.Has("door:" + DoorBurrow) && k - 4 != 0 ? DoorBurrow : null;
             string start = doorId != null ? "door:" + doorId : PathData.gate;
             var way = new List<LodgePoint>();
             if (!graph.Route(start, "work:" + target, PathObstacles(), way))
@@ -1075,6 +1125,137 @@ namespace BeaverTown
             }
             return way;
         }
+
+        // ---- the door of burrow 1: the picture NAME_open (the same frame) while a beaver uses it; no fading ----
+        readonly DoorGate[] burrowGates = new DoorGate[5];
+        readonly Sprite[] burrowClosedPictures = new Sprite[5], burrowOpenPictures = new Sprite[5];
+        readonly bool[] exitHeld = new bool[9], returnHeld = new bool[9];
+        readonly float[] exitStart = new float[9];
+
+        // The open picture of a burrow that has a door: cut like the closed one (same rectangle, same pivot).
+        Sprite OpenPicture(string name, Sprite closedSprite)
+        {
+            if (closedSprite == null) return null;
+            Texture2D texture = SmoothSprites.Load(SmoothSprites.LodgeFolder, name + "_open");
+            if (texture == null || texture.width != closedSprite.texture.width || texture.height != closedSprite.texture.height) return null;
+            return Sprite.Create(texture, closedSprite.rect, new Vector2(0.5f, 0f), 100f, 0, SpriteMeshType.FullRect);
+        }
+
+        bool HasDoor(LodgePlace place)
+        {
+            if (PathData.doorSpots != null) foreach (PathSpot s in PathData.doorSpots) if (s != null && s.id == place.id) return true;
+            return false;
+        }
+
+        DoorGate GateOf(int burrow)
+        {
+            if (burrow < 0 || burrow >= burrowGates.Length) return null;
+            LodgePlace[] places = Places(true);
+            if (burrow >= places.Length || !HasDoor(places[burrow])) return null;
+            if (burrowGates[burrow] == null)
+            {
+                burrowGates[burrow] = new DoorGate();
+                if (burrow < houseImages.Count)
+                {
+                    burrowClosedPictures[burrow] = houseImages[burrow].sprite;
+                    burrowOpenPictures[burrow] = OpenPicture(places[burrow].picture, burrowClosedPictures[burrow]);
+                }
+            }
+            return burrowGates[burrow];
+        }
+
+        // Every frame: the doors close when it is time, and the picture follows the gate.
+        void UpdateDoors()
+        {
+            double now = Time.unscaledTimeAsDouble;
+            for (int r = 0; r < burrowGates.Length; r++)
+            {
+                DoorGate gate = burrowGates[r];
+                if (gate == null) continue;
+                gate.Tick(now);
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
+                if (gate.Open && gate.Users == 0 && gate.CloseAt >= 0.0 && now > gate.CloseAt + 0.25) doorStayedOpen++;
+#endif
+                Sprite wanted = gate.Open && burrowOpenPictures[r] != null ? burrowOpenPictures[r] : burrowClosedPictures[r];
+                if (wanted != null && r < houseImages.Count && houseImages[r].sprite != wanted) houseImages[r].sprite = wanted;
+            }
+        }
+
+        void ResetDoors()
+        {
+            for (int r = 0; r < burrowGates.Length; r++)
+            {
+                if (burrowGates[r] == null) continue;
+                burrowGates[r].Reset();
+                if (burrowClosedPictures[r] != null && r < houseImages.Count) houseImages[r].sprite = burrowClosedPictures[r];
+            }
+            for (int i = 0; i < exitHeld.Length; i++)
+            {
+                exitHeld[i] = false; returnHeld[i] = false;
+                if (builders[i] != null) builders[i].gameObject.SetActive(false);
+                builderWays[i] = null; builderDoors[i] = null;
+            }
+        }
+
+        DoorGate GateOfBuilder(int i)
+        {
+            if (builderLastDoor[i] == null) return null;
+            LodgePlace[] places = Places(true);
+            for (int p = 0; p < places.Length; p++) if (places[p].id == builderLastDoor[i]) return GateOf(p);
+            return null;
+        }
+
+        // The beaver comes out of the door: it opens, and is held open until the beaver is far away (or the delay has passed).
+        void BuilderDoorStart(int i)
+        {
+            builderLastDoor[i] = builderDoors[i];
+            exitHeld[i] = false; returnHeld[i] = false;
+            DoorGate gate = GateOfBuilder(i);
+            if (gate == null) return;
+            gate.Acquire();
+            exitHeld[i] = true;
+            exitStart[i] = Time.unscaledTime;
+        }
+
+        // Every frame: out = on the way there or working; else on the way back (it opens the door when it is near the threshold).
+        void BuilderDoor(int i, bool outbound, Vector2 where)
+        {
+            DoorGate gate = GateOfBuilder(i);
+            PathGraph graph = Graph();
+            if (gate == null || !graph.Has("door:" + builderLastDoor[i])) return;
+            LodgePoint threshold = graph.Point("door:" + builderLastDoor[i]);
+            float distance = PathGraph.Distance(new LodgePoint(where.x, where.y), threshold);
+            float closeDistance = PathData.doorCloseDistance * LodgeScreen.FrameHeight;
+            double now = Time.unscaledTimeAsDouble;
+            if (outbound)
+            {
+                if (exitHeld[i] && DoorRules.ExitDone(distance, closeDistance, Time.unscaledTime - exitStart[i], PathData.doorCloseDelay)) { gate.Release(now, 0f); exitHeld[i] = false; }
+            }
+            else if (!returnHeld[i] && DoorRules.ReturnOpens(distance, closeDistance))
+            {
+                if (exitHeld[i]) { gate.Release(now, 0f); exitHeld[i] = false; }
+                gate.Acquire();
+                returnHeld[i] = true;
+            }
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
+            doorSamples++;
+            if (distance <= closeDistance * 0.5f && !gate.Open) doorShutAtBeaver++;
+#endif
+        }
+
+        // The beaver is gone (inside, or the screen was closed): what it holds is let go; the door closes after the delay.
+        void BuilderDoorLeft(int i)
+        {
+            DoorGate gate = GateOfBuilder(i);
+            if (gate != null)
+            {
+                double now = Time.unscaledTimeAsDouble;
+                if (exitHeld[i]) gate.Release(now, 0f);
+                if (returnHeld[i]) gate.Release(now, PathData.doorCloseDelay);
+            }
+            exitHeld[i] = false; returnHeld[i] = false;
+        }
+        readonly string[] builderLastDoor = new string[9];
 
         void BurrowAlpha(int i, float alpha)
         {
@@ -1197,7 +1378,8 @@ namespace BeaverTown
 
         void MoveBuilder(int i, float elapsed, float walk, float total, LodgeBuildStage stage)
         {
-            // The beaver is there from the start of the walk until it is back in its burrow (the walk again), while the player watches.
+            // The beaver is there from the start of the walk until it is back in its burrow (the walk again), while the player watches. It is whole (no fading):
+            // it appears on the threshold of the door, which is open, and it vanishes at once on the threshold when it comes back.
             bool shown = total > 0f && elapsed < total + walk && stage != LodgeBuildStage.Unknown && elapsed != float.MaxValue;
             if (builders[i] == null)
             {
@@ -1213,32 +1395,35 @@ namespace BeaverTown
             if (!shown)
             {
                 builders[i].gameObject.SetActive(false);
+                if (wasShown) BuilderDoorLeft(i);
                 builderWays[i] = null;
                 builderDoors[i] = null;
                 return;
             }
             bool starting = !wasShown || builderWays[i] == null;
-            if (starting) builderWays[i] = PlanBuilder(i, out builderDoors[i]);
+            if (starting) { builderWays[i] = PlanBuilder(i, out builderDoors[i]); BuilderDoorStart(i); }
             builders[i].gameObject.SetActive(true);
             List<LodgePoint> path = builderWays[i];
             float length = LodgeScreen.PathLength(path);
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
+            if (starting && walk > 0f) lastBuilderSpeed = length / walk;
+#endif
             BeaverState state;
             Vector2 where, facing;
-            float time, alpha;
-            float fade = Mathf.Min(PathData.fadeSeconds, walk * 0.5f);
-            if (elapsed < total) // there (the walk) and the work
+            float time;
+            bool outbound = elapsed < total;
+            if (outbound) // there (the walk) and the work
             {
                 float k = walk > 0f ? Mathf.Clamp01(elapsed / walk) : 1f;
                 LodgePoint p = LodgeScreen.PointAt(path, length * k, out float dx, out float dy);
                 where = new Vector2(p.X, p.Y);
                 bool working = elapsed >= walk;
                 // At the work it stands facing the building: up the screen, or sideways when it came along the path from the side.
-                LodgePoint last = LodgeScreen.PointAt(path, length, out float ex, out float ey);
+                LodgeScreen.PointAt(path, length, out float ex, out float ey);
                 Vector2 approach = new Vector2(ex, ey);
                 facing = working ? (Mathf.Abs(approach.x) > Mathf.Abs(approach.y) ? new Vector2(Mathf.Sign(approach.x), 0f) : Vector2.up) : new Vector2(dx, dy);
                 state = working ? BeaverState.Chop : BeaverState.Walk;
                 time = working ? elapsed - walk : elapsed;
-                alpha = fade > 0f ? Mathf.Clamp01(elapsed / fade) : 1f;
             }
             else // back along the same way
             {
@@ -1248,8 +1433,9 @@ namespace BeaverTown
                 facing = new Vector2(-dx, -dy);
                 state = BeaverState.Walk;
                 time = elapsed - total;
-                alpha = fade > 0f ? Mathf.Clamp01((walk - (elapsed - total)) / fade) : 1f;
             }
+            BuilderDoor(i, outbound, where);
+            if (!outbound && walk > 0f && elapsed - total >= walk * 0.999f) { builders[i].gameObject.SetActive(false); BuilderDoorLeft(i); builderWays[i] = null; return; } // in at the door
 #if UNITY_EDITOR || UNITY_ENABLE_CHECKS
             pathWorst = Mathf.Max(pathWorst, LodgeScreen.DistanceToPath(path, where.x, where.y));
             PathGraph graph = Graph();
@@ -1258,6 +1444,7 @@ namespace BeaverTown
                 float far = builderDoors[i] != null && graph.Has("door:" + builderDoors[i]) ? PathGraph.Distance(new LodgePoint(where.x, where.y), graph.Point("door:" + builderDoors[i])) : -1f;
                 startsChecked++;
                 if (far < 0f || far > 0.02f * LodgeScreen.Width) startsFar++;
+                if (builderDoors[i] != null) lastDoorUsed = builderDoors[i];
             }
             float bottom = -LodgeScreen.FrameHeight * 0.5f + PathData.bottomMargin * LodgeScreen.FrameHeight;
             if (where.y < bottom && graph.DistanceToPaths(where.x, where.y) > 6f) bottomHits++;
@@ -1269,7 +1456,10 @@ namespace BeaverTown
             BeaverFrame frame = BeaverFrames.Choose(state, facing.x, facing.y, time);
             Sprite sprite = SmoothBeaverArt.TryLoad() ? SmoothBeaverArt.Get(frame.Sheet, frame.Cell) : null;
             builders[i].sprite = sprite;
-            builders[i].color = sprite == null ? new Color(0.5f, 0.32f, 0.16f, alpha) : new Color(1f, 1f, 1f, alpha);
+            builders[i].color = sprite == null ? new Color(0.5f, 0.32f, 0.16f, 1f) : Color.white;
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
+            minBuilderAlpha = Mathf.Min(minBuilderAlpha, builders[i].color.a);
+#endif
             builders[i].rectTransform.localScale = new Vector3(frame.FlipX ? -1f : 1f, 1f, 1f);
         }
 
@@ -1436,6 +1626,7 @@ namespace BeaverTown
             if (plotPanel.activeSelf && shown != null) RefreshPlot(); // timers and amounts change
             if (questPanel.activeSelf) RefreshQuests();
             if (lodgePanel.activeSelf) { RefreshLodge(); AnimateDust(); }
+            if (lodgePanel.activeSelf) UpdateDoors();
 #if UNITY_EDITOR || UNITY_ENABLE_CHECKS
             ShowPathLines();
 #endif

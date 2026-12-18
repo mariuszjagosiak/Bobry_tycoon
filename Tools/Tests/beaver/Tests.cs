@@ -44,8 +44,6 @@ static class Tests
         Check(lifts.All(l => l >= 0 && l <= BeaverFrames.CarryLift) && lifts.Max() > 0.03f && lifts.Min() < 0.005f, "carry bobs");
         Check(Enumerable.Range(0, 50).All(i => BeaverFrames.Choose(BeaverState.Hold, 0, -1, i * 0.13, BeaverFrames.CarryLift).Cell == BeaverFrames.CarryStandCell
                                                && BeaverFrames.Choose(BeaverState.Hold, 0, -1, i * 0.13, BeaverFrames.CarryLift).Lift == 0), "waiting with logs stands still");
-        Check(Math.Abs(BeaverFrames.WalkSpeed(3f, 1.5f, 0.6f) - 1.2f) < 0.0001f && BeaverFrames.WalkSpeed(3f, 1.5f, 1f) == 2f, "walks at 0.6 of the speed");
-        Check(Math.Abs(BeaverFrames.WalkSpeed(0.01f, 1.5f, 0.6f) - 0.12f) < 0.0001f, "a very short way");
         Check(F(BeaverState.Walk, 1, 0, 3).Lift == 0 && F(BeaverState.Chop, 1, 0, 3).Lift == 0, "no bob else");
 
         // Never outside the sheet, whatever the time.

@@ -52,7 +52,7 @@ namespace BeaverTown
         {
             switch (key)
             {
-                case "reset save": driver.ResetSave(); return null;
+                case "reset save": driver.ResetSave(); LodgeLayout.DevSize = 0f; BeaverWalk.DevReset(); VillageVisuals.LodgeGate.Reset(); return null;
                 case "restart session": driver.RestartSession(true); return null;
                 case "install save": return driver.InstallSave(a[0]);
                 case "level up": Need<ProgressManager>().LevelUpDebug(); return null;
@@ -66,6 +66,7 @@ namespace BeaverTown
                     }
                 case "add resource": Need<WoodWallet>().Store.AddUpToLimit(Resource(a[0]), Number(a[1])); return null; // as far as the store holds
                 case "tap": return Tap(a[0]);
+                case "lodge scale": LodgeLayout.DevSize = (float)Number(a[0]); return null;
                 case "add beavers": Need<TripManager>().DevAddBeavers((int)Number(a[0])); return null;
                 case "set beavers": Need<TripManager>().DevSetBeavers((int)Number(a[0])); return null;
                 case "dump layout": return DumpLayout(a[0]);
@@ -412,6 +413,23 @@ namespace BeaverTown
                 case "lodge builder visible": return Bool(Need<VillageUI>().DevBuilderVisible);
                 case "lodge building usable": return Bool(Need<VillageUI>().DevAcademyUsable);
                 case "lodge tap building": return Need<VillageUI>().DevTapAcademy().ToString(CultureInfo.InvariantCulture);
+                case "lodge building scale": return Need<VillageUI>().DevBuildingScale.ToString("0.00", CultureInfo.InvariantCulture);
+                case "lodge buildings covering": return Need<VillageUI>().DevCoveringPairs.ToString(CultureInfo.InvariantCulture);
+                case "lodge buildings off screen": return Need<VillageUI>().DevOffScreenOrCovered.ToString(CultureInfo.InvariantCulture);
+                case "beaver walk speed": return Need<TripManager>().Balance.beaverWalkSpeed.ToString("0.00", CultureInfo.InvariantCulture);
+                case "animal walk speed": return (SmoothWorld.Instance.Config.animals.walkSpeed * SmoothWorld.Instance.Config.walkSpeedMultiplier).ToString("0.00", CultureInfo.InvariantCulture);
+                case "lodge builder speed": return Need<VillageUI>().DevBuilderSpeed.ToString("0", CultureInfo.InvariantCulture);
+                case "lodge expected builder speed": return WalkSpeeds.LodgeCanvasSpeed(Need<TripManager>().Balance.beaverWalkSpeed, SmoothWorld.Instance.Config.startZoom).ToString("0", CultureInfo.InvariantCulture);
+                case "door state": return VillageVisuals.DevMapDoorState + "/" + Need<VillageUI>().DevDoorState;
+                case "lodge burrow door state": return Need<VillageUI>().DevDoorState;
+                case "map door state": return VillageVisuals.DevMapDoorState;
+                case "door open when beaver at threshold": return YesNo(Need<VillageUI>().DevDoorOpenAtBeaver && BeaverWalk.DevDoorShut == 0f);
+                case "door closed when no beaver near": return YesNo(Need<VillageUI>().DevDoorClosedWhenAlone && (VillageVisuals.LodgeGate.Open || VillageVisuals.LodgeGate.Users == 0));
+                case "beaver alpha": return Need<VillageUI>().DevBuilderMinAlpha.ToString("0.00", CultureInfo.InvariantCulture);
+                case "beaver starts at lodge door": return YesNo(BeaverWalk.DevStarts > 0f && BeaverWalk.DevStartWorst < 0.02f * Camera.main.orthographicSize * 2f * Camera.main.aspect);
+                case "lodge burrow door used": return Need<VillageUI>().DevDoorUsed;
+                case "map beaver path crosses obstacle": return YesNo(!VillageVisuals.DevMapWaysClear);
+                case "map beaver work point centred": return YesNo(VillageVisuals.DevPlotWorkPointsCentred);
                 case "beaver path crosses obstacle": return YesNo(Need<VillageUI>().DevPathsCross);
                 case "beaver work point centred": return YesNo(Need<VillageUI>().DevWorkPointsCentred);
                 case "beaver work point outside building": return YesNo(Need<VillageUI>().DevWorkPointsOutside);

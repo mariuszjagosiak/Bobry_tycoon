@@ -650,6 +650,29 @@ namespace BeaverTown
         /// <summary>The burrows are this many times wider than their first widths (BaseBurrows); GameBalance.lodgeBurrowScale starts from it.</summary>
         public const float BurrowScale = 1.15f;
 
+        /// <summary>Every building and burrow of the Great Lodge screen is this many times bigger (around its foot); GameBalance.lodgePaths.buildingScale starts from it.</summary>
+        public const float SizeScale = 1.08f;
+
+        /// <summary>The places of the chambers as the screen shows them: the places of the data times the one size factor (a new building gets it the same way).</summary>
+        public static LodgePlace[] SizedBuildings(LodgePlace[] places, float size) => Scaled(places, Size(size));
+
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
+        /// <summary>Scenarios: a size factor that replaces the one of the data (0 = none), to take pictures before and after the growth.</summary>
+        public static float DevSize;
+#endif
+
+        /// <summary>The size factor in use: the one of the data (the scenarios may replace it).</summary>
+        public static float Size(float size)
+        {
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
+            if (DevSize > 0f) return DevSize;
+#endif
+            return size;
+        }
+
+        /// <summary>The places of the burrows as the screen shows them: first widths times the burrow scale times the one size factor.</summary>
+        public static LodgePlace[] SizedBurrows(LodgePlace[] places, float burrowScale, float size) => Scaled(places, burrowScale * Size(size));
+
         /// <summary>The same places with the widths times scale (the feet stay where they are).</summary>
         public static LodgePlace[] Scaled(LodgePlace[] places, float scale)
         {
@@ -659,13 +682,14 @@ namespace BeaverTown
             return result;
         }
 
+        // After the 8 percent growth (SizeScale) burrow 2 stands 0.015 lower (clear of the path to the Laboratory), burrow 3 0.013 lower (clear of the sign of the Academy) and burrow 5 0.019 lower (clear of burrow 1); the others stand where they stood.
         public static LodgePlace[] BaseBurrows() => new[]
         {
             new LodgePlace("burrow1", "burrow_1", 0.335f, 0.797f, 0.143f, 0.561f),
-            new LodgePlace("burrow2", "burrow_3", 0.628f, 0.776f, 0.122f, 0.722f),
-            new LodgePlace("burrow3", "burrow_2", 0.153f, 0.744f, 0.071f, 1.345f),
+            new LodgePlace("burrow2", "burrow_3", 0.628f, 0.791f, 0.122f, 0.722f),
+            new LodgePlace("burrow3", "burrow_2", 0.153f, 0.757f, 0.071f, 1.345f),
             new LodgePlace("burrow4", "burrow_1", 0.819f, 0.834f, 0.143f, 0.561f),
-            new LodgePlace("burrow5", "burrow_3", 0.230f, 0.966f, 0.122f, 0.722f)
+            new LodgePlace("burrow5", "burrow_3", 0.230f, 0.985f, 0.122f, 0.722f)
         };
     }
 

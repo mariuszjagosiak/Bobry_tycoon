@@ -632,7 +632,7 @@ static class ScenarioTests
     static void Files(string root)
     {
         string[] wanted = { "S00_reset_check", "S01_sources_window", "S02_expedition_and_save", "S03_level_and_dev_ui", "S04_regression_core", "S05_regression_plots_and_lodge",
-                            "S06_regression_market_storage_orders", "S07_regression_save_migration", "S08_quests", "S09_looks", "S10_lodge", "S11_color_space", "S12_lodge_stages", "S13_beaver_paths" };
+                            "S06_regression_market_storage_orders", "S07_regression_save_migration", "S08_quests", "S09_looks", "S10_lodge", "S11_color_space", "S12_lodge_stages", "S13_beaver_paths", "S14_doors", "S15_lodge_scale_speed" };
         foreach (string name in wanted)
         {
             string path = Path.Combine(Folder(root), name + ".txt");
@@ -952,9 +952,39 @@ static class ScenarioTests
         for (int i = 0; i < 4; i++)
             Check(buildings[i].id == bi[i] && buildings[i].picture == bi[i] && buildings[i].x == bv[i][0] && buildings[i].y == bv[i][1] && buildings[i].width == bv[i][2], "building " + bi[i] + " is where the owner put it");
         string[] pic = { "burrow_1", "burrow_3", "burrow_2", "burrow_1", "burrow_3" };
-        float[][] rv = { new[] { 0.335f, 0.797f, 0.143f }, new[] { 0.628f, 0.776f, 0.122f }, new[] { 0.153f, 0.744f, 0.071f }, new[] { 0.819f, 0.834f, 0.143f }, new[] { 0.230f, 0.966f, 0.122f } };
+        float[][] rv = { new[] { 0.335f, 0.797f, 0.143f }, new[] { 0.628f, 0.791f, 0.122f }, new[] { 0.153f, 0.757f, 0.071f }, new[] { 0.819f, 0.834f, 0.143f }, new[] { 0.230f, 0.985f, 0.122f } };
         for (int i = 0; i < 5; i++)
             Check(burrows[i].picture == pic[i] && burrows[i].x == rv[i][0] && burrows[i].y == rv[i][1] && Math.Abs(burrows[i].width - rv[i][2] * 1.15f) < 0.0005f, "burrow place " + (i + 1) + ": " + pic[i]);
+        // What the screen shows: the one size factor (8 percent) on top, around the feet.
+        LodgePlace[] shownBuildings = LodgeLayout.SizedBuildings(buildings, LodgeLayout.SizeScale), shownBurrows = LodgeLayout.SizedBurrows(LodgeLayout.BaseBurrows(), LodgeLayout.BurrowScale, LodgeLayout.SizeScale);
+        Check(Math.Abs(LodgeLayout.SizeScale - 1.08f) < 1e-6f && new LodgePaths().buildingScale == LodgeLayout.SizeScale, "the size factor of the Great Lodge screen is 1.08, in the data");
+        for (int i = 0; i < 4; i++) Check(Math.Abs(shownBuildings[i].width - buildings[i].width * 1.08f) < 1e-6f && shownBuildings[i].x == buildings[i].x && shownBuildings[i].y == buildings[i].y, "building " + bi[i] + " is 8 percent bigger, the foot stays");
+        for (int i = 0; i < 5; i++) Check(Math.Abs(shownBurrows[i].width - burrows[i].width * 1.08f) < 1e-6f && shownBurrows[i].x == burrows[i].x && shownBurrows[i].y == burrows[i].y, "burrow " + (i + 1) + " is 8 percent bigger, the foot stays");
+        {
+            var all = new List<LodgePlace>(shownBuildings);
+            all.AddRange(shownBurrows);
+            var baseAll = new List<LodgePlace>(buildings);
+            baseAll.AddRange(burrows);
+            var frameBox = new ScreenBox(-LodgeScreen.Width * 0.5f, -LodgeScreen.FrameHeight * 0.5f, LodgeScreen.Width, LodgeScreen.FrameHeight);
+            ScreenBox[] fixedBoxes = { LodgeScreen.Title(), LodgeScreen.Back(), LodgeScreen.Numbers() };
+            for (int i = 0; i < all.Count; i++)
+            {
+                ScreenBox a = LodgeScreen.Box(all[i]);
+                Check(a.Inside(frameBox), "the bigger " + all[i].id + " is whole on the screen");
+                foreach (ScreenBox f in fixedBoxes) Check(!a.Overlaps(f), "the bigger " + all[i].id + " is under no button, title or plate");
+                for (int j = i + 1; j < all.Count; j++)
+                {
+                    ScreenBox b = LodgeScreen.Box(all[j]);
+                    // The boxes have empty corners: they may touch, but not cover each other by more than the allowed margin in both directions.
+                    float ox = Math.Min(a.XMax, b.XMax) - Math.Max(a.X, b.X), oy = Math.Min(a.YMax, b.YMax) - Math.Max(a.Y, b.Y);
+                    // Before the change the same two boxes: covering now only counts when they covered before too (the corners of a picture are empty).
+                    ScreenBox a0 = LodgeScreen.Box(baseAll[i]), b0 = LodgeScreen.Box(baseAll[j]);
+                    float ox0 = Math.Min(a0.XMax, b0.XMax) - Math.Max(a0.X, b0.X), oy0 = Math.Min(a0.YMax, b0.YMax) - Math.Max(a0.Y, b0.Y);
+                    bool coversNow = ox > LodgeScreen.Allowed && oy > LodgeScreen.Allowed, coveredBefore = ox0 > LodgeScreen.Allowed && oy0 > LodgeScreen.Allowed;
+                    Check(!coversNow || coveredBefore, "the bigger " + all[i].id + " and " + all[j].id + " do not cover each other when they did not before");
+                }
+            }
+        }
         string balanceCode = read("GameBalanceData");
         Check(balanceCode.Contains("public LodgePlace[] lodgeBuildings2 = LodgeLayout.Buildings();") && balanceCode.Contains("public LodgePlace[] lodgeBurrows2 = LodgeLayout.BaseBurrows();") && balanceCode.Contains("public float lodgeBurrowScale = LodgeLayout.BurrowScale;") && LodgeLayout.BurrowScale == 1.15f && Math.Abs(LodgeLayout.BaseBurrows()[0].width - 0.143f) < 1e-6, "the places are in GameBalance");
         foreach (LodgePlace p in burrows.Concat(buildings))
@@ -1051,7 +1081,7 @@ static class ScenarioTests
         {
             var open = new bool[4];
             for (int i = 0; i < 4; i++) open[i] = (mask & (1 << i)) != 0;
-            Check(LodgeScreen.SignProblems(signPlaces, buildings, LodgeLayout.Burrows(), open) == 0, "signs " + mask + ": whole, over no drawn building, burrow or plate (board and post), 20 apart");
+            Check(LodgeScreen.SignProblems(signPlaces, shownBuildings, shownBurrows, open) == 0, "signs " + mask + ": whole, over no drawn building, burrow or plate (board and post), 20 apart");
         }
         for (int i = 0; i < 4; i++)
         {
@@ -1068,7 +1098,7 @@ static class ScenarioTests
         // The sign of the Laboratory and of every closed building keeps 20 from the five places of the burrows (board and post).
         for (int i = 0; i < 4; i++)
             foreach (ScreenBox part in LodgeScreen.SignParts(signs[i]))
-                foreach (LodgePlace burrow in LodgeLayout.Burrows())
+                foreach (LodgePlace burrow in shownBurrows)
                 {
                     ScreenBox bb = LodgeScreen.Box(burrow);
                     Check(!new ScreenBox(bb.X - 20f, bb.Y - 20f, bb.Width + 40f, bb.Height + 40f).Overlaps(part), "the sign " + i + " is 20 from the burrow place " + burrow.id);
@@ -1122,7 +1152,7 @@ static class ScenarioTests
         string cameraCode = read("CameraPanner");
         Check(!cameraCode.Contains("ZoomOutToFit") && read("WorldConfig").Contains("minZoom = 0.4f") && File.ReadAllText(Path.Combine(root, "Assets", "_Game", "Resources", "WorldConfig.asset")).Contains("minZoom: 0.4"), "the far limit of the camera is the same for the player and the dev view (0.4)");
         // The builder walks along the sandy path of the background; the shadow of a building comes with it; what stands is there without dust.
-        Check(balanceCode2.Contains("public LodgePaths lodgePaths = new LodgePaths();") && balanceCode2.Contains("public float lodgeBuilderSpeed = 300f;") && !balanceCode2.Contains("lodgeBuilderWalkSeconds"), "the paths and the speed are in GameBalance");
+        Check(balanceCode2.Contains("public LodgePaths lodgePaths = new LodgePaths();") && balanceCode2.Contains("public float beaverWalkSpeed = 0.9f;") && !balanceCode2.Contains("lodgeBuilderSpeed") && Math.Abs(0.9f - new AnimalSettings().walkSpeed * 0.6f) < 1e-5f && Math.Abs(WalkSpeeds.LodgeCanvasSpeed(0.9f, 0.57f) - 98.5f) < 0.5f && !balanceCode2.Contains("lodgeBuilderWalkSeconds"), "the paths and the speed are in GameBalance");
         Check(lodgeUi.Contains("chamberShadows[i].gameObject.SetActive(chamberPlates[i].gameObject.activeSelf)") && lodgeUi.Contains("NoticeBurrow(i)") && lodgeUi.Contains("quietRefresh = true;"), "the shadow follows the building; the dust only comes with a real change");
         string s10d = File.ReadAllText(Path.Combine(root, "Tools", "Scenarios", "S10_lodge.txt"));
         Check(s10d.Contains("expect lodge puffs == 0") && s10d.Contains("expect lodge builder path worst <= 40") && s10d.Contains("expect lodge shadow mismatch == 0"), "S10 checks the dust, the path and the shadows");

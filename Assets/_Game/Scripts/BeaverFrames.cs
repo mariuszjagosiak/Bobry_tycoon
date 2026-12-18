@@ -40,13 +40,6 @@ namespace BeaverTown
         static readonly int[] WalkCells = { 0, 1, 2, 1 };
 
         /// <summary>
-        /// Units per second of a walking beaver: the straight distance in straightSeconds, times multiplier
-        /// (WorldConfig.walkSpeedMultiplier). The pictures of the walk change as fast as before.
-        /// </summary>
-        public static float WalkSpeed(float straightDistance, float straightSeconds, float multiplier) =>
-            Math.Max(0.2f, straightDistance / straightSeconds) * Math.Max(0.1f, multiplier);
-
-        /// <summary>
         /// state = what the beaver does; (x, y) = where it moves or looks (y up); time = seconds in this state.
         /// Mostly sideways (or exactly diagonal) = side sheet, mirrored to the left. Down the screen = front,
         /// up = back. No direction at all = front.

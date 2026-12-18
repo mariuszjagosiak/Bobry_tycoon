@@ -1,0 +1,42 @@
+# The Great Lodge screen: buildings and burrows are 8 percent bigger around their feet (one factor, GameBalance.lodgePaths.buildingScale), and every beaver walks at ONE speed (GameBalance.beaverWalkSpeed = the animals of the land).
+reset save
+expect instant transitions
+# The one speed: the beavers walk like the animals; the Great Lodge screen converts it to canvas units by what the map shows.
+expect beaver walk speed == 0.90
+expect animal walk speed == 0.90
+# Before the growth (factor 1.00), only for the picture.
+lodge scale 1.00
+set level 3
+focus lodge
+tap lodge
+wait 1
+expect lodge screen
+expect lodge building scale == 1.00
+screenshot lodge_before_growth_factor_1_00
+close lodge
+# The real factor.
+lodge scale 0
+focus lodge
+tap lodge
+wait 1
+expect lodge screen
+expect lodge building scale == 1.08
+expect lodge buildings covering == 0
+expect lodge buildings off screen == 0
+expect beaver path crosses obstacle == no
+expect beaver work point centred == yes
+expect beaver work point outside building == yes
+screenshot lodge_after_growth_factor_1_08
+# The builder walks at the common speed (canvas units a second; the way is never longer than 6 seconds).
+build time -1
+close lodge
+set level 4
+focus lodge
+tap lodge
+wait 1
+expect lodge builder visible
+expect lodge builder speed <= 140
+expect lodge builder speed >= 60
+expect beaver visible at screen bottom == no
+screenshot lodge_builder_common_speed
+close lodge

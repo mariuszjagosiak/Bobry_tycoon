@@ -1,6 +1,6 @@
 # The builder beavers (Great Lodge screen): they come out of the door of a burrow, walk only the paths of the background (the graph in GameBalance.lodgePaths, shown as lines with the dev grid F8),
 # go round every building, burrow and sign, stand BESIDE the building at its work point (centred under its foot, never on it) and go back into the same door.
-# A run builds fast: build time 8 means 2 s of walking, 8 s of work, 2 s of walking back (the fade is 0.2 s at both doors).
+# A run builds fast: build time 8 means 2 s of walking, 8 s of work, 2 s of walking back (the door of burrow 1 is open while the beaver is on its threshold; no fading).
 reset save
 expect instant transitions
 # The data: no path crosses an obstacle, every work point is centred and outside its building.

@@ -14,7 +14,6 @@ namespace BeaverTown
     public class BridgeVisuals : MonoBehaviour
     {
         const int BridgeOrder = 3;
-        const float BuilderWalkSeconds = 1.5f;
         const float BasicSignHeight = 1.3f; // the whole sign picture with its post, before signScale
         // The text field, as parts of the picture: 85% of the board's width, 70% of its height, its middle height.
         const float FieldWidth = Readability.SignFieldWidth * 1220f / 1230f, FieldHeight = Readability.SignFieldHeight * 475f / 1100f, FieldMiddle = SignLock.FieldMiddle;
@@ -610,7 +609,7 @@ namespace BeaverTown
                     new Vector2(0f, 0.25f), new Vector2(0.5f, 0.4f), 8);
 
             DepthSorted.Add(go);
-            yield return BeaverWalk.Run(go.transform, smooth, BeaverState.Walk, from, to, toSite, BuilderWalkSeconds);
+            yield return BeaverWalk.Run(go.transform, smooth, BeaverState.Walk, from, to, toSite);
 
             Destroy(go);
             if (toSite) builderWalkersComing--;

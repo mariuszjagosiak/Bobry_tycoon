@@ -12,9 +12,7 @@ namespace BeaverTown
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public class TripVisuals : MonoBehaviour
     {
-        const float WalkSeconds = 1.5f;
         const float UnloadedSeconds = 1f; // stands in the normal pose before it goes into the house
-        const float FastestWalk = 4f; // units per second: the way to a far tree takes longer
 
         static readonly Color WallBrown = new Color(0.55f, 0.35f, 0.18f);
         static readonly Color RoofRed = new Color(0.75f, 0.18f, 0.15f);
@@ -40,7 +38,8 @@ namespace BeaverTown
         Vector3 treePosition;
 
         /// <summary>The door of the house (world position): beavers leave and arrive here.</summary>
-        public Vector3 DoorPosition => doorPosition;
+        /// <summary>Where the beavers of the map leave and arrive: the threshold of the Great Lodge (the Beaver Home door only without it).</summary>
+        public Vector3 DoorPosition => VillageVisuals.HasLodgeDoor ? VillageVisuals.LodgeDoor : doorPosition;
 
         /// <summary>The picture of the beaver (null if the scene has none).</summary>
         public Sprite BeaverSprite => beaverSprite;
@@ -113,7 +112,7 @@ namespace BeaverTown
         void OnTripStarted(Trip trip)
         {
             walkersGoingToTree++;
-            StartCoroutine(Walk(doorPosition, TreeSpot, true));
+            StartCoroutine(Walk(DoorPosition, TreeSpot, true));
         }
 
         void OnTripReturned(Trip trip, bool animate)
@@ -122,7 +121,7 @@ namespace BeaverTown
             // The tree beaver is hidden by Update when the last trip is over, at the same moment.
             if (treeBeaver != null && trips.RunningCount == 0) HideTreeBeaver();
             walkersGoingHome++;
-            StartCoroutine(Walk(TreeSpot, doorPosition, false));
+            StartCoroutine(Walk(TreeSpot, DoorPosition, false));
         }
 
         void HideTreeBeaver()
@@ -227,8 +226,7 @@ namespace BeaverTown
                     new Vector2(0f, 0.25f), new Vector2(0.5f, 0.4f), 8);
 
             DepthSorted.Add(go);
-            yield return BeaverWalk.Run(go.transform, smooth, toTree ? BeaverState.Walk : BeaverState.Carry, from, to, toTree,
-                                        Mathf.Max(WalkSeconds, Vector3.Distance(from, to) / FastestWalk));
+            yield return BeaverWalk.Run(go.transform, smooth, toTree ? BeaverState.Walk : BeaverState.Carry, from, to, toTree);
 
             Destroy(go);
             if (toTree) walkersGoingToTree--;
