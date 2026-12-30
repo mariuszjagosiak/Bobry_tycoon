@@ -551,9 +551,10 @@ namespace BeaverTown
         /// </summary>
         public static PathNode[] Nodes() => new[]
         {
-            new PathNode("w0", -7.4f, -6.1f), new PathNode("w1", -11f, -6.4f), new PathNode("w2", -15f, -6.4f), new PathNode("w3", -19f, -6.4f),
-            new PathNode("sw1", -15f, -4.15f), new PathNode("sw2", -11f, -4.15f), new PathNode("sw3", -11f, 1.85f), new PathNode("m1", -9f, -1.5f), new PathNode("tw", -16.11f, -2.38f),
-            new PathNode("l0", -4.5f, -6.5f), new PathNode("l1", -3.8f, -5.6f), new PathNode("l2", -4.5f, -3.7f), new PathNode("l3", -4.1f, -2f),
+            new PathNode("w0", -7.4f, -6.1f), new PathNode("w4", -8.1f, -6.1f), new PathNode("w5", -5.9f, -6.3f), new PathNode("w1", -11f, -6.4f), new PathNode("w2", -15f, -6.4f), new PathNode("w3", -19f, -6.4f),
+            new PathNode("sw1", -15f, -4.15f), new PathNode("cp", -5.7f, -10f), new PathNode("sw2", -5.3f, -13.4f), new PathNode("sw3", -11f, 1.85f), new PathNode("m1", -8.2f, -1.5f), new PathNode("tw", -16.11f, -2.38f),
+            new PathNode("c1", -12.2f, -4.6f), new PathNode("c2", -12.4f, -2.2f), new PathNode("c3", -15f, -2.3f), // the way to the forest: right of the nursery, then behind it
+            new PathNode("l0", -4.6f, -6.35f), new PathNode("l1", -3.72f, -5.95f), new PathNode("l5", -3.72f, -4.95f), new PathNode("l2", -4.25f, -3.7f), new PathNode("l3", -4.1f, -2f),
             new PathNode("b2l", -3.33f, -1.46f), new PathNode("b1l", -3.3f, 0.94f), new PathNode("b2r", 2.31f, -1.46f), new PathNode("b1r", 2.22f, 0.94f),
             new PathNode("r1", 3.6f, -0.1f), new PathNode("r2", 5f, -0.1f), new PathNode("r3", 9f, -0.1f), new PathNode("r4", 13f, -0.1f),
             new PathNode("n1", 5f, 1.85f), new PathNode("n2", 9f, 1.85f), new PathNode("n3", 13f, 1.85f),
@@ -562,9 +563,10 @@ namespace BeaverTown
 
         public static PathEdge[] Edges() => new[]
         {
-            new PathEdge("w0", "l0"), new PathEdge("w0", "w1"), new PathEdge("w1", "w2"), new PathEdge("w2", "w3"),
-            new PathEdge("w2", "sw1"), new PathEdge("w0", "sw2"), new PathEdge("w0", "m1"), new PathEdge("m1", "sw3"), new PathEdge("m1", "tw"),
-            new PathEdge("l0", "l1"), new PathEdge("l1", "l2"), new PathEdge("l2", "l3"), new PathEdge("l3", "b2l"), new PathEdge("b2l", "b1l"),
+            new PathEdge("w0", "w5"), new PathEdge("w5", "l0"), new PathEdge("w0", "w4"), new PathEdge("w4", "w1"), new PathEdge("w1", "w2"), new PathEdge("w2", "w3"),
+            new PathEdge("w2", "sw1"), new PathEdge("w5", "cp"), new PathEdge("cp", "sw2"), new PathEdge("w4", "m1"), new PathEdge("m1", "sw3"),
+            new PathEdge("w1", "c1"), new PathEdge("c1", "c2"), new PathEdge("c2", "c3"), new PathEdge("c3", "tw"),
+            new PathEdge("l0", "l1"), new PathEdge("l1", "l5"), new PathEdge("l5", "l2"), new PathEdge("l2", "l3"), new PathEdge("l3", "b2l"), new PathEdge("b2l", "b1l"),
             new PathEdge("b2l", "b2r"), new PathEdge("b1l", "b1r"), new PathEdge("b2r", "r1"), new PathEdge("b1r", "r1"), new PathEdge("b2r", "s0"),
             new PathEdge("r1", "r2"), new PathEdge("r2", "r3"), new PathEdge("r3", "r4"), new PathEdge("r2", "n1"), new PathEdge("r3", "n2"), new PathEdge("r4", "n3"),
             new PathEdge("r1", "s0"), new PathEdge("s0", "s1"), new PathEdge("s1", "s2"), new PathEdge("s2", "s3")

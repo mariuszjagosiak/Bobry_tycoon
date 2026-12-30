@@ -345,6 +345,39 @@ namespace BeaverTown
 
         static Sprite padlock;
 
+        static Sprite bin;
+
+        /// <summary>A white bin with a lid in a dark outline (64 x 76 picture pixels), drawn here.</summary>
+        public static Sprite Bin
+        {
+            get
+            {
+                if (bin != null) return bin;
+                const int width = 64, height = 76;
+                const float edge = 4f;
+                var texture = new Texture2D(width, height, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+                for (int y = 0; y < height; y++)
+                {
+                    for (int x = 0; x < width; x++)
+                    {
+                        float px = Mathf.Abs(x + 0.5f - 32f), py = y + 0.5f;
+                        // How far outside the white shape: the can (wider at the top), the lid, the handle.
+                        float can = Mathf.Max(px - (17f + 4f * Mathf.InverseLerp(6f, 50f, py)), Mathf.Abs(py - 28f) - 22f);
+                        float lid = Mathf.Max(px - 26f, Mathf.Abs(py - 58f) - 4f);
+                        float handle = Mathf.Max(px - 9f, Mathf.Abs(py - 65f) - 4f);
+                        float d = Mathf.Min(can, Mathf.Min(lid, handle));
+                        bool line = py > 13f && py < 44f && (px < 2f || Mathf.Abs(px - 10f) < 2f); // the three ribs
+                        Color color = d <= 0f && !line ? Rgb(Readability.LockedText) : Rgb(Readability.LockedOutline);
+                        color.a = Mathf.Clamp01(edge + 0.5f - d);
+                        texture.SetPixel(x, y, color);
+                    }
+                }
+                texture.Apply();
+                bin = Sprite.Create(texture, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 100f);
+                return bin;
+            }
+        }
+
         /// <summary>A white padlock in a dark outline (64 x 76 picture pixels), drawn here.</summary>
         public static Sprite Padlock
         {

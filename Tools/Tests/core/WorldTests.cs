@@ -19,6 +19,89 @@ static class WorldTests
 
     static bool Near(float a, float b, float eps = 0.001f) => Math.Abs(a - b) <= eps;
 
+    // A bridge may hold back only what stands across the river: every source and plot is measured against the banks of the real map.
+    static void RiverSides(RiverBanks banks, string asset)
+    {
+        string text = File.ReadAllText(asset).Replace("\r\n", "\n");
+        text = text.Substring(text.IndexOf("  resourceUnlockRules:\n"));
+        var rules = new List<ResourceUnlockRule>();
+        foreach (Match m in Regex.Matches(text, @"- resource: (\d+)\n\s+sources:\n\s+- (\w+)"))
+            rules.Add(new ResourceUnlockRule((ResourceType)int.Parse(m.Groups[1].Value), m.Groups[2].Value));
+        var start = new ResourceSources(rules); // a new game: no bridge
+        int home = 0, far = 0;
+        foreach (SourceDef s in VillageDefaults.Sources())
+        {
+            bool left = s.x < banks.BankX(false, (int)s.row), right = s.x > banks.BankX(true, (int)s.row);
+            Check(left || right, s.id + " stands on dry land");
+            Check(start.IsResourceAvailable(s.goods) == left, s.id + ": without a bridge open exactly if it is on the bank of the Great Lodge");
+            home += left ? 1 : 0;
+        }
+        var fresh = new VillageState(VillageDefaults.Plots(), VillageDefaults.Quests(), null);
+        foreach (PlotDef p in VillageDefaults.Plots())
+        {
+            bool left = p.x < banks.BankX(false, (int)p.row), right = p.x > banks.BankX(true, (int)p.row);
+            Check(left || right, p.id + " stands on dry land");
+            Check(left ? p.bridgeLevel == 0 : p.bridgeLevel >= 1, p.id + ": a bridge is needed exactly across the river");
+            if (right) { Check(!fresh.Plot(p.id).unlocked && fresh.WhyNotBuild(p, new ResourceWallet(), 0) != null, p.id + " is locked without a bridge"); far++; }
+        }
+        Check(home == 3 && far == 6 && !fresh.FarBankOpen(0) && fresh.FarBankOpen(1), "three sources at home, six plots across the river");
+        Check(!start.IsResourceAvailable(ResourceType.Nuts) && !start.IsResourceAvailable(ResourceType.Apples), "what the animals of the bridges bring still waits for a bridge");
+    }
+
+    // The sandy path to the clay pit: the road of the beavers (cp - sw2) runs on the sand of its picture, and the sand reaches the pit.
+    static void ClayPath(MapPaths data, LodgePoint pitLeft)
+    {
+        Match corner = Regex.Match(cfg, @"clayPathCorner: \{x: ([-\d.]+), y: ([-\d.]+)\}");
+        Check(corner.Success, "WorldConfig has the place of the clay path");
+        if (!corner.Success) return;
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        float left = float.Parse(corner.Groups[1].Value, inv), top = float.Parse(corner.Groups[2].Value, inv);
+        var png = WillowTests.ReadPng(Path.Combine(Path.GetDirectoryName(configFile), "Art", "Smooth", "clay_path.png"));
+        Check(png.ch == 4 && top >= 1024f && top + png.h <= 2048f && left >= 0f, "the clay path lies over the lower map");
+        Func<float, float, bool> sand = (x, y) => // world units, a step of a beaver (0.16) to each side counts
+        {
+            for (int dx = -16; dx <= 16; dx += 4)
+            {
+                int px = (int)(x * 100f + 768f - left) + dx, py = (int)(512f - y * 100f - top);
+                if (px < 0 || py < 0 || px >= png.w || py >= png.h) continue;
+                byte[] row = png.rows[py];
+                if (row[px * 4 + 3] > 200 && row[px * 4] > row[px * 4 + 1] + 12 && row[px * 4 + 2] > 60) return true;
+            }
+            return false;
+        };
+        PathNode a = data.nodes.First(n => n.id == "cp"), b = data.nodes.First(n => n.id == "sw2");
+        for (float y = -11.6f; y > -13.2f; y -= 0.1f)
+            Check(sand(a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y), y), "the beavers walk to the pit on the sand at y " + y.ToString("0.0", inv));
+        Check(sand(pitLeft.X, pitLeft.Y + 0.15f), "the sand reaches the edge of the pit");
+        Check(!sand(-6.6f, -11.3f), "no end of a path in the meadow");
+    }
+
+    // The buttons Orders, Market, Storage, Quests: three quarters of the old 280 x 110, a column that fits under the level panel on every screen.
+    static void Column()
+    {
+        float w = num("hudButtonWidth"), h = num("hudButtonHeight"), gap = num("hudButtonGap"), font = num("hudButtonFont");
+        Check(Math.Abs(w / 280f - 0.75f) < 0.02f && Math.Abs(h / 110f - 0.75f) < 0.02f && Math.Abs(font / 46f - 0.75f) < 0.02f, "the buttons are 25 percent smaller");
+        Check(string.Join(" ", HudButtons.Names) == "OrdersButton MarketButton StorageButton QuestsButton", "the order of the buttons");
+        const float panel = LevelPanel.Height + LevelPanel.Margin; // ProgressUI.LevelCorner.y
+        for (int i = 0; i < 4; i++)
+            Check(HudColumn.Top(i, panel, h, gap) >= (i == 0 ? panel : HudColumn.Top(i - 1, panel, h, gap) + h) + 10f, "button " + i + " is under the one above it");
+        float bottom = HudColumn.Bottom(4, panel, h, gap);
+        Check(Math.Abs(bottom - (HudColumn.Top(3, panel, h, gap) + h)) < 0.01f && HudColumn.Bottom(0, panel, h, gap) == panel, "the end of the column");
+        foreach (var (sw, sh) in new[] { (1920, 1080), (2688, 1242), (2400, 1080), (2532, 1170), (1280, 591), (2048, 1536) })
+            Check(bottom + 40f < sh / Readability.UiScale(sw, sh) - 60f, "the column fits with a safe area on " + sw + " x " + sh);
+        Check(w <= LevelPanel.Width, "the column is not wider than the level panel");
+        // The level panel: the bar and the texts inside the paper, with even space (the letters: measured on a picture of the game, 2 right, 10 and 8 down in their boxes, 22 and 16 high).
+        float side = LevelPanel.PaperSide, end = LevelPanel.Height - side;
+        Check(LevelPanel.BarX >= side + LevelPanel.MinGap && LevelPanel.BarX + LevelPanel.BarWidth <= LevelPanel.Width - side - LevelPanel.MinGap, "the bar keeps away from the frame");
+        foreach (float space in new[] { LevelPanel.TextX + 2f - side, LevelPanel.LevelY + 10f - LevelPanel.PaperTop, end - (LevelPanel.SlotsY + 24f) })
+            Check(Math.Abs(space - 12f) <= 1.5f, "even space round the texts of the level panel: " + space);
+        // The question of S09 measures the ink of the letters, not the quads of TextMeshPro with their empty room for the outline.
+        string levelUi = File.ReadAllText(Path.Combine(Path.GetDirectoryName(configFile), "..", "Scripts", "ProgressUI.cs"));
+        Check(levelUi.Contains("textElement.glyph.metrics.width") && !levelUi.Contains("TransformPoint(info.characterInfo[i].bottomLeft)"), "the letters of the level panel are measured without the room for the outline");
+        Check(LevelPanel.LevelY + 32f + 6f <= LevelPanel.BarY && LevelPanel.BarY + LevelPanel.BarHeight + 6f <= LevelPanel.SlotsY + 8f, "no text on the bar");
+    }
+
+    static string configFile;
     static Func<string, float> num;
     static string cfg;
 
@@ -29,6 +112,7 @@ static class WorldTests
         Taps();
         string c = File.ReadAllText(config);
         cfg = c;
+        configFile = config;
         num = key => float.Parse(Regex.Match(c, @"\b" + key + @": ([\d.]+)").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
         Func<string, float[]> vec = key => { var m = Regex.Match(c, key + @": \{x: (-?\d+), y: (\d+)\}"); return new[] { float.Parse(m.Groups[1].Value), float.Parse(m.Groups[2].Value) }; };
         int[] rows = Regex.Matches(c, @"(?m)^  - (\d+)").Cast<Match>().Select(m => int.Parse(m.Groups[1].Value)).ToArray();
@@ -722,8 +806,8 @@ static class WorldTests
     static void MapRoutes(RiverBanks banks, List<BridgeSpot> spots, List<ForestSpot> forest, float houseX, float houseRow, float houseTall, int workTree)
     {
         // The width of the Great Lodge picture and the place of its door change with the stage: the ways are looked for with several of them.
-        foreach (float half in new[] { 70f, 95f, 120f, 145f })
-            foreach (float doorDx in new[] { -0.55f, -0.35f, -0.1f })
+        foreach (float half in new[] { 70f, 95f, 120f, 145f, 170f, 190f })
+            foreach (float doorDx in new[] { -0.68f, -0.55f, -0.35f, -0.1f })
                 MapRoutes(banks, spots, forest, houseX, houseRow, houseTall, workTree, half, doorDx);
     }
 
@@ -759,9 +843,23 @@ static class WorldTests
         }
         foreach (SourceDef sd in VillageDefaults.Sources())
         {
+            if (sd.id == "clay_pit") // no sign; the work point is left of the pit (VillageVisuals.SourceWorkPoint)
+            {
+                goals.Add(new KeyValuePair<string, NavPoint>("source " + sd.id, new NavPoint(sd.x - (num("clayPitWidth") * 0.5f + 0.25f) * Ppu, sd.row - 0.1f * Ppu)));
+                continue;
+            }
             nav.Obstacles.Add(new NavObstacle { Name = "a sign of a source", X = sd.x, Y = sd.row - num("signPostDepth") * 0.5f, HalfWidth = num("signPostWidth") * 0.5f, HalfHeight = num("signPostDepth") * 0.5f });
             goals.Add(new KeyValuePair<string, NavPoint>("source " + sd.id, new NavPoint(sd.x, sd.row + data.workPointGap * Ppu)));
         }
+        // The clay pit (as VillageVisuals.BuildClayPit): whole on dry land, half in J10 and half in K10.
+        SourceDef clay = VillageDefaults.Sources().First(q => q.id == "clay_pit");
+        float pitWide = num("clayPitWidth"), pitX = clay.x, pitRow = clay.row;
+        Check((pitX - W / 2f) / Ppu == -4f && (H / 2f - pitRow) / Ppu == -13.5f, "the clay pit stands on the border of J10 and K10");
+        for (int row = (int)pitRow - 105; row <= pitRow; row += 5) Check(pitX + pitWide * 0.5f * Ppu + 50f < banks.BankX(false, row), "the clay pit keeps half a unit from the water at row " + row);
+        nav.Obstacles.Add(new NavObstacle { Name = "the clay pit", X = pitX, Y = pitRow - 0.25f * Ppu, HalfWidth = pitWide * 0.42f * Ppu, HalfHeight = 0.2f * Ppu });
+        RiverSides(banks, Path.Combine(Path.GetDirectoryName(configFile), "..", "Data", "GameBalance.asset"));
+        ClayPath(data, new LodgePoint((pitX - pitWide * 0.5f * Ppu - W / 2f) / Ppu, (H / 2f - pitRow) / Ppu));
+        Column();
         for (int i = 0; i < spots.Count; i++)
         {
             float h = spots[i].BaseWidth * aspect * Ppu;

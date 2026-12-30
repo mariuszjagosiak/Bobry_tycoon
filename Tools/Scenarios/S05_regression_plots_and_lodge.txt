@@ -2,16 +2,21 @@
 reset save
 # A reset loads the scene again: the changes between the map and the Great Lodge stay instant in a run.
 expect instant transitions
-expect signs left count == 4
+expect signs left count == 3
 expect signs left contains "Great Lodge"
-expect signs left contains "Forester's Lodge"
-expect signs left contains "Clay Pit"
+expect signs left contains "Forester's Nursery"
+expect not signs left contains "Clay Pit"
 expect signs left contains "Flint Field"
 expect not signs left contains "Market"
 expect not signs left contains "Storage"
 expect not signs left contains "Empty plot"
 expect not signs left contains "Academy"
 expect not signs left contains "Workshop"
+# Only the other side of the river waits for a bridge: no plot there yet; nothing on the bank of the Great Lodge is grey.
+expect bridge 1 level == 0
+expect signs right count == 0
+expect not sign gray flint_field
+expect not sign gray foresters_lodge
 add resource wood 100
 build bridge 1 2
 advance time 1h
@@ -30,6 +35,10 @@ expect not signs right contains "Empty plot"
 expect not signs right contains "Academy"
 expect not signs right contains "Workshop"
 expect not signs right contains "Brickworks"
+# A level 1 bridge opens the first two places; the others wait for a higher one.
+expect not sign gray squirrel_house
+expect sign gray mouse_house
+expect sign gray willow_dam
 
 tap lodge
 expect lodge screen
@@ -50,6 +59,7 @@ expect map texts under window == 0
 expect hud under window == 0
 expect empty signs visible == 0
 expect not lodge screen
+expect plot panel contains "level 3 bridge"
 screenshot mouse_house_panel
 tap button:Workshop
 expect lodge screen
@@ -67,15 +77,20 @@ tap claypit
 send beavers 2
 advance time 10m
 wait 1
-expect sign visible clay_pit
+expect not sign visible clay_pit
 expect sign visible flint_field
 expect sign visible foresters_lodge
 add resource wood 200
 expect sign visible squirrel_house
 build plot squirrel_house
 # The house is built with the dust of the bridges: inside the area of the house (a little bigger), none 1.5 s after it stands.
-wait 2
+# No dust while the builder still walks; it starts when he has come and his axe hits.
+wait 3
+expect map build dust active == 0
+expect map dust before work == 0
+wait 30
 expect map build dust active >= 1
+expect map dust before work == 0
 expect map build dust outside == 0
 advance time 10m
 wait 3

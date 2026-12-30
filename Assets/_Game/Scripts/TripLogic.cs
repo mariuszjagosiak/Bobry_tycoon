@@ -310,6 +310,14 @@ namespace BeaverTown
             return count;
         }
 
+        /// <summary>The beavers that are out for this resource now (the ones that are back and wait for room do not count).</summary>
+        public int BeaversOut(ResourceType resource, double nowUtc)
+        {
+            int count = 0;
+            foreach (Trip t in Trips) if (t.resource == resource && !IsWaiting(t, nowUtc)) count += t.beaverIds.Count;
+            return count;
+        }
+
         /// <summary>
         /// Brings home the loads of the trips that are over, as far as there is room (oldest first). Nothing is lost:
         /// what does not fit stays with the trip, and the beavers that still hold wood stay busy (the others are

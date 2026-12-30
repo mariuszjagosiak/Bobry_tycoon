@@ -20,8 +20,8 @@ expect flint cells == "A9 B9"
 expect flint work point problems == none
 # The forest: 11 old trees, the scatter of the seed, all inside the trapezoid, not on a path, not in front of a sign.
 expect forest old trees == 11
-expect forest trees == 45
-expect forest trees in area == 45
+expect forest trees == 43
+expect forest trees in area == 43
 expect forest problems == none
 # Every walk of the map beavers is still found on the graph (to the tree, the signs, the bridges and the plots), never on the NavMap reserve.
 expect map route problems == none
@@ -85,6 +85,9 @@ expect zoom now >= 1.49
 # An expedition to the tree through the forest and one to a source: out of the door of the Great Lodge, over the graph, home. Nothing used the reserve.
 zoom to 0.57
 set beavers 5
+# The clay pit needs no bridge. Room for the load: with a full store no beavers can be sent.
+expect bridge 1 level == 0
+discard wood all
 tap tree
 send beavers 2
 expect trips running == 1

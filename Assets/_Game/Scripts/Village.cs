@@ -294,8 +294,8 @@ namespace BeaverTown
         /// <summary>The signs of the sources of resources, on the left bank. They are not building plots.</summary>
         public static List<SourceDef> Sources() => new List<SourceDef>
         {
-            new SourceDef("foresters_lodge", -732, 892, ResourceType.Wood), // by the forest; its levels come later
-            new SourceDef("clay_pit", -332, 892, ResourceType.Clay),
+            new SourceDef("foresters_lodge", -732, 892, ResourceType.Wood), // by the forest; the Forester's Nursery is built here (ForesterManager)
+            new SourceDef("clay_pit", 368, 1862, ResourceType.Clay), // on the border of J10 and K10; no sign: the pit itself is there (its foot)
             new SourceDef("flint_field", -332, 292, ResourceType.Flint)
         };
 

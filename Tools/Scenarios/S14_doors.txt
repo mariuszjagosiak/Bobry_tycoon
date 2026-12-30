@@ -31,7 +31,7 @@ close lodge
 # The Great Lodge is back to stage 1 for the map part.
 lodge built 0
 build time -1
-# The first bridge opens the clay pit (the far bank is reachable, so the ways to the plots exist).
+# The first bridge: the far bank is reachable, so the ways to the plots exist (the clay pit is open without it).
 add resource wood 100
 build bridge 1 2
 advance time 1h

@@ -31,8 +31,9 @@ namespace BeaverTown
         public static bool IsOpen { get; private set; }
 
         VillageManager village;
+        ForesterManager forester;
 
-        GameObject plotPanel, questPanel, lodgePanel, sourcePanel, constructionPanel;
+        GameObject plotPanel, questPanel, lodgePanel, sourcePanel, constructionPanel, foresterPanel;
         TripManager trips;
         readonly List<Image> houseImages = new List<Image>();
         readonly List<Puff> puffs = new List<Puff>();
@@ -74,21 +75,22 @@ namespace BeaverTown
             IsOpen = false;
         }
 
-        public void Init(VillageManager manager)
+        public void Init(VillageManager manager, ForesterManager foresterManager)
         {
             village = manager;
+            forester = foresterManager;
             UiKit.EnsureEventSystem();
 
             // Like the storage button: under the order panel, the window above it.
             Transform buttonCanvas = UiKit.MakeCanvas("QuestsButtonCanvas", transform, 890);
-            Button button = UiKit.MakeButton("QuestsButton", buttonCanvas, Texts.Get("quests.button"), ButtonSkin.Brown,
-                new Vector2(280f, 110f), Vector2.zero, new Vector2(990f, 45f), 46, out _);
+            Button button = ProgressUI.MakeHudButton("QuestsButton", buttonCanvas, Texts.Get("quests.button"), ButtonSkin.Brown);
             button.onClick.AddListener(ShowQuests);
 
             Transform canvas = UiKit.MakeCanvas("VillagePanelCanvas", transform, 960);
             BuildPlotPanel(canvas);
             BuildQuestPanel(canvas);
             BuildSourcePanel(canvas);
+            BuildForesterPanel(canvas);
             BuildLodgePanel(canvas); // over the plot window: its links open it
             BuildConstructionPanel(canvas); // the last child of the canvas is drawn on top: over the Lodge screen, which it opens from
         }
@@ -555,6 +557,9 @@ namespace BeaverTown
         public int DevHouses => lodgePanel != null && lodgePanel.activeInHierarchy ? houseImages.FindAll(h => h.gameObject.activeSelf).Count : 0;
         public bool DevConstruction => constructionPanel != null && constructionPanel.activeInHierarchy;
         public List<KeyValuePair<string, ScreenBox>> DevScreenBoxes => LodgeScreen.Boxes(Places(false), Places(true), DevHouses);
+        public bool DevForesterWindow => foresterPanel != null && foresterPanel.activeInHierarchy;
+        public string DevForesterRows => DevForesterWindow ? foresterTitle.text + "|" + string.Join("|", foresterRows.ConvertAll(r => r.text)) + "|" + foresterStatus.text : "";
+        public string DevPlotPanel => plotStatus != null && plotStatus.gameObject.activeInHierarchy ? plotTitle.text + "|" + plotStatus.text : "";
         public string DevSourcePanel => sourcePanel != null && sourcePanel.activeInHierarchy && sourceText != null ? sourceText.text : "";
 #endif
 
@@ -1582,6 +1587,86 @@ namespace BeaverTown
             sourcePanel.SetActive(true);
         }
 
+        // ---- the Forester's Nursery ----
+
+        TMP_Text foresterTitle, foresterAbout, foresterStatus, foresterBuildLabel;
+        readonly List<TMP_Text> foresterRows = new List<TMP_Text>();
+        Button foresterBuild;
+
+        void BuildForesterPanel(Transform canvas)
+        {
+            foresterPanel = Dim("ForesterDim", canvas);
+            WindowSpec spec = WindowGaps.Forester;
+            Transform box = UiKit.MakePicture(spec.Name, foresterPanel.transform, UiSkin.PlainWindow, new Vector2(spec.Width, spec.Height), Vector2.zero, 80f, true).transform;
+            foresterTitle = Text(box, "Title", 56, new Vector2(900f, spec.TitleHeight), new Vector2(0f, spec.TitleY));
+            foresterAbout = Text(box, "About", 34, new Vector2(900f, 80f), new Vector2(0f, 236f));
+            for (int i = 0; i < Lines; i++)
+                foresterRows.Add(Text(box, "Row" + i, 36, new Vector2(900f, WindowGaps.PlotRowHeight), new Vector2(0f, WindowGaps.PlotRowFirst - i * WindowGaps.PlotRowPitch), TextAnchor.MiddleLeft));
+            foresterStatus = Text(box, "Status", 34, new Vector2(900f, WindowGaps.PlotStatusHeight), new Vector2(0f, WindowGaps.PlotStatusY));
+            foresterBuild = ForesterButton(box, "BuildButton", ButtonSkin.Green, 0, out foresterBuildLabel);
+            foresterBuild.onClick.AddListener(() => { if (forester.TryBuild()) Close(); });
+            Button send = ForesterButton(box, "SendBeaversButton", ButtonSkin.Green, 1, out TMP_Text sendLabel);
+            sendLabel.text = Texts.Get("forester.send");
+            send.onClick.AddListener(() =>
+            {
+                Close();
+                if (TripWindows.Instance != null) TripWindows.Instance.ShowSend(ResourceType.Wood);
+            });
+            Button close = ForesterButton(box, "CloseButton", ButtonSkin.Brown, 2, out TMP_Text closeLabel);
+            closeLabel.text = Texts.Get("common.close");
+            close.onClick.AddListener(Close);
+        }
+
+        static Button ForesterButton(Transform box, string name, ButtonSkin skin, int place, out TMP_Text label)
+        {
+            WindowSpec spec = WindowGaps.Forester;
+            return Btn(box, name, "", skin, new Vector2(spec.Buttons[place][1], spec.ButtonHeight), new Vector2(spec.Buttons[place][0], spec.ButtonY), 38, out label);
+        }
+
+        /// <summary>A tap on the Forester's Nursery (or on its sign before it is built).</summary>
+        public void ShowForester()
+        {
+            if (IsOpen || AnotherOpen()) return;
+            IsOpen = true;
+            foresterPanel.SetActive(true);
+            RefreshForester();
+        }
+
+        void RefreshForester()
+        {
+            ForesterData data = forester.Data;
+            ForesterRules rules = forester.Rules;
+            int next = ForesterLogic.Next(data, rules);
+            foresterTitle.text = data.level > 0 ? Texts.Get("forester.titleLevel", data.level) : Texts.Get("forester.title");
+            foresterAbout.text = Texts.Get("forester.about");
+
+            int used = 0;
+            foresterRows[used++].text = Texts.Get("forester.workplaces", NowNext(data.level, next, l => rules.Workplaces[l - 1].ToString()));
+            foresterRows[used++].text = Texts.Get("forester.wood", NowNext(data.level, next, l => NumberFormatter.Format(System.Math.Round(rules.WoodFactors[l - 1] * 100.0))));
+            foresterRows[used++].text = Texts.Get("forester.time", NowNext(data.level, next, l => TimeFormatter.Format(System.Math.Round(forester.TripSeconds * rules.TimeFactors[l - 1]))));
+            if (next > 0 && !data.Working)
+            {
+                int player = rules.PlayerLevels[next - 1];
+                foresterRows[used++].text = Paint(forester.PlayerLevel >= player, Texts.Get("forester.playerLevel", player));
+                foreach (OrderRequirement c in rules.Cost(next))
+                {
+                    double have = forester.Store.Get(c.resource);
+                    foresterRows[used++].text = Paint(have >= c.amount, c.resource + ": " + NumberFormatter.Format(have) + " / " + NumberFormatter.Format(c.amount));
+                }
+            }
+            for (int i = used; i < foresterRows.Count; i++) foresterRows[i].text = "";
+
+            foresterStatus.text = data.Working ? Texts.Get(data.level > 0 ? "forester.upgrading" : "village.building", TimeFormatter.Format(forester.Remaining))
+                : next == 0 ? Texts.Get("forester.max") : "";
+            foresterBuildLabel.text = Texts.Get(data.level > 0 ? "forester.upgrade" : "village.build");
+            foresterBuild.gameObject.SetActive(next > 0 && !data.Working);
+            foresterBuild.interactable = forester.WhyNot == null;
+        }
+
+        // "2 -> 3" with the arrow of the texts; only the one that exists when it is not built or at the highest level.
+        static string NowNext(int level, int next, System.Func<int, string> value) =>
+            level > 0 && next > 0 ? Texts.Get("forester.next", value(level), value(next)) : value(level > 0 ? level : next);
+
         // ---- quests ----
 
         void BuildQuestPanel(Transform canvas)
@@ -1671,6 +1756,7 @@ namespace BeaverTown
             lodgePanel.SetActive(false);
             constructionPanel.SetActive(false);
             sourcePanel.SetActive(false);
+            foresterPanel.SetActive(false);
             shown = null;
             IsOpen = false;
         }
@@ -1679,6 +1765,7 @@ namespace BeaverTown
         {
             if (!IsOpen) return;
             if (plotPanel.activeSelf && shown != null) RefreshPlot(); // timers and amounts change
+            if (foresterPanel.activeSelf) RefreshForester();
             if (questPanel.activeSelf) RefreshQuests();
             if (lodgePanel.activeSelf) { RefreshLodge(); AnimateDust(); }
             if (lodgePanel.activeSelf) UpdateDoors();

@@ -1,0 +1,114 @@
+# Discard: a full store holds the beavers back; throwing some of the resource away in the Storage window lets them in. Then the clay pit and the way of the beavers to the work tree.
+reset save
+set beavers 2
+add resource wood 100
+expect resource wood == 100
+tap tree
+send beavers 2
+expect trips running == 1
+# The store fills up while they are away: they come back and wait with their load.
+add resource wood 100000
+expect resource wood == 200
+advance time 1h
+wait 1
+expect trips waiting == 1
+expect beavers free == 0
+expect resource wood == 200
+wait 20
+expect storage full shown
+screenshot beavers_wait_storage_full
+# The window: the bin of the wood, the slider from 1, All, Cancel changes nothing.
+tap button:Storage
+expect window open
+expect window buttons inside frame == yes
+screenshot storage_with_bins
+tap button:DiscardWood
+expect window buttons inside frame == yes
+expect window title gap == yes
+screenshot discard_wood
+tap button:Cancel
+expect resource wood == 200
+expect trips waiting == 1
+tap button:DiscardWood
+tap button:DiscardAll
+screenshot discard_wood_all
+tap button:DiscardConfirm
+close all windows
+wait 3
+# There is room: the beavers bring their load in by themselves and are free.
+expect trips waiting == 0
+expect trips running == 0
+expect beavers free == 2
+expect resource wood > 0
+expect resource wood < 200
+expect not storage full shown
+# Only a part of it; never below 0.
+add resource wood 100000
+expect resource wood == 200
+discard wood 50
+expect resource wood == 150
+discard wood all
+expect resource wood == 0
+# The clay pit stands on the border of J10 and K10, without a sign.
+expect clay pit == "J10 K10"
+expect not sign visible clay_pit
+camera to source:clay_pit
+wait 1
+screenshot clay_pit
+camera back
+# The way to the forest: right of the nursery, then behind it, to the clearing at the work tree.
+expect map route problems == none
+expect forest problems == none
+tap tree
+send beavers 2
+zoom to 0.7
+camera at -13 -3
+paths on
+grid on
+wait 9
+screenshot forest_way_with_grid
+paths off
+grid off
+wait 3
+screenshot beaver_at_the_edge_of_the_forest
+wait 10
+screenshot beaver_works_at_the_tree
+camera back
+zoom to 0.57
+expect map graph fallbacks == 0
+# Clay: no bridge is needed; the beavers walk to the pit, dig there and come home.
+advance time 1h
+wait 25
+discard wood all
+expect bridge 1 level == 0
+expect resource clay == 0
+tap claypit
+expect window title contains "clay pit"
+send beavers 2
+expect not clay pit beaver
+# Without the interface: the whole way from the Great Lodge to the pit, then the pit and the digging beaver from near.
+hide ui
+zoom to 0.6
+camera at -5 -9.9
+paths on
+grid on
+wait 4
+screenshot clay_way_with_grid
+paths off
+grid off
+zoom to 1.1
+camera at -4.6 -12.6
+wait 12
+expect clay pit beaver
+screenshot beaver_digs_at_the_clay_pit
+zoom to 0.6
+camera at -5 -9.9
+screenshot clay_path_from_the_bank
+show ui
+advance time 1h
+wait 2
+expect not clay pit beaver
+expect resource clay > 0
+camera back
+zoom to 0.57
+expect map graph fallbacks == 0

@@ -53,7 +53,7 @@ static class WillowTests
         order.requirements.Add(new OrderRequirement { resource = ResourceType.Wood, amount = 20 });
         order.rewards.Add(new OrderRequirement { resource = ResourceType.Nuts, amount = 3 });
         before.orders = new List<OrderSlot> { order };
-        string old = SaveCodec.ToJson(before).Replace("\"version\": 14", "\"version\": 12")
+        string old = SaveCodec.ToJson(before).Replace("\"version\": 15", "\"version\": 12")
             .Replace("\"nuts\": 30", "\"acorns\": 12.5, \"nuts\": 30").Replace("\"resource\": \"Nuts\"", "\"resource\": \"Acorns\"");
         Check(old.Contains("\"acorns\": 12.5") && old.Contains("\"Acorns\""), "the old save is built");
         bool read = SaveCodec.TryParse(old, out SaveData data, out string error);
@@ -64,7 +64,7 @@ static class WillowTests
         Check(data.orders.Count == 1 && data.orders[0].rewards[0].resource == ResourceType.Nuts, "an order that gave acorns gives nuts");
         Check(data.plots.Count == 0 && data.questsDone.Count == 0, "no plots and quests yet");
         string json = SaveCodec.ToJson(data);
-        Check(SaveData.CurrentVersion == 14 && json.Contains("\"version\": 14") && !json.Contains("acorns") && !json.Contains("Acorns"),
+        Check(SaveData.CurrentVersion == 15 && json.Contains("\"version\": 15") && !json.Contains("acorns") && !json.Contains("Acorns"),
               "written as version 14 without acorns");
         Check(SaveCodec.TryParse(json, out SaveData again, out error) && again.nuts == 42.5, "no second adding up: " + error);
     }
@@ -96,9 +96,9 @@ static class WillowTests
         Check(balance.ExpeditionShare(ResourceType.Wood) == 1 && balance.ExpeditionShare(ResourceType.Clay) == 0.5
               && balance.ExpeditionShare(ResourceType.Flint) == 0.4 && balance.ExpeditionShare(ResourceType.Nuts) == 0, "what trips can fetch");
         var sources = new ResourceSources(balance.resourceUnlockRules);
-        Check(!sources.IsResourceAvailable(ResourceType.Clay) && !sources.IsResourceAvailable(ResourceType.Flint), "no clay or flint at the start");
+        Check(sources.IsResourceAvailable(ResourceType.Clay) && sources.IsResourceAvailable(ResourceType.Flint) && !sources.IsResourceAvailable(ResourceType.Nuts), "clay and flint from the start, without a bridge");
         sources.Unlock(SourceIds.TwigDam);
-        Check(sources.IsResourceAvailable(ResourceType.Clay) && sources.IsResourceAvailable(ResourceType.Flint), "the first bridge opens them");
+        Check(sources.IsResourceAvailable(ResourceType.Clay) && sources.IsResourceAvailable(ResourceType.Nuts), "the first bridge opens the nuts");
         var rates = new MarketRates(balance.tradeValues, balance.marketFee);
         Check(rates.Value(ResourceType.Clay) == 3 && rates.Value(ResourceType.Flint) == 4 && rates.Fee == 0.3, "traded with the same fee");
 
@@ -363,12 +363,12 @@ static class WillowTests
 
         var plots = VillageDefaults.Plots();
         var sources = VillageDefaults.Sources();
-        Check(sources.Select(s => Texts.Get("source." + s.id)).SequenceEqual(new[] { "Forester's Lodge", "Clay Pit", "Flint Field" }), "three sources");
+        Check(sources.Select(s => Texts.Get("source." + s.id)).SequenceEqual(new[] { "Forester's Nursery", "Clay Pit", "Flint Field" }), "three sources");
         Check(sources.Select(s => s.goods).SequenceEqual(new[] { ResourceType.Wood, ResourceType.Clay, ResourceType.Flint }),
               "one resource for each place");
         Check(plots.Select(p => square(p.x, p.row)).SequenceEqual(new[] { "O2", "O5", "Q2", "Q5", "S2", "S5" }),
               "squares of the buildings " + string.Join(" ", plots.Select(p => square(p.x, p.row))));
-        Check(sources.Select(s => square(s.x, s.row)).SequenceEqual(new[] { "E5", "G5", "G2" }),
+        Check(sources.Select(s => square(s.x, s.row)).SequenceEqual(new[] { "E5", "K10", "G2" }),
               "squares of the sources " + string.Join(" ", sources.Select(s => square(s.x, s.row))));
         Match foot = Regex.Match(c, @"greatLodgeFoot: \{x: ([-\d.]+), y: ([-\d.]+)\}");
         float footX = float.Parse(foot.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), footRow = float.Parse(foot.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
@@ -409,7 +409,7 @@ static class WillowTests
         }
         var building = new SaveData { plots = new List<PlotData> { new PlotData { id = "beaver_house", unlocked = true, buildEndUtc = 500, buildTotalSeconds = 120 } } };
         Check(Village(building).Plot("squirrel_house").buildEndUtc == 500, "a house under construction goes on");
-        Check(SaveData.CurrentVersion == 14, "the save version of the Lodge building time");
+        Check(SaveData.CurrentVersion == 15, "the save version of the Lodge building time");
 
         var dam = VillageDefaults.Quests()[7];
         Check(dam.id == "willow_dam" && dam.goals.Single().kind == RequirementKind.Building && dam.goals[0].name == "willow_dam"
@@ -445,8 +445,10 @@ static class WillowTests
         Check(!manager.Contains("Goods {") && !manager.Contains("ChooseGoods") && !manager.Contains("ResourceType Goods"), "no last resource is kept");
         Check(tap.Contains("windows.ShowSend(ResourceType.Wood)") && !tap.Contains("ShowSend()"), "the forest always means wood");
 
-        int from = map.IndexOf("void RefreshSources()"), to = map.IndexOf("// ---- fog", from);
+        int from = map.IndexOf("void RefreshSources()"), to = map.IndexOf("// ---- the Forester's Nursery", from);
         Check(from > 0 && to > from && !map.Substring(from, to - from).Contains("SetActive"), "the signs of the sources are never hidden");
+        string nursery = map.Substring(to, map.IndexOf("// ---- fog", to) - to);
+        Check(nursery.Contains("sign.gameObject.SetActive(!stands)") && nursery.Split(new[] { "SetActive(" }, StringSplitOptions.None).Length == 2, "only the sign of the nursery goes, when its building stands (as of a plot)");
         Check(VillageDefaults.Sources().Select(s => Texts.Get("source." + s.id + ".about")).SequenceEqual(new[] { "Wood", "Clay", "Flint" }),
               "what is dug there");
         foreach (SourceDef s in VillageDefaults.Sources())
@@ -516,7 +518,7 @@ static class WillowTests
         Check(back.lodgeBuilds.Count == 2 && back.lodgeBuilds[0].id == "academy" && back.lodgeBuilds[0].startUtcMs == 123456 && back.lodgeBuilds[1].startUtcMs == 0, "the starts come back");
         Check(Village(back).Lodge.Known("academy") && Village(back).Lodge.Known("workshop") && !Village(back).Lodge.Known("laboratory"), "the state is made from the save");
         // Migration: a version 13 save has no builds (it reads as none; the game marks every open chamber built when it loads such a save).
-        string v13 = json.Replace("\"version\": 14", "\"version\": 13");
+        string v13 = json.Replace("\"version\": 15", "\"version\": 13");
         int cut = v13.IndexOf("  \"lodgeBuilds\"", StringComparison.Ordinal);
         v13 = v13.Remove(cut, v13.IndexOf('\n', cut) - cut + 1);
         Check(SaveCodec.TryParse(v13, out SaveData old13, out error) && old13.version == 13 && old13.lodgeBuilds.Count == 0, "a version 13 save is read: " + error);
@@ -715,7 +717,7 @@ static class WillowTests
 
     // ---- where the Great Lodge stands: the real map and the real pictures of the four stages ----
 
-    static (int w, int h, int ch, byte[][] rows) ReadPng(string path)
+    internal static (int w, int h, int ch, byte[][] rows) ReadPng(string path)
     {
         byte[] d = File.ReadAllBytes(path);
         int pos = 8, w = 0, h = 0, ch = 0;

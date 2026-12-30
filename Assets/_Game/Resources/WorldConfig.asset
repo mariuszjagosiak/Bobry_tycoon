@@ -75,6 +75,9 @@ MonoBehaviour:
   forestScatterMaxScale: 1.2
   forestPathClearance: 0.85
   forestSignRoom: {x: 1.8, y: 2.5, z: 0.3}
+  forestWorkRoom: {x: 1.9, y: 3, z: 1.2}
+  clayPitWidth: 2.1
+  clayPathCorner: {x: 0, y: 1496}
   mountainArea:
   - {x: -23.04, y: -8}
   - {x: -16, y: -8}
@@ -421,6 +424,11 @@ MonoBehaviour:
   tripListMarginRight: 20
   tripListMarginTop: 140
   tripListMarginBottom: 175
+  hudButtonWidth: 210
+  hudButtonHeight: 82
+  hudButtonGap: 18
+  hudButtonFont: 34
+  hudBadgeSize: 44
   carryBob: 0
   carryLift: 0.04
   animals:

@@ -26,7 +26,9 @@ namespace BeaverTown
             public TMP_Text buildingName; // over the house, as the name of the Great Lodge
             public GameObject builder;
             public BridgeDust dust; // the dust of the bridges: the same model for every building
+            public readonly DustGate gate = new DustGate(); // dust only from the first hit of the builder that has arrived (as at the bridges)
             public NavObstacle post;
+            public float shift; // how far right of the post the middle of the building stands (0 for the plots)
         }
 
         /// <summary>What a tap on the Great Lodge gives (TapCandidate.Target).</summary>
@@ -46,6 +48,13 @@ namespace BeaverTown
             public SpriteRenderer board;
             public SpriteRenderer padlock; // on the sign of a place that cannot be fetched from yet
             public TMP_Text label;
+            public Transform sign;
+            /// <summary>The Forester's Nursery when it stands (null: only the sign is there).</summary>
+            public SpriteRenderer building;
+            /// <summary>The clay pit: it stands there instead of a sign (null = the place has a sign).</summary>
+            public SpriteRenderer scenery;
+            /// <summary>What is seen of it: the building, or the board of the sign.</summary>
+            public SpriteRenderer Shown => building != null ? building : scenery != null ? scenery : board;
         }
 
         static readonly List<SourceSpot> sources = new List<SourceSpot>();
@@ -72,6 +81,7 @@ namespace BeaverTown
         public static SourceSpot FindSource(string id) => sources.Find(s => s.def.id == id);
 
         VillageManager village;
+        ForesterManager forester;
         SmoothWorld art;
         float signHeight, signWidth;
         float nextRefresh;
@@ -82,10 +92,11 @@ namespace BeaverTown
         float fogAlpha = 1f;
         bool firstLook = true;
 
-        public void Init(VillageManager manager, Transform world)
+        public void Init(VillageManager manager, ForesterManager foresterManager, Transform world)
         {
             instance = this;
             village = manager;
+            forester = foresterManager;
             art = SmoothWorld.Instance;
             spots.Clear();
             sources.Clear();
@@ -96,6 +107,7 @@ namespace BeaverTown
             signWidth = signHeight * 1230f / 1100f;
             foreach (PlotDef def in village.State.Plots) Build(def, world);
             foreach (SourceDef def in VillageDefaults.Sources()) Build(def, world);
+            PrepareForester();
             BuildLodge(world);
             BuildFog(world);
             Refresh();
@@ -374,9 +386,32 @@ namespace BeaverTown
         void Build(SourceDef def, Transform world)
         {
             var spot = new SourceSpot { def = def };
-            spot.root = Signpost("Source", def.id, def.x, def.row, world, 1f, out Transform sign, out spot.board, out spot.label, out _);
-            spot.padlock = Padlock(sign);
+            if (def.id == "clay_pit" && BuildClayPit(spot, world)) { sources.Add(spot); return; }
+            spot.root = Signpost("Source", def.id, def.x, def.row, world, 1f, out spot.sign, out spot.board, out spot.label, out _);
+            spot.padlock = Padlock(spot.sign);
             sources.Add(spot);
+        }
+
+        // The pit has no sign: a tap on it opens its window. It is a picture of the map like the mountains: always there, also before clay can be dug. False = no picture (then the place gets a sign).
+        bool BuildClayPit(SourceSpot spot, Transform world)
+        {
+            Texture2D texture = SmoothSprites.Load("clay_pit");
+            byte[] alpha = SmoothSprites.Alpha(texture);
+            float width = art.Config.clayPitWidth;
+            if (width <= 0f || alpha == null || !SpriteCuts.TryBox(alpha, texture.width, texture.height, 0, texture.width, 40, out PixelBox box)) return false;
+            Sprite sprite = SmoothSprites.Cut(texture, new Rect(box.X, box.Y, box.Width, box.Height), new Vector2(0.5f, 0f), box.Width / width);
+            var go = new GameObject("ClayPit");
+            go.transform.SetParent(world, false);
+            go.transform.position = art.WorldPoint(spot.def.x, spot.def.row);
+            spot.root = go.transform;
+            spot.scenery = ShapeFactory.Create("Picture", go.transform, sprite, Color.white, Vector2.zero, Vector2.one, 4);
+            DepthSorted.Add(go);
+            if (art.Nav == null) return true;
+            // The beavers walk round the edge of the pit (the shovel stands behind it).
+            NavPoint foot = art.ToMap(go.transform.position);
+            float ppu = art.Config.mapPixelsPerUnit;
+            art.Nav.Obstacles.Add(new NavObstacle { Name = "the clay pit", X = foot.X, Y = foot.Y - 0.25f * ppu, HalfWidth = width * 0.42f * ppu, HalfHeight = 0.2f * ppu });
+            return true;
         }
 
         // (The padlock of a locked sign was here: it hung on the top edge of the board. The map has none now.)
@@ -434,6 +469,7 @@ namespace BeaverTown
         {
             foreach (SourceSpot spot in sources)
             {
+                if (spot.sign == null) continue; // the clay pit
                 string key = "source." + spot.def.id;
                 // A name of two lines takes the whole sign (bigger letters); what is dug is then said by the name of the place.
                 string name = SignText.Wrap(Texts.Get(key));
@@ -441,6 +477,87 @@ namespace BeaverTown
                 if (spot.board != null) spot.board.color = Fetches(spot.def) ? Color.white : new Color(Readability.SignLockedTint, Readability.SignLockedTint, Readability.SignLockedTint, 1f);
                 if (spot.padlock != null) spot.padlock.enabled = !Fetches(spot.def);
                 Fit(spot.label);
+            }
+        }
+
+        // ---- the Forester's Nursery: it stands at the place of its sign, with the picture of its level ----
+        Sprite[] foresterSprites = new Sprite[ForesterLogic.Pictures];
+        PlotSpot foresterWork; // its dust and its builder, as of a plot (it is not in the list of the plots)
+        SourceSpot foresterPlace;
+
+        // Three pictures (levels 1-2, 3-4, 5), cut to what is drawn, with ONE pixel size, so a bigger picture is a bigger building. The pivot: the middle of the picture on the ground.
+        void PrepareForester()
+        {
+            foresterPlace = FindSource(ForesterManager.PlaceId);
+            if (foresterPlace == null) return;
+            foresterWork = new PlotSpot { def = new PlotDef { id = ForesterManager.PlaceId }, root = foresterPlace.root, sign = foresterPlace.sign, board = foresterPlace.board, label = foresterPlace.label, shift = forester.PictureShift };
+            float height = (float)(art.Config.houseHeightInBeavers * SpriteSheetMath.BeaverHeight) * forester.PictureScale;
+            float pixelsPerUnit = 0f;
+            for (int i = foresterSprites.Length - 1; i >= 0; i--) // the biggest first: it gives the pixel size
+            {
+                Texture2D texture = Resources.Load<Texture2D>(SmoothSprites.Folder + ForesterLogic.PictureFile(i + 1)); // a missing one is not an error: see ForesterSprite
+                if (texture != null) { texture.filterMode = FilterMode.Bilinear; texture.wrapMode = TextureWrapMode.Clamp; }
+                byte[] alpha = SmoothSprites.Alpha(texture);
+                if (alpha == null || !SpriteCuts.TryBox(alpha, texture.width, texture.height, 0, texture.width, 40, out PixelBox box)) continue;
+                if (pixelsPerUnit <= 0f) pixelsPerUnit = box.Height / height;
+                foresterSprites[i] = SmoothSprites.Cut(texture, new Rect(box.X, box.Y, box.Width, box.Height), new Vector2(0.5f, 0f), pixelsPerUnit);
+            }
+        }
+
+        // The picture of a level; a picture that is missing is replaced by the next bigger one, then by the next smaller one.
+        Sprite ForesterSprite(int level)
+        {
+            int wanted = ForesterLogic.Picture(level) - 1;
+            for (int i = wanted; i < foresterSprites.Length; i++) if (foresterSprites[i] != null) return foresterSprites[i];
+            for (int i = wanted - 1; i >= 0; i--) if (foresterSprites[i] != null) return foresterSprites[i];
+            return null;
+        }
+
+        void RefreshForester()
+        {
+            if (foresterPlace == null) return;
+            ForesterData data = forester.Data;
+            string title = Texts.Get("forester.title");
+            Sprite sprite = data.level > 0 ? ForesterSprite(data.level) : null;
+            if (sprite != null && foresterPlace.building == null)
+            {
+                foresterPlace.building = ShapeFactory.Create("Building", foresterPlace.root, sprite, Color.white, new Vector2(foresterWork.shift, 0f), Vector2.one, 4);
+                foresterWork.buildingName = WorldText.Create(foresterPlace.root, "BuildingName_" + ForesterManager.PlaceId, Vector2.zero, new Vector2(300f, 80f),
+                    new Vector2(0.5f, 0f), TextAnchor.LowerCenter, 16, title, false);
+            }
+            else if (sprite == null && foresterPlace.building != null) // the level was taken back (Dev panel)
+            {
+                Destroy(foresterPlace.building.gameObject);
+                Destroy(foresterWork.buildingName.gameObject);
+                foresterPlace.building = null;
+                foresterWork.buildingName = null;
+            }
+            bool stands = foresterPlace.building != null;
+            string time = data.Working ? "\n" + TimeFormatter.Format(forester.Remaining) : "";
+            if (stands)
+            {
+                foresterPlace.building.sprite = sprite;
+                foresterWork.buildingName.transform.localPosition = new Vector3(foresterWork.shift, sprite.bounds.size.y + 0.05f, 0f);
+                foresterWork.buildingName.text = title + time;
+            }
+            if (foresterPlace.sign.gameObject.activeSelf == stands) foresterPlace.sign.gameObject.SetActive(!stands);
+            foresterPlace.label.enabled = !stands;
+            if (!stands && data.Working)
+            {
+                foresterPlace.label.text = SignText.Wrap(title) + time;
+                Fit(foresterPlace.label);
+            }
+
+            // Dust and a builder beaver while it is built or upgraded, as on every plot.
+            if (data.Working)
+            {
+                if (foresterWork.builder == null) SendBuilder(foresterWork, data.buildTotalSeconds - forester.Remaining < 5.0);
+                BuildDust(foresterWork, ForesterSprite(data.targetLevel), 1f - (float)(forester.Remaining / Mathf.Max(1f, data.buildTotalSeconds)));
+            }
+            else
+            {
+                EndDust(foresterWork);
+                if (foresterWork.builder != null) Destroy(foresterWork.builder);
             }
         }
 
@@ -519,9 +636,9 @@ namespace BeaverTown
             }
             foreach (SourceSpot s in sources)
             {
-                if (s.board == null) continue;
-                list.Add(new KeyValuePair<string, Bounds>("source " + s.def.id, s.board.bounds));
-                sourceBoxes.Add(s.board.bounds);
+                if (s.Shown == null) continue;
+                list.Add(new KeyValuePair<string, Bounds>("source " + s.def.id, s.Shown.bounds));
+                sourceBoxes.Add(s.Shown.bounds);
             }
             if (lodge != null && lodge.picture != null) list.Add(new KeyValuePair<string, Bounds>("great lodge", lodge.picture.bounds));
             return list;
@@ -544,7 +661,7 @@ namespace BeaverTown
                 else if (spot.board != null && spot.sign.gameObject.activeInHierarchy) boxes.Add(spot.board.bounds);
             }
             foreach (SourceSpot spot in sources)
-                if (spot.board != null && spot.root.gameObject.activeInHierarchy) boxes.Add(spot.board.bounds);
+                if (spot.Shown != null && spot.root.gameObject.activeInHierarchy) boxes.Add(spot.building != null ? Taller(spot.building.bounds, Name) : spot.Shown.bounds);
         }
 
         static Bounds Taller(Bounds b, float up)
@@ -583,6 +700,7 @@ namespace BeaverTown
         void Refresh()
         {
             RefreshSources();
+            RefreshForester();
             UpdateLodgeStage();
             UpdateLodgeDoor();
             bool farOpen = village.State.FarBankOpen(village.BridgeLevel);
@@ -607,28 +725,38 @@ namespace BeaverTown
                 if (spot.padlock != null) spot.padlock.enabled = !plot.Building && (def.comingSoon || !plot.unlocked);
                 Fit(spot.label);
 
-                // Dust while a beaver builds it (as over a bridge), a thick cloud when it stands.
-                if (plot.Building)
-                {
-                    if (spot.dust == null) MakeDust(spot);
-                    if (spot.dust != null) spot.dust.Build(Mathf.Clamp01(1f - (float)(village.Remaining(plot) / Mathf.Max(1f, plot.buildTotalSeconds))));
-                }
-                else if (spot.dust != null && spot.dust.Building) spot.dust.Finish();
-
-                if (plot.Building && spot.builder == null) SendBuilder(spot);
+                if (plot.Building && spot.builder == null) SendBuilder(spot, plot.buildTotalSeconds - village.Remaining(plot) < 5.0);
                 else if (!plot.Building && spot.builder != null) Destroy(spot.builder);
+
+                // Dust while a beaver builds it (as over a bridge), a thick cloud when it stands.
+                if (plot.Building) BuildDust(spot, HousePicture(PlotHouseHeight(spot)), 1f - (float)(village.Remaining(plot) / Mathf.Max(1f, plot.buildTotalSeconds)));
+                else EndDust(spot);
             }
         }
 
-        // The area of the dust: the picture of the house that will stand there.
-        void MakeDust(PlotSpot spot)
+        float PlotHouseHeight(PlotSpot spot) => (float)(art.Config.houseHeightInBeavers * SpriteSheetMath.BeaverHeight) * (spot.def.id == "burrow" ? 0.65f : 0.9f);
+
+        // The same rule for the plots and the nursery: no dust before the builder has come and his axe has hit (DustGate, as at the bridges).
+        void BuildDust(PlotSpot spot, Sprite picture, float progress)
         {
-            bool burrow = spot.def.id == "burrow";
-            float height = (float)(art.Config.houseHeightInBeavers * SpriteSheetMath.BeaverHeight) * (burrow ? 0.65f : 0.9f);
-            Sprite sprite = HousePicture(height);
+            if (!spot.gate.On) return;
+            if (spot.dust == null) MakeDust(spot, picture);
+            if (spot.dust != null) spot.dust.Build(Mathf.Clamp01(progress));
+        }
+
+        // The building is ready: the last cloud, only if there was dust (a very short work can end before the builder arrives).
+        static void EndDust(PlotSpot spot)
+        {
+            if (spot.dust != null && spot.dust.Building) spot.dust.Finish();
+            spot.gate.Builders(false);
+        }
+
+        // The area of the dust: the picture of the house that will stand there.
+        void MakeDust(PlotSpot spot, Sprite sprite)
+        {
             if (sprite == null || art.DustSprites == null) return;
             Bounds b = sprite.bounds;
-            Vector3 at = spot.root.position;
+            Vector3 at = spot.root.position + new Vector3(spot.shift, 0f, 0f);
             var go = new GameObject("Dust_" + spot.def.id);
             go.transform.SetParent(spot.root.parent, false);
             spot.dust = go.AddComponent<BridgeDust>();
@@ -639,6 +767,7 @@ namespace BeaverTown
         public static IEnumerable<BridgeDust> DevPlotDusts()
         {
             foreach (PlotSpot s in spots) if (s.dust != null) yield return s.dust;
+            if (instance != null && instance.foresterWork != null && instance.foresterWork.dust != null) yield return instance.foresterWork.dust;
         }
 
         // The letters as big as on the bridge signs, smaller only if a line is wider than the board; no wrapping.
@@ -655,8 +784,7 @@ namespace BeaverTown
         void ShowBuilding(PlotSpot spot)
         {
             bool burrow = spot.def.id == "burrow";
-            float height = (float)(art.Config.houseHeightInBeavers * SpriteSheetMath.BeaverHeight) * (burrow ? 0.65f : 0.9f);
-            Sprite sprite = HousePicture(height);
+            Sprite sprite = HousePicture(PlotHouseHeight(spot));
             if (sprite == null) return;
             Color tint = burrow ? new Color(0.72f, 0.62f, 0.5f, 1f) : Color.white;
             spot.building = ShapeFactory.Create("Building", spot.root, sprite, tint, Vector2.zero, Vector2.one, 4);
@@ -666,7 +794,7 @@ namespace BeaverTown
         }
 
         // One beaver walks from the house (over the bridge to the far bank) and works beside the sign.
-        void SendBuilder(PlotSpot spot)
+        void SendBuilder(PlotSpot spot, bool justStarted)
         {
             var go = new GameObject("PlotBuilder_" + spot.def.id);
             go.transform.SetParent(spot.root.parent, false);
@@ -678,13 +806,29 @@ namespace BeaverTown
 
             // The work point: centred under the sign, outside it (WorkPoints.Under), where the beaver builds the plot.
             Vector3 goal = PlotWorkPoint(spot);
-            var plot = village.State.Plot(spot.def.id);
-            bool justStarted = plot.buildTotalSeconds - village.Remaining(plot) < 5.0;
             go.transform.position = justStarted ? (HasLodgeDoor ? LodgeDoor : art.HousePosition + new Vector3(0f, -0.1f, 0f)) : goal;
-            StartCoroutine(Work(go, smooth, goal, justStarted));
+            spot.gate.Builders(false); // no dust until this builder works
+            StartCoroutine(Work(spot, go, smooth, goal, justStarted));
         }
 
         /// <summary>The work point of a plot: centred under its sign (world).</summary>
+        // Under the sign; at the clay pit on its left, so the beaver does not hide the pit.
+        static Vector3 SourceWorkPoint(SourceSpot s)
+        {
+            Vector3 foot = s.root.position;
+            if (s.scenery != null) return new Vector3(s.scenery.bounds.min.x - 0.25f, foot.y + 0.1f, 0f);
+            LodgePoint p = WorkPoints.Under(new ScreenBox(foot.x - instance.signWidth * 0.5f, foot.y, instance.signWidth, instance.signHeight), MapData.workPointGap);
+            return new Vector3(p.X, p.Y, 0f);
+        }
+
+        /// <summary>Where the beavers dig clay (world). False = there is no pit on the map.</summary>
+        public static bool TryClayWorkPoint(out Vector3 point)
+        {
+            SourceSpot pit = instance != null ? FindSource("clay_pit") : null;
+            point = pit != null && pit.scenery != null ? SourceWorkPoint(pit) : Vector3.zero;
+            return pit != null && pit.scenery != null;
+        }
+
         Vector3 PlotWorkPoint(PlotSpot spot)
         {
             Vector3 foot = spot.root.position;
@@ -705,9 +849,7 @@ namespace BeaverTown
             foreach (PlotSpot s in spots) list.Add(new KeyValuePair<string, Vector3>("plot " + s.def.id, instance.PlotWorkPoint(s)));
             foreach (SourceSpot s in sources)
             {
-                Vector3 foot = s.root.position;
-                LodgePoint p = WorkPoints.Under(new ScreenBox(foot.x - instance.signWidth * 0.5f, foot.y, instance.signWidth, instance.signHeight), MapData.workPointGap);
-                list.Add(new KeyValuePair<string, Vector3>("source " + s.def.id, new Vector3(p.X, p.Y, 0f)));
+                list.Add(new KeyValuePair<string, Vector3>("source " + s.def.id, SourceWorkPoint(s)));
             }
             int n = 0;
             foreach (BridgeVisuals b in BridgeVisuals.DevAll)
@@ -852,6 +994,51 @@ namespace BeaverTown
             return Mathf.Abs(feet.x - door.x) <= 0.15f && feet.y <= door.y + 0.05f && feet.y >= front.y - 0.05f;
         }
 
+        /// <summary>The buildings (plots and the nursery) with building dust although their builder does not work there yet (it must be 0).</summary>
+        public static int DevDustBeforeWork
+        {
+            get
+            {
+                int count = 0;
+                foreach (PlotSpot s in spots) if (EarlyDust(s)) count++;
+                if (instance != null && instance.foresterWork != null && EarlyDust(instance.foresterWork)) count++;
+                return count;
+            }
+        }
+
+        static bool EarlyDust(PlotSpot s)
+        {
+            if (s.dust == null || !s.dust.Building) return false;
+            BeaverSpriteAnimator beaver = s.builder != null ? s.builder.GetComponentInChildren<BeaverSpriteAnimator>() : null;
+            return beaver == null || beaver.DevState != BeaverState.Chop;
+        }
+
+        /// <summary>The clay pit: "none", "with a sign", or the squares of the dev grid its two halves stand in ("J10 K10").</summary>
+        public static string DevClayPit
+        {
+            get
+            {
+                SourceSpot s = FindSource("clay_pit");
+                if (s == null || s.scenery == null || s.scenery.sprite == null) return "none";
+                if (s.sign != null) return "with a sign";
+                Bounds pit = s.scenery.bounds;
+                float cell = instance.art.Config.devGridCell;
+                Rect w = instance.art.WorldBounds;
+                string Square(float x) => DevGridMath.Cell(DevGridMath.First(x, cell) - DevGridMath.First(w.xMin, cell), DevGridMath.Last(w.yMax, cell) - DevGridMath.Last(pit.center.y, cell));
+                return Square(pit.center.x - pit.extents.x * 0.5f) + " " + Square(pit.center.x + pit.extents.x * 0.5f);
+            }
+        }
+
+        /// <summary>The picture (1 to 3) the Forester's Nursery is drawn with now, 0 = only its sign.</summary>
+        public static int DevForesterPicture
+        {
+            get
+            {
+                if (instance == null || instance.foresterPlace == null || instance.foresterPlace.building == null) return 0;
+                return System.Array.IndexOf(instance.foresterSprites, instance.foresterPlace.building.sprite) + 1;
+            }
+        }
+
         /// <summary>The door of the Great Lodge on the map: open or closed.</summary>
         public static string DevMapDoorState => lodgeGate.Open ? "open" : "closed";
 
@@ -872,13 +1059,17 @@ namespace BeaverTown
         }
 #endif
 
-        static IEnumerator Work(GameObject beaver, BeaverSpriteAnimator smooth, Vector3 goal, bool walk)
+        static IEnumerator Work(PlotSpot spot, GameObject beaver, BeaverSpriteAnimator smooth, Vector3 goal, bool walk)
         {
             if (walk)
             {
                 yield return BeaverWalk.Run(beaver.transform, smooth, BeaverState.Walk, beaver.transform.position, goal, true);
             }
-            if (beaver != null && smooth != null) smooth.Play(BeaverState.Chop, Vector2.right);
+            if (beaver == null || spot.builder != beaver) yield break;
+            spot.gate.Builders(true);
+            if (smooth == null) { spot.gate.Hit(); yield break; } // the old picture has no hit to wait for
+            smooth.AxeHit += spot.gate.Hit;
+            smooth.Play(BeaverState.Chop, Vector2.right);
         }
 
         public static void AddTapCandidates(Vector2 point, float reach, List<TapCandidate> candidates)
@@ -886,7 +1077,10 @@ namespace BeaverTown
             foreach (SourceSpot spot in sources)
             {
                 Vector3 at = spot.root.position;
-                bool on = Mathf.Abs(point.x - at.x) <= 0.9f + reach * 0.5f && point.y >= at.y - reach && point.y <= at.y + 1.6f + reach;
+                SpriteRenderer picture = spot.building != null ? spot.building : spot.scenery; // the nursery or the clay pit; null = a sign
+                float half = picture != null ? picture.bounds.extents.x : 0.9f, tall = picture != null ? picture.bounds.size.y : 1.6f; // of a sign: 0.9 and 1.6
+                float middle = picture != null ? picture.bounds.center.x : at.x;
+                bool on = Mathf.Abs(point.x - middle) <= half + reach * 0.5f && point.y >= at.y - reach && point.y <= at.y + tall + reach;
                 candidates.Add(new TapCandidate(DepthOrder.Of(at.y, 4), on, spot));
             }
             if (lodge != null)

@@ -116,6 +116,25 @@ namespace BeaverTown
                         : NumberFormatter.Format(have);
     }
 
+    /// <summary>Throwing goods away to make room in the store (no Unity code). Whole pieces; "all" takes the part of a piece that is left too. Never below 0.</summary>
+    public static class DiscardLogic
+    {
+        /// <summary>The biggest amount that can be chosen (0 = nothing to discard).</summary>
+        public static double Most(double have) => have > 0.0 ? Math.Floor(have + 1e-6) : 0.0;
+
+        public static double Clamp(double amount, double have) => Most(have) >= 1.0 ? MarketLogic.ClampTimes(amount, Most(have)) : 0.0;
+
+        /// <summary>Takes the chosen amount out of the store and returns what was taken. have = what the player sees (without unpaid tolls).</summary>
+        public static double Discard(ResourceWallet store, ResourceType type, double chosen, double have)
+        {
+            have = Math.Min(have, store.Get(type));
+            double take = Clamp(chosen, have);
+            if (!(chosen >= 1.0) || take < 1.0) return 0.0;
+            if (take >= Most(have)) take = have;
+            return store.TrySpend(type, take) ? take : 0.0;
+        }
+    }
+
     public static class MarketLogic
     {
         public static bool IsOpen(ResourceType type, ResourceSources sources)

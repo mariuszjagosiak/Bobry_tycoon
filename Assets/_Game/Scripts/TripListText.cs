@@ -113,7 +113,9 @@ namespace BeaverTown
 
                 Trip t = sorted[i];
                 int n = t.beaverIds.Count;
-                lines[i].text = trips.IsWaiting(t)
+                lines[i].text = trips.WaitsForRoom(t)
+                    ? Texts.Get(n == 1 ? "trip.lineFull" : "trip.linesFull", n, ResourceNames.Word(t.resource, 2.0))
+                    : trips.IsWaiting(t)
                     ? Texts.Get(n == 1 ? "trip.lineWaiting" : "trip.linesWaiting", n)
                     : Texts.Get(n == 1 ? "trip.line" : "trip.lines", n, TimeFormatter.Format(trips.RemainingSeconds(t)));
                 widest = Mathf.Max(widest, lines[i].preferredWidth);
@@ -151,8 +153,7 @@ namespace BeaverTown
             float bottom = (config != null ? config.tripListMarginBottom : 175f) * scale;
             Rect screen = Screen.safeArea; // without the notch of a phone
             var safe = new ScreenBox(screen.x + left, screen.y + bottom, screen.width - left - right, screen.height - top - bottom);
-            var panel = new ScreenBox(0f, view.pixelHeight - ProgressUI.LevelCorner.y * scale,
-                                      ProgressUI.LevelCorner.x * scale, ProgressUI.LevelCorner.y * scale);
+            ScreenBox panel = ProgressUI.CornerBox(scale, true); // the level panel and the buttons under it
 
             // The doors and the names of the buildings stay free.
             obstacles.Clear();

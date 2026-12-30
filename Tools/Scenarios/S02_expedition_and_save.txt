@@ -1,11 +1,7 @@
 # A trip survives a restart of the game and brings its clay home once.
 reset save
-add resource wood 100
-build bridge 1 2
-advance time 1h
-wait 2
-expect bridge 1 level >= 1
-# The first bridge also finished quest 1, which pays clay: everything below is counted from here.
+# No bridge: the clay pit is on the bank of the Great Lodge.
+expect bridge 1 level == 0
 mark resources
 tap claypit
 expect window title contains "clay pit"

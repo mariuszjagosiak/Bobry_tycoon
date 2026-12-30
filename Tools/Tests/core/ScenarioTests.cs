@@ -177,10 +177,10 @@ static class ScenarioTests
                 Check(Math.Abs(button[0]) + button[1] * 0.5f <= w.Width * 0.5f - w.SideInset, who + ": a button is inside at the sides");
             Check(WindowGaps.Find(w.Name, w.Height) == w, who + ": found by name and height");
         }
-        Check(WindowGaps.All.Length == 11, "every window has its place");
+        Check(WindowGaps.All.Length == 13, "every window has its place");
         string orders = read2("ProgressUI"), market = read2("MarketUI"), storage = read2("StorageUI"), village = read2("VillageUI"), trips = read2("TripWindows");
         Check(orders.Contains("WindowGaps.Orders.ButtonY") && market.Contains("WindowGaps.Market.ButtonY") && storage.Contains("WindowGaps.Storage.ButtonY")
-              && village.Contains("WindowGaps.Plot.ButtonY") && village.Contains("WindowGaps.Quests.ButtonY") && village.Contains("WindowGaps.Construction.ButtonY")
+              && storage.Contains("WindowGaps.Discard.ButtonY") && village.Contains("WindowGaps.Forester") && village.Contains("WindowGaps.Plot.ButtonY") && village.Contains("WindowGaps.Quests.ButtonY") && village.Contains("WindowGaps.Construction.ButtonY")
               && village.Contains("WindowGaps.Source.ButtonY") && trips.Contains("WindowGaps.Trip.ButtonY"), "the windows use the places that are tested");
         Check(market.Contains("WindowGaps.Market.Height") && storage.Contains("WindowGaps.Storage.Height") && orders.Contains("OrderLayout.PanelHeight") && OrderLayout.PanelHeight == WindowGaps.Orders.Height,
               "the windows have the size that is tested");
@@ -336,9 +336,9 @@ static class ScenarioTests
         Check(Texts.Get("building.beaver_home") == "Beaver Home" && read("SmoothVillage").Contains("BeaverHomeName"), "the first house has its name");
 
         // The signs: a long name takes two lines; the letters are 18 percent of the height of the sign at least (two lines).
-        Check(SignText.Wrap("Forester's Lodge") == "Forester's\nLodge" && SignText.Wrap("Hedgehog House") == "Hedgehog\nHouse" && SignText.Wrap("Clay Pit") == "Clay Pit", "names are split between words");
+        Check(SignText.Wrap("Forester's Nursery") == "Forester's\nNursery" && SignText.Wrap("Hedgehog House") == "Hedgehog\nHouse" && SignText.Wrap("Clay Pit") == "Clay Pit", "names are split between words");
         float fieldH = Readability.SignFieldHeight * 475f / 1100f, fieldW = Readability.SignFieldWidth * 1220f / 1100f; // sign height 1
-                var Em = new Dictionary<string, float> { { "Forester's", 4.32f }, { "Lodge", 2.52f }, { "Squirrel's", 4.16f }, { "House", 2.64f }, { "Hedgehog", 4.23f }, { "Willow Dam", 5.14f },
+                var Em = new Dictionary<string, float> { { "Forester's", 4.32f }, { "Nursery", 3.46f }, { "Lodge", 2.52f }, { "Squirrel's", 4.16f }, { "House", 2.64f }, { "Hedgehog", 4.23f }, { "Willow Dam", 5.14f },
             { "Beaver", 3.00f }, { "Burrow", 3.19f }, { "Mouse", 2.90f }, { "Hare House", 4.87f }, { "Clay Pit", 3.29f }, { "Flint", 1.94f }, { "Field", 2.07f }, { "Great", 2.39f }, { "Hare", 2.04f } };
         var signNames = new List<string>();
         foreach (PlotDef plot in VillageDefaults.Plots()) signNames.Add(Texts.Get("building." + plot.id));
@@ -577,7 +577,7 @@ static class ScenarioTests
         {
             string[] lines = SignText.Wrap(Texts.Get("building." + plot.id)).Split('\n');
             float em = 0f;
-            foreach (string line in lines) { float e; if (new Dictionary<string, float> { { "Forester's", 4.32f }, { "Lodge", 2.52f }, { "Squirrel's", 4.16f }, { "House", 2.64f }, { "Hedgehog", 4.23f }, { "Willow Dam", 5.14f }, { "Beaver", 3.00f }, { "Burrow", 3.19f }, { "Mouse", 2.90f }, { "Hare House", 4.87f }, { "Hare", 2.04f }, { "Great", 2.39f } }.TryGetValue(line, out e)) em = Math.Max(em, e); }
+            foreach (string line in lines) { float e; if (new Dictionary<string, float> { { "Forester's", 4.32f }, { "Nursery", 3.46f }, { "Lodge", 2.52f }, { "Squirrel's", 4.16f }, { "House", 2.64f }, { "Hedgehog", 4.23f }, { "Willow Dam", 5.14f }, { "Beaver", 3.00f }, { "Burrow", 3.19f }, { "Mouse", 2.90f }, { "Hare House", 4.87f }, { "Hare", 2.04f }, { "Great", 2.39f } }.TryGetValue(line, out e)) em = Math.Max(em, e); }
             float fieldH = Readability.SignFieldHeight * 475f / 1100f, fieldW = Readability.SignFieldWidth * 1220f / 1100f;
             float size = Readability.SignFontSize(fieldW, fieldH, em, 0f, lines.Length);
             Check(size > 0f && size * em <= fieldW + 0.0001f, plot.id + ": one size for every line of the sign: " + size);
@@ -632,7 +632,7 @@ static class ScenarioTests
     static void Files(string root)
     {
         string[] wanted = { "S00_reset_check", "S01_sources_window", "S02_expedition_and_save", "S03_level_and_dev_ui", "S04_regression_core", "S05_regression_plots_and_lodge",
-                            "S06_regression_market_storage_orders", "S07_regression_save_migration", "S08_quests", "S09_looks", "S10_lodge", "S11_color_space", "S12_lodge_stages", "S13_beaver_paths", "S14_doors", "S15_lodge_scale_speed", "S16_map_paths", "S17_beaver_facing", "S18_mountains_forest" };
+                            "S06_regression_market_storage_orders", "S07_regression_save_migration", "S08_quests", "S09_looks", "S10_lodge", "S11_color_space", "S12_lodge_stages", "S13_beaver_paths", "S14_doors", "S15_lodge_scale_speed", "S16_map_paths", "S17_beaver_facing", "S18_mountains_forest", "S19_forester_levels", "S20_discard_and_forest_way" };
         foreach (string name in wanted)
         {
             string path = Path.Combine(Folder(root), name + ".txt");
@@ -663,7 +663,7 @@ static class ScenarioTests
             Directory.CreateDirectory(folder);
             var v12 = TripLogic.CreateNew(5, 10).ToSave(7, 100);
             v12.nuts = 30;
-            string old = SaveCodec.ToJson(v12).Replace("\"version\": 14", "\"version\": 12").Replace("\"nuts\": 30", "\"acorns\": 12.5, \"nuts\": 30");
+            string old = SaveCodec.ToJson(v12).Replace("\"version\": 15", "\"version\": 12").Replace("\"nuts\": 30", "\"acorns\": 12.5, \"nuts\": 30");
             File.WriteAllText(Path.Combine(folder, "v12_acorns_nuts.json"), old);
 
             var v13 = TripLogic.CreateNew(5, 10).ToSave(50, 100);
@@ -1167,6 +1167,15 @@ static class ScenarioTests
         string bridgeDust = read("BridgeDust"), plotsCode = read("VillageVisuals");
         Check(bridgeDust.Contains("BuildDustMath.Rate(settings, progress)") && bridgeDust.Contains("BuildDustMath.Grow(") && bridgeDust.Contains("Mathf.Clamp(p.X + settings.driftSpeed * dt, min.x, max.x)") && !bridgeDust.Contains("Destroy(") && !bridgeDust.Contains("Instantiate("), "the bridge dust has the common density, area and pool");
         Check(plotsCode.Contains("spot.dust.Build(") && plotsCode.Contains("spot.dust.Finish()") && plotsCode.Contains("go.AddComponent<BridgeDust>()") && read("DustMath").Contains("dustAreaScale = BuildDustMath.AreaScale"), "the plots on the map use the same dust");
+        int buildAt = plotsCode.IndexOf("void BuildDust(PlotSpot spot"), gateAt = plotsCode.IndexOf("if (!spot.gate.On) return;"), puffAt = plotsCode.IndexOf("spot.dust.Build(");
+        Check(buildAt > 0 && gateAt > buildAt && puffAt > gateAt && plotsCode.IndexOf("spot.dust.Build(", puffAt + 1) < 0 && plotsCode.IndexOf("dust.Build(") == puffAt + 5, "the plots and the nursery have one place that makes dust, and it asks the gate first");
+        Check(plotsCode.Contains("if (def.id == \"clay_pit\" && BuildClayPit(spot, world)) { sources.Add(spot); return; }") && plotsCode.Contains("picture = spot.building != null ? spot.building : spot.scenery") && read("TripVisuals").Contains("trip.resource == ResourceType.Clay && VillageVisuals.TryClayWorkPoint"), "the clay pit has no sign, is tapped by its picture, and the clay trips go to it");
+        Check(plotsCode.IndexOf("spot.gate.Builders(true)") > plotsCode.IndexOf("BeaverWalk.Run(beaver.transform, smooth, BeaverState.Walk") && plotsCode.Contains("smooth.AxeHit += spot.gate.Hit"), "the gate opens after the walk, with the axe");
+        var gate = new DustGate();
+        gate.Hit(); Check(!gate.On, "no dust: nobody is there");
+        gate.Builders(true); Check(!gate.On, "no dust: he is there but has not hit yet");
+        gate.Hit(); Check(gate.On, "dust from the first hit");
+        gate.Builders(false); Check(!gate.On, "no dust when he is gone");
         Check(lodgeUi.Contains("UpdateBurrowBuilds()") && lodgeUi.Contains("lodgeDust.Emit(i, DustArea(i)") && lodgeUi.Contains("lodgeDust.Burst(4 + i,") && !lodgeUi.Contains("SpawnDust(LodgeScreen.Box(Places(true)") && balanceCode2.Contains("public float lodgeBurrowBuildSeconds2 = 10f;") && !balanceCode2.Contains("lodgeBurrowBuildSeconds ="), "the new burrows use the same dust");
         string s05d = File.ReadAllText(Directory.GetFiles(Path.Combine(root, "Tools", "Scenarios"), "S05_*.txt")[0]);
         Check(s05d.Contains("expect map build dust active >= 1") && s05d.Contains("expect map build dust outside == 0") && s05d.Contains("expect map build dust active == 0") && s10e.Contains("expect lodge new burrow alpha < 0.7") && s10e.Contains("expect lodge new burrow alpha >= 1"), "S05 and S10 check the dust of the plots and the burrows");

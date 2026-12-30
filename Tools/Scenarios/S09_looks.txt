@@ -1,4 +1,4 @@
-# The last touches of the looks: trip list, window titles, windows of every kind close, quests, signs, map texts and the bottom bar near windows.
+# The last touches of the looks: trip list, window titles, windows of every kind close, quests, signs, map texts and the HUD buttons near windows.
 reset save
 # A reset loads the scene again: the changes between the map and the Great Lodge stay instant in a run.
 expect instant transitions
@@ -16,20 +16,26 @@ expect trips list overlaps == 0
 screenshot trip_list_free
 close all windows
 expect not window open
+# The buttons Orders, Market, Storage and Quests: a column under the level panel.
+expect hud column problems == none
+# The texts of the level panel stand inside its frame, with the same space on every side.
+expect level panel problems == none
+screenshot buttons_at_the_left_edge
 # No padlock on the signs of the map (a locked sign has its name, what opens it and a greyer board).
 expect map padlocks == 0
-# A place that is not open shows the window "Locked", which closes and leaves no window behind; "bridge" does not stand alone.
+# The clay pit is open without a bridge; its window closes and leaves no window behind.
 tap claypit
 expect window open
-expect source panel contains "bridge"
+expect not source panel contains "bridge"
+expect window title contains "clay pit"
 expect map texts under window == 0
 expect hud under window == 0
 expect empty signs visible == 0
 expect empty bubbles visible == 0
-screenshot clay_pit_locked
+screenshot clay_pit_window
 close all windows
 expect not window open
-# The Orders window (its own picture), with the title away from the top bar; no button of the bottom bar shows at its corners.
+# The Orders window (its own picture), with the title away from the top bar; no HUD button shows at its corners.
 tap button:Orders
 expect window open
 expect window buttons inside frame == yes
@@ -75,6 +81,17 @@ expect empty bubbles visible == 0
 screenshot quests_requirements
 close all windows
 expect not window open
+# A place across the river that is not open says which bridge it needs; "bridge" does not stand alone.
+tap plot:mouse_house
+expect window open
+expect plot panel contains "level 3 bridge"
+expect map texts under window == 0
+expect hud under window == 0
+expect empty signs visible == 0
+expect empty bubbles visible == 0
+screenshot mouse_house_locked
+close all windows
+expect not window open
 # The Great Lodge screen: the closed buildings say what opens them, without a padlock (its layout is checked in S10).
 tap lodge
 expect lodge screen
@@ -117,7 +134,7 @@ expect not lodge screen
 camera to source:foresters_lodge
 screenshot sign_foresters_lodge
 camera to source:clay_pit
-screenshot sign_clay_pit
+screenshot clay_pit_on_the_map
 camera to plot:hedgehog_house
 screenshot sign_hedgehog_house
 camera to plot:willow_dam

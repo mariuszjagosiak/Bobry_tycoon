@@ -12,26 +12,16 @@ screenshot forest_window
 close all windows
 expect not window open
 
-# Before bridge 1 the clay pit and the flint field are grey and give no window of beavers.
-expect sign gray clay_pit
-expect sign gray flint_field
+# The clay pit and the flint field are on the bank of the Great Lodge: open from the start, without a bridge. Each has its own window, with a smaller load than the forest.
+expect bridge 1 level == 0
+expect bridge 2 level == 0
+# The clay pit has no sign: the pit itself is tapped.
+expect not sign visible clay_pit
+expect not sign gray flint_field
 expect not sign gray foresters_lodge
 tap claypit
 expect window open
-expect source panel contains "bridge"
-expect window buttons inside frame == yes
-screenshot clay_pit_locked
-close all windows
-
-# After bridge 1 each place has its own window, with a smaller load than the forest.
-add resource wood 100
-build bridge 1 2
-advance time 1h
-wait 2
-expect bridge 1 level >= 1
-expect not sign gray clay_pit
-expect not sign gray flint_field
-tap claypit
+expect not source panel contains "bridge"
 expect window title contains "clay pit"
 expect window icon == Clay
 expect window load < $forest_load
@@ -50,6 +40,14 @@ expect window title contains "forest"
 expect window icon == Wood
 screenshot forest_again
 close all windows
-tap foresterlodge
+# The sign of the nursery opens the window of the nursery; its button leads to the window of the forest.
+tap forestersnursery
+expect window open
+expect forester window
+expect forester level == 0
+expect window buttons inside frame == yes
+screenshot nursery_not_built
+tap button:SendBeavers
+expect not forester window
 expect window title contains "forest"
 close all windows

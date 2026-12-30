@@ -12,13 +12,15 @@ expect resource carrots == 0
 expect trips running == 0
 expect beavers free == 5
 expect plots built count == 0
+expect forester level == 0
+expect forester picture == 0
 expect bridge 1 level == 0
 expect bridge 2 level == 0
 expect quest active == first_crossing
 expect not quest done first_crossing
 expect not window open
 # The landscape is the same new game: the forest (11 old trees and the scatter of the seed), the 68 copies of the flint mountains, the start zoom (not the zoomed-out view of another scenario).
-expect forest trees == 45
+expect forest trees == 43
 expect mountains == 68
 expect far zoom == no
 screenshot new_game
@@ -37,6 +39,8 @@ add resource wood 100
 build plot squirrel_house
 advance time 10m
 wait 1
+set forester 3
+expect forester level == 3
 tap tree
 send beavers 2
 expect trips running == 1
@@ -56,13 +60,15 @@ expect resource carrots == 0
 expect trips running == 0
 expect beavers free == 5
 expect plots built count == 0
+expect forester level == 0
+expect forester picture == 0
 expect bridge 1 level == 0
 expect bridge 2 level == 0
 expect quest active == first_crossing
 expect not quest done first_crossing
 expect not window open
 # The landscape is the same new game: the forest (11 old trees and the scatter of the seed), the 68 copies of the flint mountains, the start zoom (not the zoomed-out view of another scenario).
-expect forest trees == 45
+expect forest trees == 43
 expect mountains == 68
 expect far zoom == no
 screenshot new_game_again

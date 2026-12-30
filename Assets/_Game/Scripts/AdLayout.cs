@@ -160,10 +160,19 @@ namespace BeaverTown
         public static readonly WindowSpec Market = Art("MarketPanel", MarketRowY - MarketRowHeight * 0.5f, Share, new[] { -170f, 300f }, new[] { 170f, 300f });
         public static readonly WindowSpec Storage = Art("StoragePanel", StorageHintY - StorageHintHeight * 0.5f, Share, new[] { 0f, 300f });
 
+        // Discard (over the storage): the title, how much, the slider row (as in the market), the warning, two buttons.
+        public const float DiscardWidth = 980f, DiscardHeight = 600f, DiscardTitleY = 185f, DiscardTitleHeight = 70f, DiscardAmountY = 112f, DiscardRowY = 28f, DiscardWarningY = -78f, DiscardWarningHeight = 84f;
+        public const float DiscardMinusX = -372f, DiscardSliderX = -80f, DiscardSliderWidth = 480f, DiscardPlusX = 212f, DiscardAllX = 338f, DiscardAllWidth = 140f;
+        public static readonly WindowSpec Discard = Plain("DiscardPanel", DiscardWidth, DiscardHeight, 80f, 80f, DiscardWarningY - DiscardWarningHeight * 0.5f, DiscardTitleY, DiscardTitleHeight, new[] { -190f, 340f }, new[] { 190f, 340f });
+
         // The window of a plot: the status line is the lowest content. Up to seven lines, one every 54; the last ends over the status.
         public const float PlotStatusY = -214f, PlotStatusHeight = 50f, PlotTitleY = 316f, PlotTitleHeight = 70f;
         public const float PlotRowFirst = 170f, PlotRowPitch = 54f, PlotRowHeight = 50f, PlotRows = 7f;
         public static readonly WindowSpec Plot = Plain("PlotPanel", 1100f, 880f, 80f, 80f, PlotStatusY - PlotStatusHeight * 0.5f, PlotTitleY, PlotTitleHeight, new[] { -190f, 340f }, new[] { 190f, 340f });
+
+        // The window of the Forester's Nursery: the rows and the status of the window of a plot, three buttons (build or upgrade, send beavers, close).
+        public static readonly WindowSpec Forester = Plain("ForesterPanel", 1100f, 880f, 80f, 80f, PlotStatusY - PlotStatusHeight * 0.5f, PlotTitleY, PlotTitleHeight,
+            new[] { -305f, 290f }, new[] { 0f, 290f }, new[] { 305f, 290f });
 
         // Quests: eight rows, one every 70 units: the title line 32 high over the line of the requirements 30 high.
         // The window leaves room for the Level panel (to x = 336 and y = 170) and for the Dev buttons (down to y = 66).
@@ -191,7 +200,7 @@ namespace BeaverTown
             ButtonHeight = 110f, ButtonY = -150f, ContentBottom = 80f - 130f, Buttons = new[] { new[] { -235f, 440f }, new[] { 235f, 440f } }
         };
 
-        public static readonly WindowSpec[] All = { Orders, OrdersEmpty, Market, Storage, Plot, Quests, Construction, LodgeInside, Source, Trip, SaveProblem };
+        public static readonly WindowSpec[] All = { Orders, OrdersEmpty, Market, Storage, Discard, Plot, Forester, Quests, Construction, LodgeInside, Source, Trip, SaveProblem };
 
         /// <summary>The window of this picture (windows with the name "Panel" differ in height).</summary>
         public static WindowSpec Find(string name, float height)

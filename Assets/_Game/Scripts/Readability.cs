@@ -191,10 +191,10 @@ namespace BeaverTown
         }
     }
 
-    /// <summary>The buttons of the bottom bar (Orders, Storage, Market, Quests): they are hidden while a window is open.</summary>
+    /// <summary>The buttons of the HUD, from the top of the column at the left edge to its bottom: they are hidden while a window is open.</summary>
     public static class HudButtons
     {
-        public static readonly string[] Names = { "OrdersButton", "StorageButton", "MarketButton", "QuestsButton" };
+        public static readonly string[] Names = { "OrdersButton", "MarketButton", "StorageButton", "QuestsButton" };
         public static bool Is(string name) => Array.IndexOf(Names, name) >= 0;
         public static bool Visible(bool windowOpen) => !windowOpen;
     }

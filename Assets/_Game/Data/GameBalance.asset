@@ -207,10 +207,10 @@ MonoBehaviour:
   resourceUnlockRules:
   - resource: 1
     sources:
-    - dam_twig
+    - home_bank
   - resource: 2
     sources:
-    - dam_twig
+    - home_bank
   - resource: 3
     sources:
     - dam_twig
@@ -470,6 +470,12 @@ MonoBehaviour:
     - id: w0
       x: -7.4
       y: -6.1
+    - id: w4
+      x: -8.1
+      y: -6.1
+    - id: w5
+      x: -5.9
+      y: -6.3
     - id: w1
       x: -11
       y: -6.4
@@ -482,26 +488,41 @@ MonoBehaviour:
     - id: sw1
       x: -15
       y: -4.15
+    - id: cp
+      x: -5.7
+      y: -10
     - id: sw2
-      x: -11
-      y: -4.15
+      x: -5.3
+      y: -13.4
     - id: sw3
       x: -11
       y: 1.85
     - id: m1
-      x: -9
+      x: -8.2
       y: -1.5
     - id: tw
       x: -16.11
       y: -2.38
+    - id: c1
+      x: -12.2
+      y: -4.6
+    - id: c2
+      x: -12.4
+      y: -2.2
+    - id: c3
+      x: -15
+      y: -2.3
     - id: l0
-      x: -4.5
-      y: -6.5
+      x: -4.6
+      y: -6.35
     - id: l1
-      x: -3.8
-      y: -5.6
+      x: -3.72
+      y: -5.95
+    - id: l5
+      x: -3.72
+      y: -4.95
     - id: l2
-      x: -4.5
+      x: -4.25
       y: -3.7
     - id: l3
       x: -4.1
@@ -553,8 +574,12 @@ MonoBehaviour:
       y: -4.15
     edges:
     - a: w0
+      b: w5
+    - a: w5
       b: l0
     - a: w0
+      b: w4
+    - a: w4
       b: w1
     - a: w1
       b: w2
@@ -562,17 +587,27 @@ MonoBehaviour:
       b: w3
     - a: w2
       b: sw1
-    - a: w0
+    - a: w5
+      b: cp
+    - a: cp
       b: sw2
-    - a: w0
+    - a: w4
       b: m1
     - a: m1
       b: sw3
-    - a: m1
+    - a: w1
+      b: c1
+    - a: c1
+      b: c2
+    - a: c2
+      b: c3
+    - a: c3
       b: tw
     - a: l0
       b: l1
     - a: l1
+      b: l5
+    - a: l5
       b: l2
     - a: l2
       b: l3

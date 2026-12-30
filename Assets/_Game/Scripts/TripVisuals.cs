@@ -28,10 +28,14 @@ namespace BeaverTown
         bool treeBeaverShown;
         int walkersGoingToTree; // walkers that have not reached the tree yet
         int walkersGoingHome;
+        int walkersGoingToPit;
+        GameObject pitBeaver; // digs at the clay pit while clay trips run
+        TMP_Text pitLabel;
         GameObject waiting; // the beaver at the house with wood that does not fit
         TMP_Text waitingLabel;
         BeaverSpriteAnimator waitingBeaver; // null without the smooth pictures
-        GameObject waitingLogs; // the icon over its head
+        GameObject waitingLogs; // the icon over its head: what the first waiting group carries
+        TMP_Text waitingFull; // "Storage full" over the icon
         bool holding;
         float unloadedUntil;
         Vector3 doorPosition;
@@ -109,15 +113,51 @@ namespace BeaverTown
 #if UNITY_EDITOR || UNITY_ENABLE_CHECKS
         /// <summary>Where the walkers of a trip go: the spot at the tree (world).</summary>
         public Vector3 DevTreeSpot => TreeSpot;
+        /// <summary>A beaver digs at the clay pit now.</summary>
+        public bool DevPitBeaver => pitBeaver != null && pitBeaver.activeSelf;
+        /// <summary>"Storage full" is written over the waiting beaver now.</summary>
+        public bool DevFullShown => waiting != null && waiting.activeSelf && waitingFull.enabled;
 #endif
 
         // The walking beaver goes to (and comes from) the beaver standing at the tree.
         Vector3 TreeSpot => treeBeaver != null ? treeBeaver.transform.position : treePosition;
 
+        // Clay is dug at the clay pit; the other trips go to the work tree.
+        bool ToPit(Trip trip, out Vector3 goal)
+        {
+            if (trip.resource == ResourceType.Clay && VillageVisuals.TryClayWorkPoint(out goal)) return true;
+            goal = TreeSpot;
+            return false;
+        }
+
+        // The beaver at the pit and how many dig there, as at the tree.
+        void ShowPit(int count)
+        {
+            bool shown = count > 0 && (walkersGoingToPit == 0 || (pitBeaver != null && pitBeaver.activeSelf));
+            if (pitBeaver == null)
+            {
+                if (!shown || !VillageVisuals.TryClayWorkPoint(out Vector3 at)) return;
+                pitBeaver = new GameObject("PitBeaver");
+                if (world != null) pitBeaver.transform.SetParent(world, true);
+                pitBeaver.transform.position = at;
+                BeaverSpriteAnimator smooth = BeaverSpriteAnimator.Create(pitBeaver.transform, 7);
+                if (smooth != null) smooth.Play(BeaverState.Chop, Vector2.right);
+                else if (beaverSprite != null) ShapeFactory.Create("Sprite", pitBeaver.transform, beaverSprite, Color.white, Vector2.zero, Vector2.one, 7);
+                DepthSorted.Add(pitBeaver);
+                pitLabel = WorldText.Create(pitBeaver.transform, "PitCountText", new Vector2(0f, (smooth != null ? smooth.HeadHeight : 0.6f) + 0.03f), new Vector2(40f, 14f),
+                                            new Vector2(0.5f, 0f), TextAnchor.LowerCenter, 12, "");
+            }
+            if (pitBeaver.activeSelf != shown) pitBeaver.SetActive(shown);
+            pitLabel.enabled = shown && KeepScreenSize.Zoom >= SmallLabelsMinZoom;
+            pitLabel.text = count.ToString();
+        }
+
         void OnTripStarted(Trip trip)
         {
-            walkersGoingToTree++;
-            StartCoroutine(Walk(DoorPosition, TreeSpot, true));
+            bool pit = ToPit(trip, out Vector3 goal);
+            if (pit) walkersGoingToPit++;
+            else walkersGoingToTree++;
+            StartCoroutine(Walk(DoorPosition, goal, true, pit));
         }
 
         void OnTripReturned(Trip trip, bool animate)
@@ -126,7 +166,8 @@ namespace BeaverTown
             // The tree beaver is hidden by Update when the last trip is over, at the same moment.
             if (treeBeaver != null && trips.RunningCount == 0) HideTreeBeaver();
             walkersGoingHome++;
-            StartCoroutine(Walk(TreeSpot, DoorPosition, false));
+            ToPit(trip, out Vector3 from);
+            StartCoroutine(Walk(from, DoorPosition, false, false));
         }
 
         void HideTreeBeaver()
@@ -138,7 +179,7 @@ namespace BeaverTown
 
         // While wood waits: the beaver with the logs. When it is all in the store: the normal pose for a moment,
         // then into the house (it is not seen there, like every free beaver).
-        void ShowWaiting(int count)
+        void ShowWaiting(int count, Trip first, bool full)
         {
             bool waits = count > 0 && (holding || walkersGoingHome == 0); // it comes when the walk home is over
             if (waiting == null)
@@ -157,6 +198,8 @@ namespace BeaverTown
             waiting.SetActive(visible);
             waitingLabel.enabled = waits && KeepScreenSize.Zoom >= SmallLabelsMinZoom;
             waitingLabel.text = count.ToString();
+            waitingFull.enabled = waits && full; // also far out: it says why the beavers do not go
+            if (first != null) waitingLogs.GetComponent<SpriteRenderer>().sprite = ResourceIcons.Get(first.resource);
         }
 
         // A beaver with logs in front of the house, the wood icon over its head and how many wait.
@@ -177,6 +220,8 @@ namespace BeaverTown
                                               new Vector2(0f, head + 0.2f), new Vector2(0.35f, 0.35f), DepthOrder.Floating).gameObject;
             waitingLabel = WorldText.Create(go.transform, "WaitingCountText", new Vector2(0.24f, head + 0.2f), new Vector2(40f, 14f),
                                             new Vector2(0f, 0.5f), TextAnchor.MiddleLeft, 12, "");
+            waitingFull = WorldText.Create(go.transform, "WaitingFullText", new Vector2(0f, head + 0.42f), new Vector2(160f, 16f),
+                                           new Vector2(0.5f, 0f), TextAnchor.LowerCenter, 14, Texts.Get("storage.full"));
             return go;
         }
 
@@ -184,13 +229,23 @@ namespace BeaverTown
         {
             if (trips == null) return;
 
-            int working = 0, waitingCount = 0;
+            int working = 0, digging = 0, waitingCount = 0;
+            Trip firstWaiting = null;
+            bool full = false;
             foreach (Trip trip in trips.Trips)
             {
-                if (trips.IsWaiting(trip)) waitingCount += trip.beaverIds.Count;
+                if (trips.IsWaiting(trip))
+                {
+                    waitingCount += trip.beaverIds.Count;
+                    bool noRoom = trips.WaitsForRoom(trip);
+                    if (firstWaiting == null || (noRoom && !full)) firstWaiting = trip;
+                    full |= noRoom;
+                }
+                else if (ToPit(trip, out _)) digging += trip.beaverIds.Count;
                 else working += trip.beaverIds.Count;
             }
-            ShowWaiting(waitingCount);
+            ShowWaiting(waitingCount, firstWaiting, full);
+            ShowPit(digging);
             if (treeBeaver == null) return;
 
             if (!treeBeaverShown && working > 0 && walkersGoingToTree == 0)
@@ -216,8 +271,8 @@ namespace BeaverTown
 
         static float SmallLabelsMinZoom => SmoothWorld.Instance != null ? SmoothWorld.Instance.Config.smallLabelsMinZoom : 0f;
 
-        // One beaver walks for the whole group. toTree = true: it vanishes at the tree (joins the beaver there).
-        IEnumerator Walk(Vector3 from, Vector3 to, bool toTree)
+        // One beaver walks for the whole group. toTree = true: it goes out to work and vanishes there (joins the beaver at the tree, or with toPit the one at the clay pit).
+        IEnumerator Walk(Vector3 from, Vector3 to, bool toTree, bool toPit)
         {
             var go = new GameObject("WalkingBeaver");
             if (world != null) go.transform.SetParent(world, true);
@@ -234,7 +289,8 @@ namespace BeaverTown
             yield return BeaverWalk.Run(go.transform, smooth, toTree ? BeaverState.Walk : BeaverState.Carry, from, to, toTree);
 
             Destroy(go);
-            if (toTree) walkersGoingToTree--;
+            if (toPit) walkersGoingToPit--;
+            else if (toTree) walkersGoingToTree--;
             else walkersGoingHome--;
         }
     }

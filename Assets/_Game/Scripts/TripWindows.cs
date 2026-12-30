@@ -205,6 +205,7 @@ namespace BeaverTown
         public string DevTitle => IsOpen && titleText != null ? titleText.text : "";
         public string DevBody => IsOpen && bodyText != null ? bodyText.text : "";
         public string DevIcon => IsOpen && goodsIcon != null && goodsIcon.gameObject.activeInHierarchy ? goods.ToString() : "none";
+        public double DevSeconds => trips == null ? 0.0 : trips.SecondsFor(goods);
         public double DevLoad => trips == null ? 0.0 : trips.PreviewLoad(count, goods);
 
         /// <summary>Scenarios: sets the number of beavers in the send window and presses "Send".</summary>
@@ -293,7 +294,7 @@ namespace BeaverTown
             bodyText.text = (trips.MaxBeavers > 0 ? Texts.Get("trip.freeMax", free, trips.MaxBeavers) : Texts.Get("trip.free", free)) + "\n" +
                             Texts.Get("trip.load", NumberFormatter.Format(trips.PreviewLoad(count, goods)),
                                       ResourceNames.Word(goods, trips.PreviewLoad(count, goods)).ToLowerInvariant()) + "\n" +
-                            Texts.Get("trip.time", TimeFormatter.Format(trips.TripSeconds));
+                            Texts.Get("trip.time", TimeFormatter.Format(trips.SecondsFor(goods)));
             bool noRoom = trips.IsFull(goods);
             if (noRoom) bodyText.text += "\n" + Red(Texts.Get("storage.full"));
             minusButton.interactable = count > 1;

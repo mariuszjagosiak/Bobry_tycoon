@@ -74,6 +74,9 @@ static class Tests
         AnimalOrderTests.Run(args[1]);
         checks += AnimalOrderTests.checks;
         failed += AnimalOrderTests.failed;
+        ForesterTests.Run(args[1], args[3]);
+        checks += ForesterTests.checks;
+        failed += ForesterTests.failed;
         StorageTests.Run();
         checks += StorageTests.checks;
         failed += StorageTests.failed;
@@ -310,7 +313,7 @@ static class Tests
               && MarketLogic.TapText(rates, none, ResourceType.Nuts, early) == null
               && MarketLogic.TapText(rates, wood, ResourceType.Nuts, early) == null, "taps");
         Check(MarketLogic.WhyNotTrade(full, rates, apples, wood, early, 5) == TradeBlock.NoOffer, "a locked resource cannot be given, also from a stock");
-        Check(!MarketLogic.HasAnyPair(rates, new ResourceSources()) && MarketLogic.HasAnyPair(rates, early), "any pair");
+        Check(MarketLogic.HasAnyPair(rates, new ResourceSources()) && MarketLogic.HasAnyPair(rates, early), "any pair");
     }
 
     static void Buildings()
@@ -371,7 +374,7 @@ static class Tests
         save.bridges.Add(copy);
         save.bridges.Add(new BridgeData { level = 1, xpLevel = 1, tasks = new List<BuildingTask> { new BuildingTask { id = "a \"b\"", totalSeconds = 50, endUtc = 80 } } });
         string json = SaveCodec.ToJson(save);
-        Check(SaveData.CurrentVersion == 14 && SaveCodec.TryParse(json, out SaveData back, out string e) && SaveCodec.ToJson(back) == json, "round trip with tasks");
+        Check(SaveData.CurrentVersion == 15 && SaveCodec.TryParse(json, out SaveData back, out string e) && SaveCodec.ToJson(back) == json, "round trip with tasks");
         SaveCodec.TryParse(json, out back, out e);
         Check(back.bridges[0].tasks[0].paused && back.bridges[0].tasks[0].remainingSeconds == 700 && back.bridges[1].tasks[0].id == "a \"b\""
               && back.bridges[1].tasks[0].endUtc == 80 && !back.bridges[1].tasks[0].paused, "tasks read back");
@@ -383,7 +386,7 @@ static class Tests
         var old = new SaveData { wood = 3, lastSavedUtc = 1200, beavers = new List<Beaver> { new Beaver { id = 1, capacity = 10 } } };
         old.bridges.Add(new BridgeData { level = 1, targetLevel = 2, xpLevel = 1, builderIds = new List<int> { 1 }, buildStartUtc = 1000,
                                          buildTotalSeconds = 480, buildEndUtc = 1480, lastCrossingUtc = 1180, crossings = 24 });
-        string v7 = SaveCodec.ToJson(old).Replace("\"version\": 14", "\"version\": 7").Replace("\"nuts\": ", "\"acorns\": 0, \"nuts\": ").Replace(", \"tasks\": []", "");
+        string v7 = SaveCodec.ToJson(old).Replace("\"version\": 15", "\"version\": 7").Replace("\"nuts\": ", "\"acorns\": 0, \"nuts\": ").Replace(", \"tasks\": []", "");
         Check(!v7.Contains("tasks") && SaveCodec.TryParse(v7, out SaveData seven, out e) && seven.version == 7 && seven.wood == 3, "version 7 loads");
         SaveCodec.TryParse(v7, out seven, out e);
         BridgeData one = seven.bridges[0];
@@ -394,7 +397,7 @@ static class Tests
         Check(r.Total == 0 && one.crossings == 24, "version 7 upgrade: nothing paid until it ends");
         r = BridgeLogic.Advance(one, 1480 + 150, L, 8, team);
         Check(r.Finished && one.level == 2 && r.Total == 10 && one.crossings == 34, "version 7 upgrade finishes " + r.Total);
-        Check(SaveCodec.ToJson(seven).Contains("\"version\": 14"), "written as version 14");
+        Check(SaveCodec.ToJson(seven).Contains("\"version\": 15"), "written as version 15");
     }
 
     static void TwoBridges()
@@ -546,7 +549,7 @@ static class Tests
             json.Replace("\"builderIds\": [2, 3]", "\"builderIds\": [0]"),
             json.Replace("\"crossings\": 12", "\"crossings\": -2"),
             json.Replace("\"apples\": 2.5", "\"apples\": -1"),
-            json.Replace("\"version\": 14", "\"version\": 15"),
+            json.Replace("\"version\": 15", "\"version\": 16"),
         };
         for (int i = 0; i < bad.Length; i++) Check(!SaveCodec.TryParse(bad[i], out _, out _), "broken v7 " + i);
 
@@ -691,8 +694,9 @@ static class Tests
         Func<ResourceSources, int> pairs = s => types.Sum(g => types.Count(r => MarketLogic.IsPair(rates, g, r, s)));
 
         var none = new ResourceSources(B.resourceUnlockRules);
-        Check(none.IsResourceAvailable(ResourceType.Wood) && types.Skip(1).All(t => !none.IsResourceAvailable(t)), "only wood at start");
-        Check(pairs(none) == 0, "no source, no trade");
+        Check(none.IsResourceAvailable(ResourceType.Wood) && types.Skip(1).All(t => none.IsResourceAvailable(t) == (t == ResourceType.Clay || t == ResourceType.Flint)), "at the start: wood, and the clay and the flint of the bank of the Great Lodge");
+        Check(pairs(none) == 6, "without a bridge: wood, clay, flint");
+        Check(none.IsUnlocked(SourceIds.HomeBank) && !none.Unlock(SourceIds.HomeBank) && none.Snapshot().Count == 0, "the home bank is always there and is not saved");
 
         var twig = new ResourceSources(B.resourceUnlockRules);
         int events = 0; twig.Unlocked += id => events++;
@@ -700,7 +704,7 @@ static class Tests
         Check(pairs(twig) == 12, "twig: wood, clay, flint, nuts");
 
         var logOnly = new ResourceSources(); logOnly.Unlock("dam_log");
-        Check(pairs(logOnly) == 12, "log: wood, apples, mushrooms, carrots");
+        Check(pairs(logOnly) == 30, "log: wood, clay, flint, apples, mushrooms, carrots");
 
         // With a full store: only between two unlocked resources.
         foreach (var src in new[] { none, twig, logOnly })
@@ -722,7 +726,7 @@ static class Tests
         string dir = Temp(root, "sources"); SaveFile.Write(dir, data);
         var back = SaveFile.Read(dir, new List<string>());
         var loaded = new ResourceSources(); loaded.Load(back, L);
-        Check(back.version == 14 && loaded.IsUnlocked("dam_twig") && loaded.IsUnlocked("test_source") && !loaded.IsUnlocked("dam_log"), "saved and loaded");
+        Check(back.version == 15 && loaded.IsUnlocked("dam_twig") && loaded.IsUnlocked("test_source") && !loaded.IsUnlocked("dam_log"), "saved and loaded");
         data.sources = loaded.Snapshot(); SaveFile.Write(dir, data);
         Check(SaveFile.Read(dir, new List<string>()).sources.SequenceEqual(new[] { "dam_twig", "test_source" }), "second round trip");
         SaveFile.DeleteAll(dir);

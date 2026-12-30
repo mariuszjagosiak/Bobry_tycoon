@@ -97,7 +97,7 @@ namespace BeaverTown
             if (TapInput.Pinching)
             {
                 pan.Stop();
-                if (!TripWindows.IsOpen && !ProgressUI.IsOpen && !MarketUI.IsOpen && !VillageUI.IsOpen)
+                if (!TripWindows.IsOpen && !ProgressUI.IsOpen && !MarketUI.IsOpen && !StorageUI.IsOpen && !VillageUI.IsOpen)
                 {
                     float unit = Unit();
                     pan.X -= TapInput.PinchDelta.x * unit;

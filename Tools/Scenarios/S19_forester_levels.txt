@@ -1,0 +1,127 @@
+# The Forester's Nursery: 5 levels at the place of the sign by the forest. A level changes only the trips to the forest (more wood, less time); the trees of the map stay as they are.
+reset save
+expect instant transitions
+expect forester level == 0
+expect forester picture == 0
+expect sign visible foresters_lodge
+# Without it the forest works as before: these are the numbers to compare with.
+tap tree
+remember plain_load = window load
+remember plain_seconds = window seconds
+close all windows
+remember trees = forest trees
+
+# Building level 1: it costs wood and takes time; until it stands there is no bonus.
+camera to source:foresters_lodge
+wait 1
+screenshot nursery_sign
+add resource wood 200
+tap forestersnursery
+expect forester window
+expect forester rows contains "Workplaces: 2"
+expect window buttons inside frame == yes
+expect map texts under window == 0
+screenshot nursery_window_not_built
+tap button:Build
+expect not window open
+expect forester state == Building
+expect resource wood == 120
+# No dust while the builder still walks; it starts when he has come and his axe hits.
+wait 3
+expect map build dust active == 0
+expect map dust before work == 0
+screenshot builder_walks_without_dust
+wait 16
+expect map build dust active >= 1
+expect map dust before work == 0
+expect map build dust outside == 0
+screenshot nursery_being_built
+advance time 10m
+wait 3
+expect forester level == 1
+expect forester state == Ready
+expect map build dust active == 0
+expect not sign visible foresters_lodge
+expect forester picture == 1
+screenshot nursery_level_1
+# Level 1 already gives a small bonus.
+tap tree
+expect window load > $plain_load
+expect window seconds < $plain_seconds
+remember load_1 = window load
+remember seconds_1 = window seconds
+close all windows
+
+# The upgrade to level 2: not usable (no bonus) while it lasts, then more wood in less time.
+set level 2
+add resource wood 300
+build forester
+expect forester state == Upgrading
+wait 2
+tap forestersnursery
+expect forester rows contains "Upgrading"
+screenshot nursery_window_upgrading
+close all windows
+tap tree
+expect window load == $plain_load
+expect window seconds == $plain_seconds
+close all windows
+advance time 20m
+wait 2
+expect forester level == 2
+expect forester picture == 1
+tap tree
+expect window load > $load_1
+expect window seconds < $seconds_1
+remember load_2 = window load
+remember seconds_2 = window seconds
+screenshot forest_window_level_2
+close all windows
+
+# Every level looks right, and each is better than the one before it.
+set forester 3
+wait 1
+expect forester picture == 2
+screenshot nursery_level_3
+tap tree
+expect window load > $load_2
+expect window seconds < $seconds_2
+remember load_3 = window load
+remember seconds_3 = window seconds
+close all windows
+set forester 4
+wait 1
+expect forester picture == 2
+tap tree
+expect window load > $load_3
+expect window seconds < $seconds_3
+remember load_4 = window load
+remember seconds_4 = window seconds
+close all windows
+set forester 5
+wait 1
+expect forester picture == 3
+screenshot nursery_level_5
+tap tree
+expect window load > $load_4
+expect window seconds < $seconds_4
+close all windows
+tap forestersnursery
+expect forester rows contains "Highest level"
+expect not button visible Upgrade
+expect window buttons inside frame == yes
+screenshot nursery_window_level_5
+tap button:SendBeavers
+expect window title contains "forest"
+close all windows
+
+# The level is saved; the trees of the map did not change; the ways of the beavers stay free.
+restart session
+wait 2
+expect forester level == 5
+expect forester picture == 3
+expect forest trees == $trees
+expect map route problems == none
+# The building does not touch the Great Lodge.
+expect great lodge overlaps == 0
+camera back

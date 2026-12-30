@@ -7,7 +7,7 @@ using UnityEngine.UI;
 namespace BeaverTown
 {
     /// <summary>
-    /// The Riverside Market (uGUI, built from code): the "Market" button next to "Orders" and the panel
+    /// The Riverside Market (uGUI, built from code): the "Market" button under "Orders" and the panel
     /// for barter: pick what to give and what to get, then how many times.
     /// A trade is instant and needs no task slot and no beaver.
     /// </summary>
@@ -89,9 +89,7 @@ namespace BeaverTown
 
             // The button is UNDER the order panel (900), so that panel covers it. The market panel is above it.
             Transform buttonCanvas = UiKit.MakeCanvas("MarketButtonCanvas", transform, 890);
-            var bottomLeft = new Vector2(0f, 0f);
-            Button button = UiKit.MakeButton("MarketButton", buttonCanvas, Texts.Get("market.button"), ButtonSkin.Blue,
-                new Vector2(280f, 110f), bottomLeft, new Vector2(370f, 45f), 46, out _);
+            Button button = ProgressUI.MakeHudButton("MarketButton", buttonCanvas, Texts.Get("market.button"), ButtonSkin.Blue);
             button.onClick.AddListener(Open);
 
             panelCanvas = UiKit.MakeCanvas("MarketPanelCanvas", transform, 950);
@@ -172,7 +170,7 @@ namespace BeaverTown
             }
         }
 
-        static Slider BuildSlider(Transform parent, Vector2 position, Vector2 size)
+        internal static Slider BuildSlider(Transform parent, Vector2 position, Vector2 size)
         {
             var center = new Vector2(0.5f, 0.5f);
             // A brown track in the frame of the buttons, the green of the Trade button in it.

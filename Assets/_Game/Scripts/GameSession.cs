@@ -18,6 +18,7 @@ namespace BeaverTown
         ResourceSources sources;
         ReturnBanner banner;
         VillageManager village;
+        ForesterManager forester;
         // Tolls are switched off (GameBalance tollEnabled = false); this handling stays in the code.
         readonly double[] pendingToll = new double[ResourceWallet.TypeCount];
         bool tollPending;
@@ -69,8 +70,12 @@ namespace BeaverTown
             var market = gameObject.AddComponent<MarketUI>();
             market.Init(balance, wallet, saveSystem, sources);
             market.Traded += text => banner.Show(text);
-            gameObject.AddComponent<StorageUI>().Init(wallet, sources);
+            gameObject.AddComponent<StorageUI>().Init(wallet, sources, saveSystem);
             trips.Available = sources.IsResourceAvailable;
+            forester = gameObject.AddComponent<ForesterManager>();
+            forester.Init(balance, wallet, saveSystem, progress);
+            forester.LevelFinished += level => banner.Show(level == 1 ? Texts.Get("village.done", Texts.Get("forester.title")) : Texts.Get("forester.levelUp", Texts.Get("forester.title"), level));
+            trips.Forester = forester;
             village = gameObject.AddComponent<VillageManager>();
             village.Init(balance, wallet, saveSystem, progress);
             village.Built += plot => banner.Show(Texts.Get("village.done", Texts.Get("building." + plot.id)));
@@ -114,6 +119,7 @@ namespace BeaverTown
             // The progress loads before the bridges start (it listens for them being built) and draws orders after them.
             progress.Load(data); // first: the storage limit depends on the player level
             village.Load(data);
+            forester.Load(data);
             trips.Begin(data);
             foreach (BridgeManager b in bridges)
             {
@@ -123,8 +129,9 @@ namespace BeaverTown
             progress.Begin();
             ready = true;
             village.Begin();
-            gameObject.AddComponent<VillageVisuals>().Init(village, world);
-            gameObject.AddComponent<VillageUI>().Init(village);
+            forester.Begin();
+            gameObject.AddComponent<VillageVisuals>().Init(village, forester, world);
+            gameObject.AddComponent<VillageUI>().Init(village, forester);
             saveSystem.SaveNow();
 
             saveSystem.Resumed += trips.OnResumed;
@@ -180,6 +187,7 @@ namespace BeaverTown
             data.bridges.AddRange(extraBridges);
             progress.WriteTo(data);
             village.WriteTo(data);
+            forester.WriteTo(data);
             return data;
         }
 

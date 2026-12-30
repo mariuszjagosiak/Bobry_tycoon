@@ -40,6 +40,7 @@ static class StorageTests
         Check(BridgeLogic.TryStartBuild(bridge, wallet, TripLogic.CreateNew(5, 10), levels, 1, 1000, out string error, 1.0, 1),
               "level 5 without a player level: " + error);
         Check(BridgeLogic.StorageTooSmall(500, 200, 100), "storage too small");
+        Discard();
         Check(!BridgeLogic.StorageTooSmall(500, 500, 100) && !BridgeLogic.StorageTooSmall(500, 200, 600), "big enough, or saved up already");
         Check(Texts.Get("storage.tooSmall", "500") == "Storage too small (need 500)", "window texts");
     }
@@ -326,5 +327,36 @@ static class StorageTests
         CrossingResult r = BridgeLogic.Apply(new BridgeData { level = 1 }, 200, 20, 8, BridgeLogic.Animals(B.GetBridgeLevels()[0]), Room(w));
         Check(r.Amounts[(int)ResourceType.Nuts] == 0, "no nuts on top");
         Check(w.TrySpend(ResourceType.Wood, 4900) && w.Get(ResourceType.Wood) == 100 && w.Free(ResourceType.Wood) == 100, "it can be spent, then there is room");
+    }
+
+    // Throwing goods away: whole pieces, never below 0, "all" leaves nothing; then the waiting beavers bring their load in.
+    static void Discard()
+    {
+        ResourceWallet w = Store(1);
+        w.AddUpToLimit(ResourceType.Wood, 500.0);
+        double full = w.Get(ResourceType.Wood);
+        Check(full == 200.0 && w.IsFull(ResourceType.Wood), "a full store");
+        Check(DiscardLogic.Most(200.0) == 200.0 && DiscardLogic.Most(0.9) == 0.0 && DiscardLogic.Most(-3.0) == 0.0 && DiscardLogic.Most(12.7) == 12.0, "the biggest amount");
+        Check(DiscardLogic.Clamp(0.0, 200.0) == 1.0 && DiscardLogic.Clamp(1e9, 200.0) == 200.0 && DiscardLogic.Clamp(50.4, 200.0) == 50.0 && DiscardLogic.Clamp(5.0, 0.5) == 0.0, "from 1 to what there is");
+        Check(DiscardLogic.Discard(w, ResourceType.Wood, 0.0, 200.0) == 0.0 && DiscardLogic.Discard(w, ResourceType.Wood, -5.0, 200.0) == 0.0 && w.Get(ResourceType.Wood) == 200.0, "nothing chosen: nothing gone");
+        Check(DiscardLogic.Discard(w, ResourceType.Clay, 5.0, 0.0) == 0.0 && w.Get(ResourceType.Clay) == 0.0, "nothing there: nothing gone");
+
+        var trips = TripLogic.CreateNew(2, 10.0);
+        Check(trips.TrySend(2, 1000, 60, out Trip trip, out _, 10, 10, ResourceType.Wood, 1.0), "two beavers go");
+        double load = trip.load;
+        Func<double[]> rooms = () => Enumerable.Range(0, ResourceWallet.TypeCount).Select(k => w.Free((ResourceType)k)).ToArray();
+        TripDelivery first = trips.Deliver(2000.0, rooms());
+        Check(first.Stored == 0.0 && trips.Trips.Count == 1 && TripLogic.IsWaiting(trip, 2000.0), "a full store: they wait with all of it");
+        Check(DiscardLogic.Discard(w, ResourceType.Wood, 50.0, 200.0) == 50.0 && w.Get(ResourceType.Wood) == 150.0, "50 pieces are gone");
+        TripDelivery second = trips.Deliver(2001.0, rooms());
+        Check(Math.Abs(second.StoredBy[(int)ResourceType.Wood] - load) < 1e-9 && trips.Trips.Count == 0, "there is room: the waiting trip ends with its whole load");
+        w.TrySpend(ResourceType.Wood, 0.5);
+        Check(DiscardLogic.Discard(w, ResourceType.Wood, double.MaxValue, 1e9) == 149.5 && w.Get(ResourceType.Wood) == 0.0, "all: also the part of a piece, and never below 0");
+        // An unpaid toll is not offered: only what the player sees goes.
+        w.Add(ResourceType.Nuts, 30.0);
+        Check(DiscardLogic.Discard(w, ResourceType.Nuts, double.MaxValue, 20.0) == 20.0 && w.Get(ResourceType.Nuts) == 10.0, "the toll that is on its way stays");
+        foreach (string key in new[] { "storage.discardTitle", "storage.discardAmount", "storage.discardWarning", "storage.discardAll", "storage.discardConfirm", "trip.lineFull", "trip.linesFull" })
+            Check(Texts.Get(key, "a", "b") != key, "the text exists: " + key);
+        Check(Texts.Get("storage.discardTitle", "Wood") == "Discard Wood" && Texts.Get("trip.linesFull", 2, "Wood") == "2 beavers: storage full (Wood)", "the words of discard and of the waiting beavers");
     }
 }

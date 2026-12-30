@@ -112,11 +112,18 @@ namespace BeaverTown
                         return bridge.TryBuild((int)Number(a[1]), out string error) ? null : error;
                     }
                 case "build plot": return Need<VillageManager>().TryBuild(Plot(a[0]).id) ? null : "the plot cannot be built now";
+                case "build forester": return Need<ForesterManager>().TryBuild() ? null : "the nursery cannot be built now: " + Need<ForesterManager>().WhyNot;
+                case "set forester": Need<ForesterManager>().DevSetForester((int)Number(a[0])); return null;
                 case "deliver order": return DeliverOrder(a[0]);
                 case "trade":
                     {
                         string result = Need<MarketUI>().DevTrade(Resource(a[0]), Resource(a[1]), Number(a[2]), out traded);
                         return result;
+                    }
+                case "discard":
+                    {
+                        // The way of the player: the storage, the bin of the resource, the amount, Confirm.
+                        return Need<StorageUI>().DevDiscard(Resource(a[0]), a[1].ToLowerInvariant() == "all" ? double.MaxValue : Number(a[1]));
                     }
                 case "clear banners": DevView.Messages.Clear(); return null;
                 default: return "the host does not know '" + key + "'";
@@ -172,7 +179,7 @@ namespace BeaverTown
                 case "map": WorldTapInput.Open(null); return null;
                 case "claypit": return TapSource("clay_pit");
                 case "flintfield": return TapSource("flint_field");
-                case "foresterlodge": case "foresterslodge": return TapSource("foresters_lodge");
+                case "foresterlodge": case "foresterslodge": case "forestersnursery": return TapSource("foresters_lodge");
                 case "source": return TapSource(Source(name).id);
                 case "plot":
                     {
@@ -332,6 +339,13 @@ namespace BeaverTown
                 case "window icon": return Need<TripWindows>().DevIcon;
                 case "window buttons inside frame": return ButtonsInside();
                 case "window load": return Number(Need<TripWindows>().DevLoad);
+                case "window seconds": return Number(Need<TripWindows>().DevSeconds);
+                case "forester level": return Need<ForesterManager>().Level.ToString(CultureInfo.InvariantCulture);
+                case "forester state": return Need<ForesterManager>().State.ToString();
+                case "forester picture": return VillageVisuals.DevForesterPicture.ToString(CultureInfo.InvariantCulture);
+                case "forester window": return Bool(Need<VillageUI>().DevForesterWindow);
+                case "forester rows": return Need<VillageUI>().DevForesterRows;
+                case "plot panel": return Need<VillageUI>().DevPlotPanel;
                 case "source panel": return Need<VillageUI>().DevSourcePanel;
                 case "lodge screen": return Bool(Need<VillageUI>().DevLodgeOpen);
                 case "lodge background difference": return driver.Measured("background");
@@ -389,6 +403,8 @@ namespace BeaverTown
                 case "trips list overlaps": return Need<TripListText>().DevOverlaps.ToString(CultureInfo.InvariantCulture);
                 case "map texts hidden": return WorldText.DevHidden.ToString(CultureInfo.InvariantCulture);
                 case "map texts under window": return Need<HudUI>().DevMapTextsUnderWindow().ToString(CultureInfo.InvariantCulture);
+                case "level panel problems": return Need<ProgressUI>().DevLevelPanelProblems();
+                case "hud column problems": return Need<HudUI>().DevHudColumnProblems();
                 case "hud under window": return Need<HudUI>().DevHudUnderWindow().ToString(CultureInfo.InvariantCulture);
                 case "beaver houses": return Need<VillageUI>().DevHouses.ToString(CultureInfo.InvariantCulture);
                 case "construction window": return Bool(Need<VillageUI>().DevConstruction);
@@ -409,6 +425,11 @@ namespace BeaverTown
                 case "lodge new burrow alpha": return Need<VillageUI>().DevNewBurrowAlpha.ToString("0.00", CultureInfo.InvariantCulture);
                 case "lodge build dust active": return Need<VillageUI>().DevBuildDustActive.ToString(CultureInfo.InvariantCulture);
                 case "lodge build dust outside": return Need<VillageUI>().DevBuildDustOutside.ToString(CultureInfo.InvariantCulture);
+                case "map dust before work": return VillageVisuals.DevDustBeforeWork.ToString(CultureInfo.InvariantCulture);
+                case "clay pit": return VillageVisuals.DevClayPit;
+                case "clay pit beaver": return Bool(Need<TripVisuals>().DevPitBeaver);
+                case "trips waiting": return Need<TripManager>().Logic.Trips.Count(t => Need<TripManager>().IsWaiting(t)).ToString(CultureInfo.InvariantCulture);
+                case "storage full shown": return Bool(Need<TripVisuals>().DevFullShown);
                 case "map build dust active": return Object.FindObjectsByType<BridgeDust>().Sum(d => d.Active).ToString(CultureInfo.InvariantCulture);
                 case "map build dust outside": return Object.FindObjectsByType<BridgeDust>().Sum(d => d.DevOutside).ToString(CultureInfo.InvariantCulture);
                 case "lodge puffs": return Need<VillageUI>().DevPuffs.ToString(CultureInfo.InvariantCulture);
@@ -688,7 +709,7 @@ namespace BeaverTown
         {
             string n = Norm(name);
             foreach (VillageVisuals.SourceSpot s in VillageVisuals.Sources)
-                if (Norm(s.def.id) == n || Norm(Texts.Get("source." + s.def.id)) == n) return s.root.gameObject.activeInHierarchy;
+                if (Norm(s.def.id) == n || Norm(Texts.Get("source." + s.def.id)) == n) return s.sign != null && s.root.gameObject.activeInHierarchy && s.sign.gameObject.activeInHierarchy;
             VillageVisuals.PlotSpot plot = VillageVisuals.FindPlot(Plot(name).id);
             return plot != null && plot.root.gameObject.activeInHierarchy && plot.sign.gameObject.activeInHierarchy;
         }
@@ -710,7 +731,7 @@ namespace BeaverTown
             {
                 if (VillageVisuals.Lodge != null) names.Add(Texts.Get("building.lodge"));
                 foreach (VillageVisuals.SourceSpot s in VillageVisuals.Sources)
-                    if (s.root.gameObject.activeInHierarchy) names.Add(Texts.Get("source." + s.def.id));
+                    if (s.sign != null && s.root.gameObject.activeInHierarchy) names.Add(Texts.Get("source." + s.def.id));
             }
             else
             {

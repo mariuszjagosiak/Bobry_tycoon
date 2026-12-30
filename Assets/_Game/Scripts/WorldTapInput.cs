@@ -87,6 +87,7 @@ namespace BeaverTown
             if (top is BridgeManager bridge) windows.ShowBridge(bridge);
             else if (top is VillageVisuals.PlotSpot plot) village?.ShowPlot(plot.def);
             else if (top is VillageVisuals.LodgeSpot) village?.ShowLodge();
+            else if (top is VillageVisuals.SourceSpot nursery && nursery.def.id == ForesterManager.PlaceId) village?.ShowForester();
             else if (top is VillageVisuals.SourceSpot source)
             {
                 if (VillageVisuals.Fetches(source.def)) windows.ShowSend(source.def.goods);

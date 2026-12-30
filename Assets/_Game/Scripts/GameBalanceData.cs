@@ -131,6 +131,7 @@ namespace BeaverTown
             IList<BridgeLevel> all = GetBridgeLevels();
             for (int i = 0; i < all.Count; i++)
                 if (all[i].buildSeconds > maxBuildSeconds) problems.Add("bridge level " + (i + 1) + " takes " + all[i].buildSeconds + " s");
+            problems.AddRange(ForesterLogic.Problems(GetForesterRules(), StorageCapacity));
             if (tripDurationSeconds > maxExpeditionSeconds) problems.Add("a trip takes " + tripDurationSeconds + " s");
             if (longTimerThresholdSeconds <= 0 || maxBuildSeconds <= 0 || maxExpeditionSeconds <= 0) problems.Add("a limit is not above 0");
             if (orderCooldownMaxSeconds > offlineRefillCapSeconds) problems.Add("an order waits longer than one absence can make up for");
@@ -192,6 +193,30 @@ namespace BeaverTown
 
         public IList<PlotDef> GetPlots() => VillageDefaults.Current(plots);
         public IList<QuestDef> GetQuests() => VillageDefaults.Current(quests);
+
+        [Header("Forester's Nursery (place 0 = level 1)")]
+        [Tooltip("How many beavers in the forest work with the nursery: these carry the extra wood. More beavers may still go, with their usual load. Never more than the beavers there are.")]
+        public int[] foresterWorkplaces = { 2, 3, 4, 5, 6 };
+        [Tooltip("The wood a beaver at a workplace brings, as a multiple of its usual load.")]
+        public double[] foresterWoodFactors2 = { 1.10, 1.25, 1.40, 1.60, 1.85 };
+        [Tooltip("The time of a trip to the forest, as a part of tripDurationSeconds (below 1 = shorter).")]
+        public double[] foresterTimeFactors2 = { 0.95, 0.85, 0.75, 0.65, 0.55 };
+        [Tooltip("The player level that opens each level. Every cost must fit the store at this player level.")]
+        public int[] foresterPlayerLevels = { 1, 2, 3, 4, 5 };
+        public double[] foresterWoodCosts = { 80, 160, 240, 340, 460 };
+        public double[] foresterClayCosts = { 0, 0, 60, 120, 200 };
+        [Tooltip("Seconds of building level 1 and of each upgrade (at most maxBuildSeconds).")]
+        public double[] foresterBuildSeconds = { 120, 600, 1800, 3600, 7200 };
+        [Tooltip("The height of the biggest picture (level 5) as a part of the height of the old house. All levels have the same pixel size, so the smaller pictures are smaller on the map.")]
+        [Range(0.3f, 1.5f)] public float foresterPictureScale = 0.7f;
+        [Tooltip("How far right of the post of its sign the middle of the building stands (world units): the crown of the tree in front of it reaches to 0.6 left of the post.")]
+        public float foresterPictureShift = 0.85f;
+
+        public ForesterRules GetForesterRules() => new ForesterRules
+        {
+            Workplaces = foresterWorkplaces, WoodFactors = foresterWoodFactors2, TimeFactors = foresterTimeFactors2, PlayerLevels = foresterPlayerLevels,
+            WoodCosts = foresterWoodCosts, ClayCosts = foresterClayCosts, BuildSeconds = foresterBuildSeconds, MaxBuildSeconds = maxBuildSeconds
+        };
 
         [Header("Experience and levels")]
         [Tooltip("TOTAL xp for the levels: the first number is the xp for level 2, the next for level 3 and so on.")]
@@ -267,7 +292,7 @@ namespace BeaverTown
         [Tooltip("The part of the value the market keeps (0.3 = 30 %). Above 0, so trading in a circle always loses. Later it should depend on how hard a resource is to get; for now it is the same for all.")]
         public double marketFee = MarketRates.DefaultFee;
 
-        [Tooltip("Which sources unlock which resource (one of them is enough). A resource not listed here uses the built-in rule. Wood is always available. Source ids: dam_twig, dam_log.")]
+        [Tooltip("Which sources unlock which resource (one of them is enough). A resource not listed here uses the built-in rule. Wood is always available. Source ids: home_bank (the bank of the Great Lodge, open from the start: for everything dug on that side of the river), dam_twig (a bridge of level 1), dam_log (level 3).")]
         public List<ResourceUnlockRule> resourceUnlockRules = ResourceSources.DefaultRules();
 
         [Header("Beaver animation")]

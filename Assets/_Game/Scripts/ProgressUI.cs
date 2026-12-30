@@ -7,7 +7,7 @@ namespace BeaverTown
 {
     /// <summary>
     /// The screen interface of xp and orders (uGUI, built from code): the level indicator top left,
-    /// the "Orders" button bottom left (with a number of orders that can be delivered) and the order panel.
+    /// the "Orders" button under it (with a number of orders that can be delivered) and the order panel.
     /// </summary>
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public class ProgressUI : MonoBehaviour
@@ -36,20 +36,58 @@ namespace BeaverTown
         const string Red = "FF7B6B";
 
         // The bar picture is shown this wide; its hole is this part of it (from the left, from the bottom).
-        const float BarWidth = 280f;
-        const float BarHeight = BarWidth * 308f / 2058f;
+        const float BarWidth = LevelPanel.BarWidth, BarHeight = LevelPanel.BarHeight;
         const float HoleLeft = 0.067f, HoleRight = 0.933f, HoleBottom = 0.29f, HoleTop = 0.70f;
 
         /// <summary>The top left corner the level panel takes (pixels of the 1920x1080 canvas, with its margin).</summary>
         public static readonly Vector2 LevelCorner = new Vector2(LevelWidth + LevelMargin, LevelHeight + LevelMargin);
+
+        static WorldConfig fallback;
+        static WorldConfig Settings
+        {
+            get
+            {
+                if (SmoothWorld.Instance != null && SmoothWorld.Instance.Config != null) return SmoothWorld.Instance.Config;
+                if (fallback == null) fallback = ScriptableObject.CreateInstance<WorldConfig>();
+                return fallback;
+            }
+        }
+
+        /// <summary>One of HudButtons.Names, at its place in the column under the level panel (its size and gaps: WorldConfig).</summary>
+        public static Button MakeHudButton(string name, Transform canvas, string label, ButtonSkin skin)
+        {
+            WorldConfig c = Settings;
+            float top = HudColumn.Top(System.Array.IndexOf(HudButtons.Names, name), LevelCorner.y, c.hudButtonHeight, c.hudButtonGap);
+            Button button = UiKit.MakeButton(name, canvas, label, skin, new Vector2(c.hudButtonWidth, c.hudButtonHeight),
+                new Vector2(0f, 1f), new Vector2(LevelMargin, -top), c.hudButtonFont, out _);
+            button.gameObject.AddComponent<SafeCorner>();
+            return button;
+        }
+
+        /// <summary>The top left part of the screen that the level panel takes, with the buttons under it or without them (screen pixels).</summary>
+        public static ScreenBox CornerBox(float scale, bool withButtons)
+        {
+            WorldConfig c = Settings;
+            Vector2 inset = SafeCorner.Inset;
+            float width = LevelCorner.x, height = LevelCorner.y;
+            if (withButtons)
+            {
+                width = Mathf.Max(width, LevelMargin + c.hudButtonWidth);
+                height = HudColumn.Bottom(HudButtons.Names.Length, LevelCorner.y, c.hudButtonHeight, c.hudButtonGap);
+            }
+            float w = inset.x + width * scale, h = inset.y + height * scale;
+            return new ScreenBox(0f, Screen.height - h, w, h);
+        }
+
         const int MaxFaces = 3;
-        const float LevelWidth = 320f, LevelHeight = 154f, LevelMargin = 16f;
+        const float LevelWidth = LevelPanel.Width, LevelHeight = LevelPanel.Height, LevelMargin = LevelPanel.Margin;
 
         /// <summary>True while the order panel is open (taps in the world are ignored then).</summary>
         public static bool IsOpen { get; private set; }
 
         ProgressManager progress;
         Transform canvas;
+        RectTransform levelBack, levelBar;
         TMP_Text levelText;
         TMP_Text xpText;
         TMP_Text slotsText;
@@ -89,11 +127,14 @@ namespace BeaverTown
         {
             var topLeft = new Vector2(0f, 1f);
             RectTransform back = UiKit.MakeImage("LevelBack", canvas, new Color(0f, 0f, 0f, 0.45f), new Vector2(LevelWidth, LevelHeight), topLeft, new Vector2(LevelMargin, -LevelMargin), false);
-            UiSkin.Dress(back.GetComponent<Image>(), UiSkin.PlainWindow, 36f);
+            back.gameObject.AddComponent<SafeCorner>();
+            UiSkin.Dress(back.GetComponent<Image>(), UiSkin.PlainWindow, LevelPanel.Border);
+            levelBack = back;
 
-            levelText = UiKit.MakeText("LevelText", back, Texts.Get("hud.level", 1), 34, UiKit.Ink, new Vector2(272f, 40f), topLeft, new Vector2(26f, -22f), TextAnchor.MiddleLeft, true);
+            levelText = UiKit.MakeText("LevelText", back, Texts.Get("hud.level", 1), 34, UiKit.Ink, new Vector2(LevelPanel.TextWidth, LevelPanel.LevelHeight), topLeft, new Vector2(LevelPanel.TextX, -LevelPanel.LevelY), TextAnchor.MiddleLeft, true);
 
-            RectTransform bar = UiKit.MakeImage("XpBar", back, Color.clear, new Vector2(BarWidth, BarHeight), topLeft, new Vector2(20f, -62f), false);
+            RectTransform bar = UiKit.MakeImage("XpBar", back, Color.clear, new Vector2(BarWidth, BarHeight), topLeft, new Vector2(LevelPanel.BarX, -LevelPanel.BarY), false);
+            levelBar = bar;
             UiSkin.Dress(bar.GetComponent<Image>(), UiSkin.BarFrame);
             var hole = new Vector2(0.5f, 0.5f);
             RectTransform fill = UiKit.MakeImage("XpBarFill", bar, new Color(0.35f, 0.8f, 0.35f, 1f), Vector2.zero, hole, Vector2.zero, false);
@@ -107,24 +148,65 @@ namespace BeaverTown
             barFill.fillAmount = 0f;
             xpText = UiKit.MakeText("XpText", bar, "", 21, Color.white, new Vector2(BarWidth, 26f), hole, Vector2.zero, TextAnchor.MiddleCenter, true);
 
-            slotsText = UiKit.MakeText("TaskSlotsText", back, "", 24, UiKit.Ink, new Vector2(272f, 30f), topLeft, new Vector2(26f, -110f), TextAnchor.MiddleLeft);
+            slotsText = UiKit.MakeText("TaskSlotsText", back, "", 24, UiKit.Ink, new Vector2(LevelPanel.TextWidth, LevelPanel.SlotsHeight), topLeft, new Vector2(LevelPanel.TextX, -LevelPanel.SlotsY), TextAnchor.MiddleLeft);
         }
 
-        // ---- the "Orders" button (bottom left) ----
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
+        // The ink of the letters of a text, in the units of the level panel (y down from its top). The corners that TextMeshPro gives (bottomLeft, topRight) are those of the
+        // quad, with the empty room for the outline (5 to 7 units here) on every side: the letter is in the middle of it, with the size of its metrics.
+        ScreenBox DevLetters(TMP_Text text)
+        {
+            text.ForceMeshUpdate();
+            Vector2 min = new Vector2(float.MaxValue, float.MaxValue), max = -min;
+            TMP_TextInfo info = text.textInfo;
+            for (int i = 0; i < info.characterCount; i++)
+            {
+                TMP_CharacterInfo letter = info.characterInfo[i];
+                if (!letter.isVisible || letter.textElement == null) continue;
+                Vector3 middle = (letter.bottomLeft + letter.topRight) * 0.5f;
+                Vector3 half = new Vector3(letter.textElement.glyph.metrics.width, letter.textElement.glyph.metrics.height, 0f) * (letter.scale * 0.5f);
+                Vector2 a = levelBack.InverseTransformPoint(text.transform.TransformPoint(middle - half));
+                Vector2 b = levelBack.InverseTransformPoint(text.transform.TransformPoint(middle + half));
+                min = Vector2.Min(min, a);
+                max = Vector2.Max(max, b);
+            }
+            Rect r = levelBack.rect;
+            return new ScreenBox(min.x - r.xMin, r.yMax - max.y, max.x - min.x, max.y - min.y);
+        }
+
+        /// <summary>Scenarios: what is wrong with the level panel, in words ("none" = nothing): the letters and the bar inside the paper of the frame, the same space at the left, the top and the bottom, no text on the bar.</summary>
+        public string DevLevelPanelProblems()
+        {
+            ScreenBox level = DevLetters(levelText), slots = DevLetters(slotsText);
+            if (level.Width <= 0f || slots.Width <= 0f) return "a text is empty";
+            float right = LevelPanel.Width - LevelPanel.PaperSide, bottom = LevelPanel.Height - LevelPanel.PaperSide;
+            var gaps = new[] { level.X - LevelPanel.PaperSide, slots.X - LevelPanel.PaperSide, level.Y - LevelPanel.PaperTop, bottom - slots.YMax };
+            string sizes = string.Format(System.Globalization.CultureInfo.InvariantCulture, "level left {0:0.0}, slots left {1:0.0}, top {2:0.0}, bottom {3:0.0}", gaps[0], gaps[1], gaps[2], gaps[3]);
+            Debug.Log("level panel: " + sizes);
+            foreach (float gap in gaps) if (gap < LevelPanel.MinGap || gap > LevelPanel.MaxGap) return "space to the frame: " + sizes;
+            if (level.XMax > right - LevelPanel.MinGap || slots.XMax > right - LevelPanel.MinGap) return "a text reaches the right side of the frame";
+            Vector2 barMin = levelBack.InverseTransformPoint(levelBar.TransformPoint(levelBar.rect.min)), barMax = levelBack.InverseTransformPoint(levelBar.TransformPoint(levelBar.rect.max));
+            Rect r = levelBack.rect;
+            if (barMin.x - r.xMin < LevelPanel.PaperSide || barMax.x - r.xMin > right) return "the bar touches the frame";
+            if (level.YMax > r.yMax - barMax.y || slots.Y < r.yMax - barMin.y) return "a text on the bar";
+            return "none";
+        }
+#endif
+
+        // ---- the "Orders" button (under the level panel) ----
 
         void BuildOrdersButton()
         {
-            var bottomLeft = new Vector2(0f, 0f);
-            Button button = UiKit.MakeButton("OrdersButton", canvas, Texts.Get("orders.button"), ButtonSkin.Brown, new Vector2(280f, 110f),
-                bottomLeft, new Vector2(60f, 45f), 46, out _);
+            Button button = MakeHudButton("OrdersButton", canvas, Texts.Get("orders.button"), ButtonSkin.Brown);
             button.onClick.AddListener(Open);
 
             // The red number: how many orders can be delivered now.
-            RectTransform badgeRect = UiKit.MakeImage("Badge", button.transform, new Color(0.85f, 0.15f, 0.1f), new Vector2(58f, 58f),
-                new Vector2(1f, 1f), new Vector2(16f, 16f), false);
+            float size = Settings.hudBadgeSize;
+            RectTransform badgeRect = UiKit.MakeImage("Badge", button.transform, new Color(0.85f, 0.15f, 0.1f), new Vector2(size, size),
+                new Vector2(1f, 1f), new Vector2(size * 0.28f, size * 0.28f), false);
             badgeRect.GetComponent<Image>().sprite = UiSkin.Circle;
             badge = badgeRect.gameObject;
-            badgeText = UiKit.MakeText("BadgeText", badgeRect, "0", 36, Color.white, new Vector2(58f, 58f), new Vector2(0.5f, 0.5f), Vector2.zero, TextAnchor.MiddleCenter, true);
+            badgeText = UiKit.MakeText("BadgeText", badgeRect, "0", Mathf.RoundToInt(size * 0.62f), Color.white, new Vector2(size, size), new Vector2(0.5f, 0.5f), Vector2.zero, TextAnchor.MiddleCenter, true);
             badge.SetActive(false);
         }
 

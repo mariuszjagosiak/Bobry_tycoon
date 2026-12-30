@@ -143,6 +143,16 @@ namespace BeaverTown
         [Tooltip("The room in front of the sign of a source where no tree stands, so no crown hides it: half the width, the depth in front of the foot of the sign, the height over it (world units).")]
         public Vector3 forestSignRoom = new Vector3(1.8f, 2.5f, 0.3f);
 
+        [Tooltip("The clearing at the work tree, where no other tree stands, so the beavers are seen on their way and at work: half the width, the depth in front of the foot of the tree, the height over it (world units).")]
+        public Vector3 forestWorkRoom = new Vector3(1.9f, 3f, 1.2f);
+
+        [Header("Clay pit (WORLD units)")]
+        [Tooltip("The width of the picture of the clay pit (0 = no picture).")]
+        [Min(0f)] public float clayPitWidth = 2.1f;
+
+        [Tooltip("The sandy path from the bank to the clay pit (clay_path.png, over the lower map): the map pixel of its top left corner.")]
+        public Vector2 clayPathCorner = new Vector2(0f, 1496f);
+
         [Header("Flint mountains (WORLD units, y up)")]
         [Tooltip("The corners of the area of the mountains (a quadrilateral): A8, D8, E11, A11 of the dev grid. The ground of every copy stands inside it.")]
         public Vector2[] mountainArea = { new Vector2(-23.04f, -8f), new Vector2(-16f, -8f), new Vector2(-14f, -15.36f), new Vector2(-23.04f, -15.36f) };
@@ -278,6 +288,15 @@ namespace BeaverTown
         [Min(0f)] public float tripListMarginRight = 20f;
         [Min(0f)] public float tripListMarginTop = 140f;
         [Min(0f)] public float tripListMarginBottom = 175f;
+
+        [Header("Buttons Orders, Market, Storage, Quests (a column under the level panel; units of a 1920x1080 screen)")]
+        [Min(60f)] public float hudButtonWidth = 210f;
+        [Min(40f)] public float hudButtonHeight = 82f;
+        [Tooltip("The space between two buttons, and between the level panel and the first one.")]
+        [Min(0f)] public float hudButtonGap = 18f;
+        [Min(18)] public int hudButtonFont = 34;
+        [Tooltip("The red number of the Orders button: its size (its font is 62 percent of it).")]
+        [Min(20f)] public float hudBadgeSize = 44f;
 
         [Header("Taps")]
         [Tooltip("A tap this far (world units) next to the visible part of a bridge or a tree still hits it.")]

@@ -6,6 +6,8 @@ namespace BeaverTown
     /// <summary>The ids of the resource sources that exist now. A new source is just a new text.</summary>
     public static class SourceIds
     {
+        /// <summary>The bank of the Great Lodge: the player has it from the start, so what is dug there never waits for a bridge. It is not saved.</summary>
+        public const string HomeBank = "home_bank";
         public const string TwigDam = "dam_twig";
         public const string LogDam = "dam_log";
     }
@@ -59,8 +61,8 @@ namespace BeaverTown
         {
             return new List<ResourceUnlockRule>
             {
-                new ResourceUnlockRule(ResourceType.Clay, SourceIds.TwigDam),
-                new ResourceUnlockRule(ResourceType.Flint, SourceIds.TwigDam),
+                new ResourceUnlockRule(ResourceType.Clay, SourceIds.HomeBank),
+                new ResourceUnlockRule(ResourceType.Flint, SourceIds.HomeBank),
                 new ResourceUnlockRule(ResourceType.Nuts, SourceIds.TwigDam),
                 new ResourceUnlockRule(ResourceType.Apples, SourceIds.LogDam),
                 new ResourceUnlockRule(ResourceType.Mushrooms, SourceIds.LogDam),
@@ -82,7 +84,7 @@ namespace BeaverTown
         /// <summary>The one call for everything that gives the player a source. True if it is new.</summary>
         public bool Unlock(string id)
         {
-            if (string.IsNullOrEmpty(id) || unlocked.Contains(id)) return false;
+            if (string.IsNullOrEmpty(id) || IsUnlocked(id)) return false;
             unlocked.Add(id);
             Unlocked?.Invoke(id);
             return true;
@@ -90,7 +92,7 @@ namespace BeaverTown
 
         public bool IsUnlocked(string id)
         {
-            return unlocked.Contains(id);
+            return id == SourceIds.HomeBank || unlocked.Contains(id);
         }
 
         /// <summary>Wood is always available. Any other resource needs one of the sources of its rule.</summary>

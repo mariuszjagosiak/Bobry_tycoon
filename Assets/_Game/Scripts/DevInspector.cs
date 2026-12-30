@@ -86,6 +86,7 @@ namespace BeaverTown
             pathsLabel = Add(back, "", () => DevView.PathsShown = !DevView.PathsShown);
             pathNamesLabel = Add(back, "", () => DevView.PathNamesShown = !DevView.PathNamesShown);
             Add(back, "+5 beavers", () => { var trips = FindAnyObjectByType<TripManager>(); if (trips != null) trips.DevAddBeavers(5); });
+            foresterLabel = Add(back, "", () => { var nursery = FindAnyObjectByType<ForesterManager>(); if (nursery != null) nursery.DevNextForester(); });
             counter = UiKit.MakeText("Violations", back, "", 22, Color.white, new Vector2(300f, DevPanelLayout.CounterHeight), top, Vector2.zero, TextAnchor.MiddleCenter);
             LayoutPanel(back);
             BuildScenarios(back, canvas);
@@ -251,7 +252,7 @@ namespace BeaverTown
             ShowToggles();
         }
 
-        TMP_Text pathsLabel, pathNamesLabel;
+        TMP_Text pathsLabel, pathNamesLabel, foresterLabel;
 
         void ShowToggles()
         {
@@ -336,10 +337,20 @@ namespace BeaverTown
             if (pathNamesLabel != null) pathNamesLabel.text = "Path names: " + (DevView.PathNamesShown ? "ON" : "OFF");
         }
 
+        // The level the nursery has; a press sets the next one: 1, 2, 3, 4, 5, then 1 again.
+        void ShowForesterLevel()
+        {
+            if (foresterNow == null) foresterNow = FindAnyObjectByType<ForesterManager>();
+            if (foresterLabel != null) foresterLabel.text = "Nursery level: " + (foresterNow != null ? foresterNow.Level : 0);
+        }
+
+        ForesterManager foresterNow;
+
         void LateUpdate()
         {
             if (capture == null || panel == null) return;
             ShowPathToggles();
+            ShowForesterLevel();
             ApplyHideUi();
             foreach (CanvasGroup g in devButtons)
                 if (g != null) { g.alpha = DevView.DevButtonsHidden ? 0f : 1f; g.blocksRaycasts = !DevView.DevButtonsHidden; }
@@ -563,8 +574,7 @@ namespace BeaverTown
 
         static ScreenBox PanelBox()
         {
-            float w = ProgressUI.LevelCorner.x * CanvasScale, h = ProgressUI.LevelCorner.y * CanvasScale;
-            return new ScreenBox(0f, Screen.height - h, w, h);
+            return ProgressUI.CornerBox(CanvasScale, false);
         }
 
         // Around the icons and numbers that are shown.

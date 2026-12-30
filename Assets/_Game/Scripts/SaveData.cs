@@ -3,13 +3,13 @@ using System.Collections.Generic;
 
 namespace BeaverTown
 {
-    /// <summary>What is stored in save.json (version 10). No Unity code here, so it can be tested outside Unity.</summary>
+    /// <summary>What is stored in save.json (version 15). No Unity code here, so it can be tested outside Unity.</summary>
     [Serializable]
     public class SaveData
     {
-        public const int CurrentVersion = 14;
+        public const int CurrentVersion = 15;
 
-        /// <summary>The version that was read from the file (1 = old save without beavers and trips, 2 = without acorns, nuts and the dam, 3 = without builders, 4 = without xp and orders, 5 = without apples, mushrooms, carrots and the Log Dam, 6 = with two different dams, 7 = without building tasks, 8 = with orders that are not from animals, 9 = without the game clock and the check sum, 10 = with one order slot for each animal and no daily order, 11 = with the daily order in a fourth slot, 12 = with acorns and nuts apart, without clay, flint, plots and quests, 13 = without the building time of the Great Lodge chambers).</summary>
+        /// <summary>The version that was read from the file (1 = old save without beavers and trips, 2 = without acorns, nuts and the dam, 3 = without builders, 4 = without xp and orders, 5 = without apples, mushrooms, carrots and the Log Dam, 6 = with two different dams, 7 = without building tasks, 8 = with orders that are not from animals, 9 = without the game clock and the check sum, 10 = with one order slot for each animal and no daily order, 11 = with the daily order in a fourth slot, 12 = with acorns and nuts apart, without clay, flint, plots and quests, 13 = without the building time of the Great Lodge chambers, 14 = without the Forester's Nursery).</summary>
         public int version = CurrentVersion;
         /// <summary>Amount of wood.</summary>
         public double wood;
@@ -25,6 +25,8 @@ namespace BeaverTown
         public List<string> questsDone = new List<string>();
         /// <summary>When the building of each chamber of the Great Lodge started (version 14; an older save has every open chamber built).</summary>
         public List<LodgeBuildData> lodgeBuilds = new List<LodgeBuildData>();
+        /// <summary>The Forester's Nursery (version 15). Null in an older save: not built.</summary>
+        public ForesterData forester;
         /// <summary>The bridges (version 7; older saves had two dams, which become these).</summary>
         public List<BridgeData> bridges = new List<BridgeData>();
         /// <summary>Experience points (version 5).</summary>

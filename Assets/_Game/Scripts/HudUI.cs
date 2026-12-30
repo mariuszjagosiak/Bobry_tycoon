@@ -44,7 +44,7 @@ namespace BeaverTown
         }
 
         // The texts of the map that lie under an open window are hidden, the others stay (the window pictures are see-through at the edges).
-        // The buttons of the bottom bar are hidden while a window is open: they would show through its corners.
+        // The buttons at the left edge are hidden while a window is open: on a narrow screen they would show through its corners.
         readonly List<ScreenBox> windowBoxes = new List<ScreenBox>(); // the frames with the soft edges: names hide behind these
         readonly List<ScreenBox> frameBoxes = new List<ScreenBox>();  // the frames as they are: signs hide behind these
         readonly List<CanvasGroup> hudButtons = new List<CanvasGroup>();
@@ -122,7 +122,35 @@ namespace BeaverTown
             return found.Count;
         }
 
-        /// <summary>Scenarios: how many buttons of the bottom bar are seen inside the outline of an open window (it must be 0).</summary>
+        /// <summary>Scenarios: what is wrong with the column of the buttons, in words ("none" = nothing): under each other in order, inside the safe area, not on the level panel, in the left part of the screen.</summary>
+        public string DevHudColumnProblems()
+        {
+            var boxes = new ScreenBox[HudButtons.Names.Length];
+            int found = 0;
+            var corners = new Vector3[4];
+            foreach (Button b in FindObjectsByType<Button>())
+            {
+                int i = System.Array.IndexOf(HudButtons.Names, b.name);
+                if (i < 0) continue;
+                ((RectTransform)b.transform).GetWorldCorners(corners);
+                boxes[i] = new ScreenBox(corners[0].x, corners[0].y, corners[2].x - corners[0].x, corners[2].y - corners[0].y);
+                found++;
+            }
+            if (found != boxes.Length) return found + " buttons";
+            Rect area = Screen.safeArea;
+            var safe = new ScreenBox(area.x - 1f, area.y - 1f, area.width + 2f, area.height + 2f);
+            ScreenBox panel = ProgressUI.CornerBox(Readability.UiScale(Screen.width, Screen.height), false);
+            for (int i = 0; i < boxes.Length; i++)
+            {
+                if (!boxes[i].Inside(safe)) return HudButtons.Names[i] + " outside the safe area";
+                if (boxes[i].Overlaps(panel)) return HudButtons.Names[i] + " on the level panel";
+                if (boxes[i].XMax > Screen.width * 0.25f) return HudButtons.Names[i] + " too far to the right";
+                if (i > 0 && (boxes[i].YMax > boxes[i - 1].Y || Mathf.Abs(boxes[i].X - boxes[i - 1].X) > 1f)) return HudButtons.Names[i] + " not under " + HudButtons.Names[i - 1];
+            }
+            return "none";
+        }
+
+        /// <summary>Scenarios: how many buttons of the HUD are seen inside the outline of an open window (it must be 0).</summary>
         public int DevHudUnderWindow()
         {
             if (!AnyWindowOpen()) return 0;

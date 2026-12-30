@@ -5,6 +5,8 @@ expect resource nuts == 42.5
 expect resource wood == 7
 expect level == 1
 expect plots built count == 0
+# Saves from before the nursery: it is not built.
+expect forester level == 0
 screenshot v12_loaded
 
 install save v13_beaver_house
@@ -17,4 +19,6 @@ expect not plot built burrow
 expect not plot built mouse_house
 expect plots built count == 1
 expect not sign visible squirrel_house
+expect forester level == 0
+expect sign visible foresters_lodge
 screenshot v13_loaded

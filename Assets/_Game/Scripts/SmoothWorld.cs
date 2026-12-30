@@ -144,6 +144,16 @@ namespace BeaverTown
                 r.flipX = piece.FlipX;
                 r.flipY = piece.FlipY;
             }
+            BuildClayPath(ppu);
+        }
+
+        // The map picture is used twice, so the path to the clay pit is a picture of its own over the lower map (it also puts grass where the painted path ended in the meadow).
+        void BuildClayPath(float ppu)
+        {
+            Texture2D path = Load("clay_path");
+            if (path == null || WorldMapMath.Rows < 2) return;
+            Vector3 middle = MapPoint(Config.clayPathCorner + new Vector2(path.width, path.height) * 0.5f);
+            ShapeFactory.Create("ClayPath", root, FullSprite(path, ppu), Color.white, new Vector2(middle.x, middle.y), Vector2.one, BackgroundOrder + 2);
         }
 
         static double[] Mean(Color32[] pixels, int width, int height, int firstColumn, int columns)
@@ -371,7 +381,7 @@ namespace BeaverTown
             return area;
         }
 
-        /// <summary>The signs of the sources (world, their feet) and the room in front of each that no tree stands in.</summary>
+        /// <summary>The signs of the sources (world, their feet) and the room in front of each that no tree stands in, and the clearing at the work tree.</summary>
         public List<AvoidBox> SignRooms()
         {
             var rooms = new List<AvoidBox>();
@@ -379,6 +389,12 @@ namespace BeaverTown
             {
                 Vector3 foot = MapPoint(new Vector2(source.x, source.row));
                 rooms.Add(LandscapePlan.SignRoom(foot.x, foot.y, Config.forestSignRoom.x, Config.forestSignRoom.y, Config.forestSignRoom.z));
+            }
+            // The clearing at the work tree: no tree in front of the beaver that works there.
+            if (WorkTree >= 0)
+            {
+                Vector3 work = MapPoint(new Vector2(Forest[WorkTree].X, Forest[WorkTree].Row));
+                rooms.Add(LandscapePlan.SignRoom(work.x, work.y, Config.forestWorkRoom.x, Config.forestWorkRoom.y, Config.forestWorkRoom.z));
             }
             return rooms;
         }

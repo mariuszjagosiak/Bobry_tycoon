@@ -64,7 +64,23 @@ namespace BeaverTown
 #endif
         public float TripSeconds => Mathf.Max(1f, balance.tripDurationSeconds);
         public float BoostFactor => balance.boostRemainingFactor;
-        public double PreviewLoad(int count, ResourceType goods) => logic.PreviewLoad(count) * Share(goods);
+        public double PreviewLoad(int count, ResourceType goods) => logic.PreviewLoad(count) * ShareFor(count, goods);
+
+        /// <summary>The Forester's Nursery (set by the game): more wood and shorter trips to the forest.</summary>
+        public ForesterManager Forester;
+
+        /// <summary>The seconds of a trip that starts now. TripSeconds is the longest one.</summary>
+        public float SecondsFor(ResourceType goods) =>
+            goods == ResourceType.Wood && Forester != null ? Mathf.Max(1f, (float)Math.Round(TripSeconds * ForesterLogic.TimeFactor(Forester.Data, Forester.Rules))) : TripSeconds;
+
+        // The part of its capacity a group carries; a trip keeps it, so an upgrade changes only the trips that start later.
+        double ShareFor(int count, ResourceType goods)
+        {
+            double share = Share(goods);
+            if (goods != ResourceType.Wood || Forester == null) return share;
+            int places = ForesterLogic.PlacesFor(Forester.Data, Forester.Rules, logic.BeaversOut(goods, NowSeconds()), count);
+            return share * ForesterLogic.LoadFactor(Forester.Data, Forester.Rules, logic.PreviewLoad(places), logic.PreviewLoad(count));
+        }
         /// <summary>Has the player a source of this resource (set by the game).</summary>
         public Func<ResourceType, bool> Available;
         public bool IsFull(ResourceType type) => wallet.Store.IsFull(type);
@@ -132,8 +148,8 @@ namespace BeaverTown
         {
             if (!CanFetch(goods) || IsFull(goods)) return false;
             long now = (long)Math.Floor(NowSeconds());
-            if (!logic.TrySend(count, now, (long)Math.Round(TripSeconds), out Trip trip, out string error,
-                              balance.forestMaxBeavers, FreeSlots, goods, Share(goods)))
+            if (!logic.TrySend(count, now, (long)Math.Round(SecondsFor(goods)), out Trip trip, out string error,
+                              balance.forestMaxBeavers, FreeSlots, goods, ShareFor(count, goods)))
             {
                 Debug.LogWarning("Trip: could not send beavers: " + error);
                 return false;
@@ -161,6 +177,9 @@ namespace BeaverTown
             nextCheck = Time.unscaledTime + CheckInterval;
             FinishDue(true);
         }
+
+        /// <summary>The beavers are back but the store has no room for what they carry (not: they wait for the internet).</summary>
+        public bool WaitsForRoom(Trip trip) => IsWaiting(trip) && !NeedsConnection(trip) && wallet.Store.IsFull(trip.resource);
 
         /// <summary>The trip is over, but it is a long one and the time is not confirmed.</summary>
         public bool NeedsConnection(Trip trip) => IsWaiting(trip) && !MayCollect(trip);

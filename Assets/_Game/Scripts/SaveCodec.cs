@@ -7,7 +7,7 @@ namespace BeaverTown
 {
     /// <summary>
     /// Turns SaveData into JSON text and back (no Unity code, testable outside Unity).
-    /// Reads version 1 (wood and time only), 2 (also beavers and trips) 3 (also acorns, nuts and the dam) 4 (also the builders), 5 (also xp and orders) and 6 (also apples, mushrooms, carrots and the Log Dam) and 7 (two upgradable bridges instead of the dams) and 8 (also the tasks of the buildings, paused or running). 9 has the animal of an order. 10 adds the game clock and the start of a task (SaveFile adds the check sum). 11 has orders of any animal in every slot and the daily order. 12 has the daily order in one of the slots. 13 has one resource "nuts" for the acorns and nuts, clay, flint, the plots, the quests and the resource of a trip. Writes version 13.
+    /// Reads version 1 (wood and time only), 2 (also beavers and trips) 3 (also acorns, nuts and the dam) 4 (also the builders), 5 (also xp and orders) and 6 (also apples, mushrooms, carrots and the Log Dam) and 7 (two upgradable bridges instead of the dams) and 8 (also the tasks of the buildings, paused or running). 9 has the animal of an order. 10 adds the game clock and the start of a task (SaveFile adds the check sum). 11 has orders of any animal in every slot and the daily order. 12 has the daily order in one of the slots. 13 has one resource "nuts" for the acorns and nuts, clay, flint, the plots, the quests and the resource of a trip. 14 has the building of the Great Lodge chambers. 15 has the Forester's Nursery. Writes version 15.
     /// TryParse never throws: a bad text just returns false.
     /// </summary>
     public static class SaveCodec
@@ -138,6 +138,9 @@ namespace BeaverTown
             sb.Append(first ? "],\n" : "\n  ],\n");
             sb.Append("  \"questsDone\": [").Append(string.Join(", ", (data.questsDone ?? new List<string>()).ConvertAll(x => Str(x)))).Append("],\n");
             sb.Append("  \"lodgeBuilds\": [").Append(string.Join(", ", (data.lodgeBuilds ?? new List<LodgeBuildData>()).ConvertAll(b => "{ \"id\": " + Str(b.id) + ", \"startUtcMs\": " + Int(b.startUtcMs) + " }"))).Append("],\n");
+            ForesterData f = data.forester ?? new ForesterData();
+            sb.Append("  \"forester\": { \"level\": ").Append(Int(f.level)).Append(", \"targetLevel\": ").Append(Int(f.targetLevel));
+            sb.Append(", \"buildTotalSeconds\": ").Append(Int(f.buildTotalSeconds)).Append(", \"buildEndUtc\": ").Append(Int(f.buildEndUtc)).Append(" },\n");
         }
 
         // Version 13: the plots and the finished quests.
@@ -177,6 +180,20 @@ namespace BeaverTown
                 if (d == null || !(Get(d, "id") is string id) || id.Length == 0 || !GetLong(d, "startUtcMs", out long start) || start < 0) { error = "bad lodge build"; return false; }
                 result.lodgeBuilds.Add(new LodgeBuildData { id = id, startUtcMs = start });
             }
+            return true;
+        }
+
+        // Version 15: the Forester's Nursery. An older save has none: not built.
+        static bool ReadForester(Dictionary<string, object> root, SaveData result, out string error)
+        {
+            error = null;
+            var d = Get(root, "forester") as Dictionary<string, object>;
+            if (d == null || !GetLong(d, "level", out long level) || level < 0 || level > MaxBridgeLevel
+                || !GetLong(d, "targetLevel", out long target) || (target != 0 && target != level + 1)
+                || !GetLong(d, "buildTotalSeconds", out long total) || total < 0
+                || !GetLong(d, "buildEndUtc", out long end) || end < 0)
+            { error = "bad forester"; return false; }
+            result.forester = new ForesterData { level = (int)level, targetLevel = (int)target, buildTotalSeconds = total, buildEndUtc = end };
             return true;
         }
 
@@ -253,6 +270,7 @@ namespace BeaverTown
                 if (version >= 3 && !ReadVersion3(root, result, (int)version, out error)) return false;
                 if (version >= 13 && !ReadVillage(root, result, out error)) return false;
                 if (version >= 14 && !ReadLodge(root, result, out error)) return false;
+                if (version >= 15 && !ReadForester(root, result, out error)) return false;
                 if (version >= 5 && !ReadVersion5(root, result, out error)) return false;
                 if (version >= 6 && !ReadVersion6(root, result, out error)) return false;
                 if (version >= 7)

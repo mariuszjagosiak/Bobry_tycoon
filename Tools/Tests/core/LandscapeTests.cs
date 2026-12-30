@@ -250,6 +250,10 @@ static class LandscapeTests
         var rooms = new List<AvoidBox>();
         foreach (SourceDef s in VillageDefaults.Sources())
             rooms.Add(LandscapePlan.SignRoom((s.x - 768f) / 100f, (512f - s.row) / 100f, F(m.Groups[1].Value), F(m.Groups[2].Value), F(m.Groups[3].Value)));
+        // The clearing at the work tree (the first of the old trees).
+        Match w = Regex.Match(cfg, @"forestWorkRoom: \{x: ([\d.]+), y: ([\d.]+), z: ([\d.]+)\}");
+        Check(w.Success, "the asset has forestWorkRoom");
+        rooms.Add(LandscapePlan.SignRoom(-16.56f, -2.23f, F(w.Groups[1].Value), F(w.Groups[2].Value), F(w.Groups[3].Value)));
         return rooms;
     }
 
@@ -301,6 +305,24 @@ static class LandscapeTests
         MapPaths paths = new MapPaths();
         PathNode tw = paths.nodes.First(n => n.id == "tw");
         Check(Near(work.X, tw.x, 0.6f) && Near(work.Y, tw.y, 0.6f), "the work point tw of the paths stays at the work tree: " + work.X.ToString("0.00") + ", " + work.Y.ToString("0.00") + " and " + tw.x + ", " + tw.y);
+        Check(Near(work.X, -16.56f, 0.01f) && Near(work.Y, -2.23f, 0.01f), "the clearing of the test is at the work tree: " + work.X + ", " + work.Y);
+        // The beaver on the last pieces of the way and at work is not covered: no crown of a nearer tree over its body (0.6 wide, 0.98 high).
+        foreach (string[] piece in new[] { new[] { "c2", "c3" }, new[] { "c3", "tw" } })
+        {
+            PathNode from = paths.nodes.First(n => n.id == piece[0]), to = paths.nodes.First(n => n.id == piece[1]);
+            Check(paths.edges.Any(e => e.a == from.id && e.b == to.id), "the way to the forest has the piece " + piece[0] + "-" + piece[1]);
+            for (int s = 0; s <= 10; s++)
+            {
+                float x = from.x + (to.x - from.x) * s / 10f, y = from.y + (to.y - from.y) * s / 10f;
+                int covers = 0;
+                for (int k = 0; k < old.Count + added.Count; k++)
+                {
+                    float fx = k < old.Count ? old[k].X : added[k - old.Count].X, fy = k < old.Count ? old[k].Y : added[k - old.Count].Y, size = k < old.Count ? oldSpots[k].Scale : added[k - old.Count].Scale;
+                    if (fy < y && Math.Abs(fx - x) < 1.42f * size + 0.3f && fy + 2.6f * size > y + 0.2f) covers++;
+                }
+                Check(covers == 0, "no tree hides the beaver on the way to the forest at " + x.ToString("0.0") + ", " + y.ToString("0.0") + ": " + covers);
+            }
+        }
         // The trunks of the new trees are no obstacle for the paths: no piece of the paths goes through one (with the margin of the ways).
         float margin = Num("obstacleMargin"), trunk = Num("treeTrunkRadius");
         var nodes = paths.nodes.ToDictionary(n => n.id);
